@@ -9,3 +9,4 @@ pg = st.navigation([
     st.Page("app_pages/review.py", title="評分留言", icon="⭐"),
 ])
 pg.run()
+print(0)
