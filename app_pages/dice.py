@@ -8,10 +8,10 @@ st.title("🎲 吃什麼骰子")
 df = load_restaurants()
 
 categories = st.multiselect("想吃的類別（不選 = 全部）", sorted(df["category"].unique()))
-max_price = st.slider("預算上限", 50, 400, 150, step=10)
+max_price = st.slider("預算上限", 50, 300, 150, step=10)
 
 if st.button("擲骰子！"):
-    pool = df[df["price"] <= max_price]
+    pool = df[df["price_min"] <= max_price]
     if categories:
         pool = pool[pool["category"].isin(categories)]
 
@@ -20,7 +20,10 @@ if st.button("擲骰子！"):
     else:
         shop = pool.sample(1).iloc[0]  # 隨機抽一間
         st.success(f"今天吃：{shop['name']}")
-        st.write(f"{shop['category']}｜約 {shop['price']} 元｜{shop['location']}")
+        st.write(
+            f"{shop['category']}｜{shop['price_min']}–{shop['price_max']} 元"
+            f"｜{shop['area']} {shop['building']}"
+        )
 
         # 這裡用 st.map 而不是 folium：
         # 地圖元件被操作時會讓頁面重跑，按鈕狀態會消失，結果就不見了
@@ -28,4 +31,7 @@ if st.button("擲骰子！"):
         if not one.empty:
             st.map(one)
 
-        st.link_button("在 Google 地圖開啟", map_link(shop["name"], shop["location"]))
+        st.link_button(
+            "在 Google 地圖開啟",
+            map_link(shop["name"], f"{shop['area']} {shop['building']}"),
+        )
