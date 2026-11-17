@@ -1,9 +1,20 @@
 """成員 B：評分與留言"""
+import uuid
+
 import streamlit as st
 
-from utils import load_restaurants, load_reviews, save_review
+######### add ##########
+from review_service import add_comment
+from utils import load_restaurants, load_reviews
+########################
 
 st.title("⭐ 評分留言")
+
+######### add ##########
+# 每位使用者第一次進來時產生專屬代號，防洗版靠它分辨「是誰」
+if "session_key" not in st.session_state:
+    st.session_state["session_key"] = uuid.uuid4().hex 
+##########################
 
 shops = load_restaurants()
 name_to_id = dict(zip(shops["name"], shops["shop_id"]))
@@ -17,11 +28,24 @@ with st.form("review_form", clear_on_submit=True):
     submitted = st.form_submit_button("送出")
 
 if submitted:
-    if comment.strip():
-        save_review(name_to_id[shop_name], nickname, score, comment.strip())
-        st.success("已送出！")
+    ####### amend ##########
+    # if comment.strip():
+    #     save_review(name_to_id[shop_name], nickname, score, comment.strip())
+    #     st.success("已送出！")
+    # else:
+    #     st.warning("請先寫一點留言")
+    ok, message = add_comment(
+        name_to_id[shop_name],
+        nickname,
+        score,
+        comment,
+        st.session_state["session_key"],
+    )
+    if ok:
+        st.success(message)
     else:
-        st.warning("請先寫一點留言")
+        st.warning(message)
+#####################################
 
 # --- 查看評論 ---
 st.divider()
@@ -37,3 +61,4 @@ else:
         with st.container(border=True):
             st.write(f"{'⭐' * int(r['score'])}　{r['nickname']}　({r['time']})")
             st.write(r["comment"])
+
