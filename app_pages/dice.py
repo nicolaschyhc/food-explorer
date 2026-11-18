@@ -8,12 +8,12 @@ st.title("🎲 吃什麼骰子")
 df = load_restaurants()
 
 categories = st.multiselect("想吃的類別（不選 = 全部）", sorted(df["category"].unique()))
-max_price = st.slider("預算上限", 50, 300, 150, step=10)
+max_price = st.slider("預算上限", 50, 300, 150, step=10)    #滑桿參數:標籤、最小值、最大值、預設值和每次移動的間隔
 
 if st.button("擲骰子！"):
     pool = df[df["price_min"] <= max_price]
     if categories:
-        pool = pool[pool["category"].isin(categories)]
+        pool = pool[pool["category"].isin(categories)]  #表格[篩選條件]
 
     if pool.empty:
         st.warning("沒有符合條件的店，放寬一點條件試試看")
