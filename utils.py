@@ -5,6 +5,7 @@ from urllib.parse import quote
 
 import pandas as pd
 import streamlit as st
+from streamlit_gsheets import GSheetsConnection
 
 DATA_DIR = Path(__file__).parent / "data"
 RESTAURANTS_CSV = DATA_DIR / "restaurants.csv"
@@ -12,10 +13,12 @@ REVIEWS_CSV = DATA_DIR / "reviews.csv"
 REVIEW_COLUMNS = ["shop_id", "nickname", "score", "comment", "time"]
 
 
-@st.cache_data
 def load_restaurants():
-    """讀取店家資料。encoding 用 utf-8-sig，Excel 另存的 CSV 也能讀。"""
-    return pd.read_csv(RESTAURANTS_CSV, encoding="utf-8-sig")
+    """從 Google 試算表讀取店家資料，每 10 分鐘重新讀取一次。"""
+    conn = st.connection("gsheets", type=GSheetsConnection)
+    df = conn.read(ttl=600)
+    df = df.dropna(subset=["shop_id"])
+    return df.astype({"shop_id": int})
 
 
 def load_reviews():
