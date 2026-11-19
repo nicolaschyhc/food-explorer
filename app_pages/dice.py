@@ -3,7 +3,7 @@ import streamlit as st
 
 from utils import (
     all_tags, filter_by_tags, load_restaurants,
-    location_text, map_link, show_map, split_tags,
+    location_text, map_link, show_map, split_tags, is_open_now
 )
 
 st.title("🎲 吃什麼骰子")
@@ -12,11 +12,12 @@ df = load_restaurants()
 
 selected_tags = st.pills("標籤", all_tags(df), selection_mode="multi")
 max_price = st.slider("預算上限", 50, 300, 150, step=10)    #滑桿參數:標籤、最小值、最大值、預設值和每次移動的間隔
-
+only_open = st.toggle("只從現在營業中的店抽")
 if st.button("擲骰子！"):
     pool = df[df["price_min"] <= max_price]
     pool = filter_by_tags(pool, selected_tags)
-
+    if only_open and not pool.empty:
+        pool = pool[pool.apply(lambda s: is_open_now(s) is True, axis=1)]
     if pool.empty:
         st.warning("沒有符合條件的店，放寬一點條件試試看")
     else:

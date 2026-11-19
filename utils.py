@@ -1,5 +1,5 @@
 """三個頁面共用的函式：讀資料、存評論、產生地圖連結。"""
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import quote
 
@@ -11,7 +11,8 @@ DATA_DIR = Path(__file__).parent / "data"
 RESTAURANTS_CSV = DATA_DIR / "restaurants.csv"
 REVIEWS_CSV = DATA_DIR / "reviews.csv"
 REVIEW_COLUMNS = ["shop_id", "nickname", "score", "comment", "time"]
-
+TAIWAN_TZ = timezone(timedelta(hours=8))   # 台灣時間（UTC+8）
+WEEKDAY_CHARS = "一二三四五六日"             # 對應 weekday()：週一 = 0 … 週日 = 6
 
 def load_restaurants():
     """從 Google 試算表讀取店家資料，每 10 分鐘重新讀取一次。"""
@@ -35,7 +36,7 @@ def save_review(shop_id, nickname, score, comment):
         "nickname": nickname,
         "score": score,
         "comment": comment,
-        "time": datetime.now().strftime("%Y-%m-%d %H:%M"),
+        "time": datetime.now(TAIWAN_TZ).strftime("%Y-%m-%d %H:%M"),
     }])
     reviews = load_reviews()
     if not reviews.empty:
@@ -102,3 +103,66 @@ def location_text(shop):
         return address
     parts = [shop.get("area"), shop.get("building")]
     return " ".join(str(p) for p in parts if pd.notna(p))
+
+def split_hours(value):
+    """'11:00-14:00;17:00-20:00' → [('11:00','14:00'), ('17:00','20:00')]"""
+    if pd.isna(value):
+        return []
+    periods = []
+    for part in str(value).split(";"):
+        part = part.strip().replace("–", "-").replace("~", "-")
+        if "-" not in part:
+            continue
+        start, end = part.split("-", 1)
+        periods.append((start.strip(), end.strip()))
+    return periods
+
+
+def format_hours(value):
+    """顯示用：多個時段用 ' / ' 連接，沒資料顯示「未提供」。"""
+    periods = split_hours(value)
+    if not periods:
+        return "未提供"
+    return " / ".join(f"{s}-{e}" for s, e in periods)
+
+
+def split_closed_days(value):
+    """'六,日' → ['六', '日']；只認「一二三四五六日」這幾個字。"""
+    if pd.isna(value):
+        return []
+    return [c for c in str(value) if c in WEEKDAY_CHARS]
+
+
+def format_closed_days(value):
+    """'六,日' → '週六、日'；沒有公休回傳 None。"""
+    days = split_closed_days(value)
+    if not days:
+        return None
+    return "週" + "、".join(days)
+
+
+def _to_minutes(text):
+    hour, minute = text.split(":")
+    return int(hour) * 60 + int(minute)
+
+
+def is_open_now(shop, now=None):
+    """True = 營業中、False = 休息中、None = 資料不足無法判斷。"""
+    now = now or datetime.now(TAIWAN_TZ)
+    if WEEKDAY_CHARS[now.weekday()] in split_closed_days(shop.get("closed_days")):
+        return False
+    periods = split_hours(shop.get("hours"))
+    if not periods:
+        return None
+    minutes = now.hour * 60 + now.minute
+    try:
+        for start, end in periods:
+            s, e = _to_minutes(start), _to_minutes(end)
+            if s <= e:
+                if s <= minutes < e:
+                    return True
+            elif minutes >= s or minutes < e:   # 跨午夜，例如 18:00-02:00
+                return True
+    except ValueError:
+        return None
+    return False
