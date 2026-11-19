@@ -73,3 +73,32 @@ def show_map(df):
             tooltip=shop["name"],
         ).add_to(m)
     st_folium(m, width=700, height=400)
+
+
+def split_tags(value):
+    """把 '台式;便當' 拆成 ['台式', '便當']；空白格回傳空串列。"""
+    if pd.isna(value):
+        return []
+    return [t.strip() for t in str(value).split(";") if t.strip()]
+
+
+def all_tags(df):
+    """收集所有店家出現過的標籤（不重複、排序）。"""
+    return sorted({t for v in df["tags"] for t in split_tags(v)})
+
+
+def filter_by_tags(df, selected):
+    """符合任一個被選取的標籤就保留；什麼都沒選 = 不篩選。"""
+    if not selected:
+        return df
+    mask = df["tags"].apply(lambda v: any(t in selected for t in split_tags(v)))
+    return df[mask]
+
+
+def location_text(shop):
+    """有地址就用地址，沒有就用「區域 + 建築」。"""
+    address = shop.get("address")
+    if pd.notna(address):
+        return address
+    parts = [shop.get("area"), shop.get("building")]
+    return " ".join(str(p) for p in parts if pd.notna(p))
