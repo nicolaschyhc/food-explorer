@@ -2,7 +2,10 @@
 import pandas as pd
 import streamlit as st
 
-from utils import load_restaurants, map_link, show_map
+from utils import (
+    all_tags, filter_by_tags, format_closed_days, format_hours,
+    is_open_now, load_restaurants, location_text, map_link, show_map, split_tags,
+)
 
 st.title("🍜 店家資訊")
 
@@ -10,16 +13,17 @@ df = load_restaurants()
 
 # --- 篩選條件 ---
 keyword = st.text_input("搜尋店名")
-categories = st.multiselect("類別", sorted(df["category"].unique()))
+selected_tags = st.pills("標籤", all_tags(df), selection_mode="multi")
 max_price = st.slider("預算上限（只要有品項在預算內就算）", 50, 300, 300, step=10)
+only_open = st.toggle("只看現在營業中")
 
 # --- 套用篩選 ---
 result = df[df["price_min"] <= max_price]
-if categories:
-    result = result[result["category"].isin(categories)]
+result = filter_by_tags(result, selected_tags)
 if keyword:
     result = result[result["name"].str.contains(keyword)]
-
+if only_open and not result.empty:
+    result = result[result.apply(lambda s: is_open_now(s) is True, axis=1)]
 st.caption(f"共 {len(result)} 間店")
 
 # --- 地圖：顯示篩選後的店家 ---
@@ -28,14 +32,13 @@ show_map(result)
 # --- 顯示結果 ---
 for _, shop in result.iterrows():
     with st.container(border=True):
-        st.subheader(shop["name"])
-        st.write(f"類別：{shop['category']}　價位：{shop['price_min']}–{shop['price_max']} 元")
-        st.write(f"位置：{shop['area']} {shop['building']}　營業時間：{shop['hours']}")
-        if pd.notna(shop["closed_days"]):
-            st.write("公休：週" + shop["closed_days"].replace(",", "、"))
+        badge = {True: "🟢 營業中", False: "🔴 休息中"}.get(is_open_now(shop), "")
+        st.subheader(f"{shop['name']}　{badge}")
+        st.write(f"位置：{location_text(shop)}")
+        st.write(f"營業時間：{format_hours(shop['hours'])}")
+        closed = format_closed_days(shop["closed_days"])
+        if closed:
+            st.write(f"公休：{closed}")
         if pd.notna(shop["note"]):
             st.write(f"備註：{shop['note']}")
-        st.link_button(
-            "在 Google 地圖開啟",
-            map_link(shop["name"], f"{shop['area']} {shop['building']}"),
-        )
+        st.link_button("在 Google 地圖開啟", map_link(shop["name"], location_text(shop)))

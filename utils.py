@@ -1,21 +1,25 @@
 """三個頁面共用的函式：讀資料、存評論、產生地圖連結。"""
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import quote
 
 import pandas as pd
 import streamlit as st
+from streamlit_gsheets import GSheetsConnection
 
 DATA_DIR = Path(__file__).parent / "data"
 RESTAURANTS_CSV = DATA_DIR / "restaurants.csv"
 REVIEWS_CSV = DATA_DIR / "reviews.csv"
 REVIEW_COLUMNS = ["shop_id", "nickname", "score", "comment", "time"]
+TAIWAN_TZ = timezone(timedelta(hours=8))   # 台灣時間（UTC+8）
+WEEKDAY_CHARS = "一二三四五六日"             # 對應 weekday()：週一 = 0 … 週日 = 6
 
-
-@st.cache_data
 def load_restaurants():
-    """讀取店家資料。encoding 用 utf-8-sig，Excel 另存的 CSV 也能讀。"""
-    return pd.read_csv(RESTAURANTS_CSV, encoding="utf-8-sig")
+    """從 Google 試算表讀取店家資料，每 10 分鐘重新讀取一次。"""
+    conn = st.connection("gsheets", type=GSheetsConnection)
+    df = conn.read(ttl=600)
+    df = df.dropna(subset=["shop_id"])
+    return df.astype({"shop_id": int})
 
 
 def load_reviews():
@@ -32,7 +36,7 @@ def save_review(shop_id, nickname, score, comment):
         "nickname": nickname,
         "score": score,
         "comment": comment,
-        "time": datetime.now().strftime("%Y-%m-%d %H:%M"),
+        "time": datetime.now(TAIWAN_TZ).strftime("%Y-%m-%d %H:%M"),
     }])
     reviews = load_reviews()
     if not reviews.empty:
@@ -70,3 +74,95 @@ def show_map(df):
             tooltip=shop["name"],
         ).add_to(m)
     st_folium(m, width=700, height=400)
+
+
+def split_tags(value):
+    """把 '台式;便當' 拆成 ['台式', '便當']；空白格回傳空串列。"""
+    if pd.isna(value):
+        return []
+    return [t.strip() for t in str(value).split(";") if t.strip()]
+
+
+def all_tags(df):
+    """收集所有店家出現過的標籤（不重複、排序）。"""
+    return sorted({t for v in df["tags"] for t in split_tags(v)})
+
+
+def filter_by_tags(df, selected):
+    """符合任一個被選取的標籤就保留；什麼都沒選 = 不篩選。"""
+    if not selected:
+        return df
+    mask = df["tags"].apply(lambda v: any(t in selected for t in split_tags(v)))
+    return df[mask]
+
+
+def location_text(shop):
+    """有地址就用地址，沒有就用「區域 + 建築」。"""
+    address = shop.get("address")
+    if pd.notna(address):
+        return address
+    parts = [shop.get("area"), shop.get("building")]
+    return " ".join(str(p) for p in parts if pd.notna(p))
+
+def split_hours(value):
+    """'11:00-14:00;17:00-20:00' → [('11:00','14:00'), ('17:00','20:00')]"""
+    if pd.isna(value):
+        return []
+    periods = []
+    for part in str(value).split(";"):
+        part = part.strip().replace("–", "-").replace("~", "-")
+        if "-" not in part:
+            continue
+        start, end = part.split("-", 1)
+        periods.append((start.strip(), end.strip()))
+    return periods
+
+
+def format_hours(value):
+    """顯示用：多個時段用 ' / ' 連接，沒資料顯示「未提供」。"""
+    periods = split_hours(value)
+    if not periods:
+        return "未提供"
+    return " / ".join(f"{s}-{e}" for s, e in periods)
+
+
+def split_closed_days(value):
+    """'六,日' → ['六', '日']；只認「一二三四五六日」這幾個字。"""
+    if pd.isna(value):
+        return []
+    return [c for c in str(value) if c in WEEKDAY_CHARS]
+
+
+def format_closed_days(value):
+    """'六,日' → '週六、日'；沒有公休回傳 None。"""
+    days = split_closed_days(value)
+    if not days:
+        return None
+    return "週" + "、".join(days)
+
+
+def _to_minutes(text):
+    hour, minute = text.split(":")
+    return int(hour) * 60 + int(minute)
+
+
+def is_open_now(shop, now=None):
+    """True = 營業中、False = 休息中、None = 資料不足無法判斷。"""
+    now = now or datetime.now(TAIWAN_TZ)
+    if WEEKDAY_CHARS[now.weekday()] in split_closed_days(shop.get("closed_days")):
+        return False
+    periods = split_hours(shop.get("hours"))
+    if not periods:
+        return None
+    minutes = now.hour * 60 + now.minute
+    try:
+        for start, end in periods:
+            s, e = _to_minutes(start), _to_minutes(end)
+            if s <= e:
+                if s <= minutes < e:
+                    return True
+            elif minutes >= s or minutes < e:   # 跨午夜，例如 18:00-02:00
+                return True
+    except ValueError:
+        return None
+    return False
