@@ -5,7 +5,9 @@ import streamlit as st
 
 ######### add ##########
 from review_service import add_comment
-from utils import load_restaurants, load_reviews
+"""11/21 儲存更動"""
+from review_store import load_reviews
+from utils import load_restaurants
 ########################
 
 st.title("⭐ 評分留言")
