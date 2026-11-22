@@ -49,7 +49,7 @@ def map_link(name, location=""):
     return "https://www.google.com/maps/search/?api=1&query=" + quote(f"{name} {location}")
 
 
-def show_map(df):
+def show_map(df, height=300):
     """在頁面上畫地圖。有安裝 folium 就用可點擊的版本，否則退回 st.map。"""
     df = df.dropna(subset=["lat", "lon"])  # 沒填座標的店不畫，避免出錯
     if df.empty:
@@ -73,7 +73,16 @@ def show_map(df):
             popup=shop["name"],
             tooltip=shop["name"],
         ).add_to(m)
-    st_folium(m, width=700, height=400)
+        st_folium(m, use_container_width=True, height=height, returned_objects=[])
+
+
+def format_review_time(value):
+    """'2026-11-18 12:06' → '2026 11/18 12:06'（照示意圖的格式）。"""
+    try:
+        dt = datetime.strptime(str(value), "%Y-%m-%d %H:%M")
+    except ValueError:
+        return str(value)
+    return f"{dt.year} {dt.month}/{dt.day} {dt:%H:%M}"
 
 
 def split_tags(value):
