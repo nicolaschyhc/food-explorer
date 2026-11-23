@@ -1,4 +1,4 @@
-"""店家資訊頁：搜尋 / 標籤（可橫向滑動）/ 熱門 / 預算 / 最快 → 搜尋結果"""
+"""店家資訊頁：搜尋 / 標籤（可橫向滑動）/ 熱門（跑馬燈）/ 預算（需確認）/ 最快 → 搜尋結果"""
 import pandas as pd
 import streamlit as st
 
@@ -11,37 +11,19 @@ from utils import (
 
 # ============ 可自行調整 ============
 ICONS: dict[str, str] = {
-    # 截圖裡看到的標籤
-    "便當": "🍱",
-    "南洋": "🍛",
-    "台式": "🧋",
-    "小吃": "🥟",
-    "西式": "🍝",
-    "鍋物": "🍲",
-    "韓式": "🥘",
-    "飯類": "🍚",
-    "日式": "🍣",
-    "早餐": "🥪",
-    "素食": "🥗",
-    "自助餐": "🍽️",
-    "飲料甜點": "🍰",
-    "麵類": "🍜",
-    # 先前就有的
-    "速食": "🍟",
-    "捲餅": "🌮",
-    # 可能存在的其他標籤（沒有就不會用到）
-    "飲料": "🥤",
-    "甜點": "🧁",
-    "咖啡": "☕",
-    "炸物": "🍗",
-    "燒烤": "🍢",
-    "漢堡": "🍔",
-    "披薩": "🍕",
-    "宵夜": "🌙",
+    "便當": "🍱", "南洋": "🍛", "台式": "🧋", "小吃": "🥟", "西式": "🍝",
+    "鍋物": "🍲", "韓式": "🥘", "飯類": "🍚", "日式": "🍣", "早餐": "🥪",
+    "素食": "🥗", "自助餐": "🍽️", "飲料甜點": "🍰", "麵類": "🍜",
+    "速食": "🍟", "捲餅": "🌮", "飲料": "🥤", "甜點": "🧁", "咖啡": "☕",
+    "炸物": "🍗", "燒烤": "🍢", "漢堡": "🍔", "披薩": "🍕", "宵夜": "🌙",
     "冰品": "🍧",
 }
 DEFAULT_ICON: str = "🍴"
 FASTEST_SHOP: str = "一番快餐"
+HOT_MIN_REVIEWS: int = 3      # Hot：至少幾則評論才列入
+HOT_MAX_SHOPS: int = 8        # Hot：最多幾間
+MARQUEE_SECONDS: int = 20     # 跑馬燈跑完一輪的秒數（越大越慢）
+BUDGET_MAX: int = 300         # 預算滑桿最大值（= 不限制）
 # ====================================
 
 REQUIRED_COLUMNS: list[str] = [
@@ -51,27 +33,48 @@ REQUIRED_COLUMNS: list[str] = [
 set_page_style()
 header("Search")
 
-# 本頁樣式：標籤列橫向滑動、按鈕字體加粗、深色按鈕文字用白色
-st.markdown("""
+# 本頁樣式：標籤列橫向滑動、按鈕加粗、深色按鈕白字、Hot 跑馬燈、店家卡片
+st.markdown(f"""
 <style>
-.st-key-tagrow [data-testid="stHorizontalBlock"]{
+.st-key-tagrow [data-testid="stHorizontalBlock"]{{
     flex-wrap: nowrap !important; overflow-x: auto; gap: .5rem; padding-bottom: .4rem;
-}
+}}
 .st-key-tagrow [data-testid="stColumn"],
-.st-key-tagrow [data-testid="column"]{
+.st-key-tagrow [data-testid="column"]{{
     flex: 0 0 auto !important; width: auto !important; min-width: 0 !important;
-}
-.st-key-tagrow button{ white-space: nowrap; }
+}}
+.st-key-tagrow button{{ white-space: nowrap; }}
 
 .stButton button, .stButton button p,
 .stLinkButton a, .stLinkButton a p,
-.stFormSubmitButton button, .stFormSubmitButton button p{
+.stFormSubmitButton button, .stFormSubmitButton button p{{
     font-weight: 700 !important;
-}
+}}
 button[kind="primary"], button[kind="primary"] p,
-[data-testid="stBaseButton-primary"], [data-testid="stBaseButton-primary"] p{
+[data-testid="stBaseButton-primary"], [data-testid="stBaseButton-primary"] p{{
     background: #111 !important; color: #fff !important; font-weight: 700 !important;
-}
+}}
+
+/* Hot 跑馬燈：由右向左；滑鼠移上去暫停，方便點擊 */
+.st-key-hot{{ overflow: hidden !important; }}
+.st-key-hot [data-testid="stHorizontalBlock"]{{
+    flex-wrap: nowrap !important;
+    width: max-content !important;
+    min-width: max-content !important;
+    gap: .6rem;
+    animation: hot-marquee {MARQUEE_SECONDS}s linear infinite !important;
+    animation-delay: -{MARQUEE_SECONDS // 2}s !important;
+}}
+.st-key-hot:hover [data-testid="stHorizontalBlock"]{{ animation-play-state: paused !important; }}
+.st-key-hot [data-testid="stColumn"],
+.st-key-hot [data-testid="column"]{{
+    flex: 0 0 auto !important; width: auto !important; min-width: 0 !important;
+}}
+.st-key-hot button{{ white-space: nowrap; }}
+@keyframes hot-marquee{{
+    from{{ transform: translateX(100vw); }}
+    to{{ transform: translateX(-100%); }}
+}}
 </style>
 """, unsafe_allow_html=True)
 
@@ -90,6 +93,26 @@ def safe_tags(data: pd.DataFrame) -> list[str]:
     except Exception:
         st.warning("標籤暫時讀取失敗，仍可使用搜尋功能。")
         return []
+
+
+def hot_shops(shops: pd.DataFrame, review_df: pd.DataFrame) -> list[str]:
+    """Hot：評論數 >= HOT_MIN_REVIEWS，先比平均分數、再比評論數，最多 HOT_MAX_SHOPS 間。
+    沒有任何店符合時，退回顯示清單最前面的幾間店。"""
+    fallback = [str(n) for n in shops["name"].head(min(3, HOT_MAX_SHOPS))]
+    try:
+        if review_df.empty or "score" not in review_df.columns:
+            return fallback
+        data = review_df.copy()
+        data["score"] = pd.to_numeric(data["score"], errors="coerce")
+        data = data.dropna(subset=["shop_id", "score"])
+        stats = data.groupby("shop_id")["score"].agg(avg="mean", n="count").reset_index()
+        stats = stats[stats["n"] >= HOT_MIN_REVIEWS]
+        stats = stats.sort_values(["avg", "n"], ascending=[False, False])
+        id_to_name = dict(zip(shops["shop_id"], shops["name"]))
+        names = [str(id_to_name[i]) for i in stats["shop_id"] if i in id_to_name]
+        return names[:HOT_MAX_SHOPS] or fallback
+    except Exception:
+        return fallback
 
 
 try:
@@ -111,13 +134,15 @@ try:
     if "shop_id" not in reviews.columns:
         raise ValueError("missing shop_id")
 except Exception:
-    reviews = pd.DataFrame(columns=["shop_id"])
+    reviews = pd.DataFrame(columns=["shop_id", "score"])
     st.warning("評論暫時讀取失敗，「Hot」會先顯示預設店家。")
 
 # --- 狀態 ---
+# budget_pending：滑桿目前的位置（還沒確定）；budget：已確認、真正用來搜尋的預算
 st.session_state.setdefault("q", "")
 st.session_state.setdefault("cat", None)
-st.session_state.setdefault("budget", 300)
+st.session_state.setdefault("budget", BUDGET_MAX)
+st.session_state.setdefault("budget_pending", st.session_state["budget"])
 st.session_state.setdefault("only_open", False)
 st.session_state.setdefault("show_all", False)
 
@@ -135,10 +160,19 @@ def show_all() -> None:
     st.session_state["show_all"] = True
 
 
+def confirm_budget() -> None:
+    st.session_state["budget"] = st.session_state["budget_pending"]
+
+
+def cancel_budget() -> None:
+    st.session_state["budget_pending"] = st.session_state["budget"]
+
+
 def reset_all() -> None:
     st.session_state["q"] = ""
     st.session_state["cat"] = None
-    st.session_state["budget"] = 300
+    st.session_state["budget"] = BUDGET_MAX
+    st.session_state["budget_pending"] = BUDGET_MAX
     st.session_state["only_open"] = False
     st.session_state["show_all"] = False
 
@@ -165,7 +199,7 @@ cat = st.session_state["cat"]
 results_mode: bool = (
     bool(keyword)
     or cat is not None
-    or st.session_state["budget"] < 300
+    or st.session_state["budget"] < BUDGET_MAX
     or st.session_state["only_open"]
     or st.session_state["show_all"]
 )
@@ -173,22 +207,30 @@ results_mode: bool = (
 if results_mode:
     st.button("← 返回", key="back", on_click=reset_all)
 else:
-    # ---------- Hot：評論最多的三間店 ----------
+    # ---------- Hot：跑馬燈（右 → 左），每間店仍可點擊 ----------
     section("Hot")
-    id_to_name = dict(zip(df["shop_id"], df["name"]))
-    hot = [id_to_name[i] for i in reviews["shop_id"].value_counts().index
-           if i in id_to_name][:3] or [str(n) for n in df["name"][:3]]
+    hot = hot_shops(df, reviews)
     with st.container(key="hot"):
         for col, name in zip(st.columns(len(hot)), hot):
             with col:
-                st.button(name, key=f"hot_{name}", on_click=set_q,
-                          args=(name,), use_container_width=True)
+                st.button(name, key=f"hot_{name}", on_click=set_q, args=(name,))
     st.button("看全部店家", key="show_all_btn", on_click=show_all,
               use_container_width=True)
 
-# ---------- Budgets ----------
+# ---------- Budgets：拉完要按「確定」才套用 ----------
 section("Budgets（預算上限）")
-st.slider("預算上限", 50, 300, step=10, key="budget", label_visibility="collapsed")
+st.slider("預算上限", 50, BUDGET_MAX, step=10, key="budget_pending",
+          label_visibility="collapsed")
+if st.session_state["budget_pending"] != st.session_state["budget"]:
+    st.info(f"是否確定預算上限為 {st.session_state['budget_pending']} 元？")
+    ok_col, cancel_col = st.columns(2)
+    with ok_col:
+        st.button("確定", key="budget_ok", on_click=confirm_budget,
+                  type="primary", use_container_width=True)
+    with cancel_col:
+        st.button("取消", key="budget_cancel", on_click=cancel_budget,
+                  use_container_width=True)
+
 st.toggle("只看現在營業中", key="only_open")
 
 if not results_mode:
@@ -202,7 +244,7 @@ if not results_mode:
         if img:
             st.image(img, use_container_width=True)
 else:
-    # ---------- 套用篩選 ----------
+    # ---------- 套用篩選（預算用「已確認」的值）----------
     try:
         # 價格缺漏的店不要被濾掉
         price_min = pd.to_numeric(df["price_min"], errors="coerce")
@@ -233,12 +275,12 @@ else:
                         unsafe_allow_html=True)
     else:
         st.caption(f"共 {len(result)} 間店")
-        try:
-            show_map(result, height=250)
-        except Exception:
-            st.warning("地圖暫時無法顯示，下方店家列表仍可使用。")
 
-        for i, (_, shop) in enumerate(result.iterrows()):
+        # 每張卡片都有自己的小地圖；店太多時會變慢，所以超過上限就只顯示前幾間
+        MAX_CARDS: int = 20
+        if len(result) > MAX_CARDS:
+            st.info(f"符合的店家較多，先顯示前 {MAX_CARDS} 間，可再用標籤或關鍵字縮小範圍。")
+        for i, (_, shop) in enumerate(result.head(MAX_CARDS).iterrows()):
             with st.container(key=f"card_shop_{i}"):
                 try:
                     badge = {True: "🟢 營業中", False: "🔴 休息中"}.get(is_open_now(shop), "")
@@ -255,9 +297,23 @@ else:
                     if str(shop.get("note", "")) not in ("", "nan", "None"):
                         lines.append(f"備註：{shop['note']}")
                     st.markdown("  \n".join(lines))
+                except Exception:
+                    st.warning(f"「{shop.get('name', '這間店')}」的資料格式有誤，部分資訊無法顯示。")
+
+                # 卡片內的小地圖（只畫這間店）
+                try:
+                    one = result[result["shop_id"] == shop["shop_id"]]
+                    if one[["lat", "lon"]].dropna().empty:
+                        st.caption("這間店還沒有地圖座標")
+                    else:
+                        show_map(one, height=200)
+                except Exception:
+                    st.caption("地圖暫時無法顯示")
+
+                try:
                     st.link_button("在Google地圖開啟",
                                    map_link(shop["name"], location_text(shop)))
                 except Exception:
-                    st.warning(f"「{shop.get('name', '這間店')}」的資料格式有誤，已略過顯示。")
+                    st.caption("無法產生 Google 地圖連結")
 
 bottom_nav()
