@@ -3,7 +3,7 @@ import streamlit as st
 
 from utils import (
     all_tags, filter_by_tags, load_restaurants,
-    location_text, map_link, show_map, split_tags, is_open_now
+    location_text, map_link, show_map, split_tags, is_open_now, price_text
 )
 
 st.title("🎲 吃什麼骰子")
@@ -24,7 +24,7 @@ if st.button("擲骰子！"):
         shop = pool.sample(1).iloc[0]  # 隨機抽一間
         st.success(f"今天吃：{shop['name']}")
         st.write(
-            f"{' / '.join(split_tags(shop['tags']))}｜{shop['price_min']}–{shop['price_max']} 元"
+            f"{' / '.join(split_tags(shop['tags']))}｜{price_text(shop)}"
             f"｜{location_text(shop)}"
         )
 

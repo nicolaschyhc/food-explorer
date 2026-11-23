@@ -2,6 +2,7 @@
 import pandas as pd
 import streamlit as st
 
+from places_api import show_google_info
 from utils import (
     all_tags, filter_by_tags, format_closed_days, format_hours,
     is_open_now, load_restaurants, location_text, map_link, show_map, split_tags,
@@ -18,7 +19,8 @@ max_price = st.slider("預算上限（只要有品項在預算內就算）", 50,
 only_open = st.toggle("只看現在營業中")
 
 # --- 套用篩選 ---
-result = df[df["price_min"] <= max_price]
+# 沒填價格的店也顯示，不然資料還沒補齊的店會整間消失
+result = df[df["price_min"].isna() | (df["price_min"] <= max_price)]
 result = filter_by_tags(result, selected_tags)
 if keyword:
     result = result[result["name"].str.contains(keyword)]
@@ -41,4 +43,6 @@ for _, shop in result.iterrows():
             st.write(f"公休：{closed}")
         if pd.notna(shop["note"]):
             st.write(f"備註：{shop['note']}")
+        if st.toggle("顯示 Google 即時資訊", key=f"google_{shop['shop_id']}"):
+            show_google_info(shop.get("place_id"))
         st.link_button("在 Google 地圖開啟", map_link(shop["name"], location_text(shop)))
