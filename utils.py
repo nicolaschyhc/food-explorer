@@ -179,7 +179,9 @@ def is_open_now(shop, now=None):
 
 def price_text(shop):
     """100–200 元；只有最低價時顯示「100 元起」；都沒有顯示「價格未提供」。"""
-    low, high = shop.get("price_min"), shop.get("price_max")
+    # 表單裡的價格可能是文字（例如 "100"）或空白，先統一轉成數字；轉不了就當作沒填
+    low = pd.to_numeric(shop.get("price_min"), errors="coerce")
+    high = pd.to_numeric(shop.get("price_max"), errors="coerce")
     if pd.isna(low):
         return "價格未提供"
     if pd.isna(high):
