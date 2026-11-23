@@ -98,10 +98,30 @@ div[data-baseweb="base-input"] input, textarea { background-color: transparent; 
     background-color: #ffffff; border: 1px solid #333333;
     border-radius: 25px; min-height: 36px;
 }
+.st-key-home_link { display: flex; justify-content: flex-end; }
+.st-key-home_link a, .st-key-home_link a p {
+    color: #111 !important; font-weight: 700 !important;
+    text-decoration: none !important;
+}
 </style>
 """, unsafe_allow_html=True)
 
 
+# def header(label=None, show_home=True):
+#     """頁首：左上 Logo（可選：右上回首頁）＋深色標籤。"""
+#     left, right = st.columns([1, 1])
+#     with left:
+#         img = asset("logo.png")
+#         if img:
+#             st.image(img, width=70)
+#         else:
+#             st.markdown('<div class="logo">NTHU<br>EAT</div>', unsafe_allow_html=True)
+#     with right:
+#         if show_home:
+#             st.page_link("home.py", label="首頁", icon="🏠")
+#     if label:
+#         st.markdown(f'<span class="pill">{html.escape(label)}</span>',
+#                     unsafe_allow_html=True)
 def header(label=None, show_home=True):
     """頁首：左上 Logo（可選：右上回首頁）＋深色標籤。"""
     left, right = st.columns([1, 1])
@@ -113,11 +133,12 @@ def header(label=None, show_home=True):
             st.markdown('<div class="logo">NTHU<br>EAT</div>', unsafe_allow_html=True)
     with right:
         if show_home:
-            st.page_link("home.py", label="首頁", icon="🏠")
+            with st.container(key="home_link"):
+                st.page_link("home.py", label="首頁", icon="🏠")
     if label:
         st.markdown(f'<span class="pill">{html.escape(label)}</span>',
                     unsafe_allow_html=True)
-
+        
 
 def section(title):
     st.markdown(f'<div class="sec">{html.escape(title)}</div>', unsafe_allow_html=True)
