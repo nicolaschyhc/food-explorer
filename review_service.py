@@ -8,7 +8,9 @@ import time
 
 import pandas as pd
 
-from utils import load_restaurants, load_reviews, save_review
+"""11/21 改成存在GS後位置更動"""
+from review_store import load_reviews, save_review
+from utils import load_restaurants
 
 ID_COL = "shop_id"  # 店家代號在 restaurants.csv 與 reviews.csv 裡的欄位名稱
 
@@ -102,6 +104,12 @@ def add_comment(rid, nickname, rating, content, session_key):
         return False, "評論必填，且不超過 500 字"
     if isinstance(rating, bool) or not isinstance(rating, int) or not 1 <= rating <= 5:
         return False, "評分必須是 1~5 的整數"
-    with _write_lock:
-        save_review(rid, nickname, rating, content)
+
+
+    """11/21 語法改成 try : 換成雲端後，網路問題隨時可能發生 """
+    try:
+        with _write_lock:
+            save_review(rid, nickname, rating, content)
+    except Exception:  # 雲端暫時連不上、額度用完等
+        return False, "目前無法儲存評論，請稍後再試"
     return True, "評論已送出，謝謝你！"
