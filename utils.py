@@ -73,7 +73,7 @@ def show_map(df, height=300):
             popup=shop["name"],
             tooltip=shop["name"],
         ).add_to(m)
-        st_folium(m, use_container_width=True, height=height, returned_objects=[])
+    st_folium(m, use_container_width=True, height=height, returned_objects=[])
 
 
 def format_review_time(value):
@@ -175,3 +175,13 @@ def is_open_now(shop, now=None):
     except ValueError:
         return None
     return False
+
+
+def price_text(shop):
+    """100–200 元；只有最低價時顯示「100 元起」；都沒有顯示「價格未提供」。"""
+    low, high = shop.get("price_min"), shop.get("price_max")
+    if pd.isna(low):
+        return "價格未提供"
+    if pd.isna(high):
+        return f"{int(low)} 元起"
+    return f"{int(low)}–{int(high)} 元"

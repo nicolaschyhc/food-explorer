@@ -4,7 +4,7 @@ import streamlit as st
 from ui import bottom_nav, header, set_page_style
 from utils import (
     all_tags, filter_by_tags, load_restaurants,
-    location_text, map_link, show_map, split_tags, is_open_now,
+    location_text, map_link, show_map, split_tags, is_open_now, price_text,
 )
 
 set_page_style()

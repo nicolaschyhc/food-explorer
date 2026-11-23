@@ -2,6 +2,7 @@
 import pandas as pd
 import streamlit as st
 
+from places_api import show_google_info
 from review_store import load_reviews
 from ui import asset, bottom_nav, header, section, set_page_style
 from utils import (
