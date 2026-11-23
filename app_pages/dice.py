@@ -4,7 +4,7 @@ import streamlit as st
 from ui import bottom_nav, header, set_page_style
 from utils import (
     all_tags, filter_by_tags, load_restaurants,
-    location_text, map_link, show_map, split_tags, is_open_now,
+    location_text, map_link, show_map, split_tags, is_open_now, price_text,
 )
 
 set_page_style()
@@ -48,7 +48,7 @@ with st.container(key="card_dice"):
                 unsafe_allow_html=True,
             )
             st.write(f"{' / '.join(split_tags(shop['tags']))}｜"
-                     f"{shop['price_min']}-{shop['price_max']}｜{location_text(shop)}")
+                     f"{price_text(shop)}｜{location_text(shop)}")
             show_map(match, height=220)
             st.link_button("在Google地圖開啟", map_link(shop["name"], location_text(shop)))
 

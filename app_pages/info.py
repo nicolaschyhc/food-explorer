@@ -1,15 +1,17 @@
 """店家資訊頁：搜尋 / 類別 / 熱門 / 預算 / 最快 → 搜尋結果（地圖＋店家卡片）"""
+import pandas as pd
 import streamlit as st
 
+from places_api import show_google_info
 from review_store import load_reviews
 from ui import asset, bottom_nav, header, section, set_page_style
 from utils import (
     filter_by_tags, format_closed_days, format_hours, is_open_now,
-    load_restaurants, location_text, map_link, show_map, split_tags,
+    load_restaurants, location_text, map_link, price_text, show_map, split_tags,
 )
 
 # ============ 可自行調整 ============
-CATEGORIES = [("🍟", "速食"), ("🌮", "捲餅"), ("🍱", "便當")]   # (圖示, 對應的標籤名稱)
+CATEGORIES = [("🍱", "便當"), ("🍜", "麵類"), ("🍳", "早餐")]   # (圖示, 對應的標籤名稱)
 FASTEST_SHOP = "一番快餐"                                       # 「Fastest」要推薦的店
 # ====================================
 
@@ -91,7 +93,8 @@ if not results_mode:
             st.image(img, use_container_width=True)
 else:
     # ---------- 套用篩選 ----------
-    result = df[df["price_min"] <= st.session_state["budget"]]
+    # 沒填價格的店也顯示，不然資料還沒補齊的店會整間消失
+    result = df[df["price_min"].isna() | (df["price_min"] <= st.session_state["budget"])]
     if cat:
         result = filter_by_tags(result, [cat])
     if keyword:
@@ -118,7 +121,7 @@ else:
                 st.subheader(f"{shop['name']}　{badge}")
                 lines = [
                     f"類別：{' / '.join(split_tags(shop['tags']))}",
-                    f"價位：{shop['price_min']}-{shop['price_max']}",
+                    f"價位：{price_text(shop)}",
                     f"位置：{location_text(shop)}",
                     f"營業時間：{format_hours(shop['hours'])}",
                 ]
@@ -128,6 +131,10 @@ else:
                 if str(shop.get("note", "")) not in ("", "nan", "None"):
                     lines.append(f"備註：{shop['note']}")
                 st.markdown("  \n".join(lines))
+                place_id = shop.get("place_id")
+                if pd.notna(place_id) and str(place_id).strip():  # 沒有 place_id 的店不顯示開關
+                    if st.toggle("顯示 Google 即時資訊", key=f"google_{shop['shop_id']}"):
+                        show_google_info(place_id)
                 st.link_button("在Google地圖開啟",
                                map_link(shop["name"], location_text(shop)))
 
