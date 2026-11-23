@@ -22,9 +22,20 @@ NTHU_CENTER = {"latitude": 24.79317115, "longitude": 120.9931954}
 SEARCH_RADIUS_M = 2000.0
 
 
-def search_place(name, address, api_key):
+# 沒有地址時，依 area 決定搜尋時要加上的地名
+AREA_HINT = {
+    "清大校內": "清華大學",
+    "交大光復校區": "陽明交通大學 光復校區",
+    "校外": "新竹 清華大學 附近",
+}
+
+
+def search_place(name, address, api_key, area="", building=""):
     """回傳 (place_id, google_name, google_address)，找不到就回傳三個空字串。"""
-    query = f"{name} {address}" if address else f"{name} 新竹 清華大學"
+    if address:
+        query = f"{name} {address}"
+    else:
+        query = f"{name} {AREA_HINT.get(area, '新竹')} {building}".strip()
     body = {
         "textQuery": query,
         "languageCode": "zh-TW",
@@ -70,7 +81,11 @@ def main():
         name = row["name"].strip()
         address = row.get("address", "").strip()
         try:
-            place_id, g_name, g_address = search_place(name, address, api_key)
+            place_id, g_name, g_address = search_place(
+                name, address, api_key,
+                area=row.get("area", "").strip(),
+                building=row.get("building", "").strip(),
+            )
         except requests.RequestException as e:
             print(f"[錯誤] {name}：{e}")
             place_id, g_name, g_address = "", "", ""

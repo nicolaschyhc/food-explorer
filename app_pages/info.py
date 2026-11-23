@@ -43,6 +43,8 @@ for _, shop in result.iterrows():
             st.write(f"公休：{closed}")
         if pd.notna(shop["note"]):
             st.write(f"備註：{shop['note']}")
-        if st.toggle("顯示 Google 即時資訊", key=f"google_{shop['shop_id']}"):
-            show_google_info(shop.get("place_id"))
+        place_id = shop.get("place_id")
+        if pd.notna(place_id) and str(place_id).strip():  # 沒有 place_id 的店不顯示開關
+            if st.toggle("顯示 Google 即時資訊", key=f"google_{shop['shop_id']}"):
+                show_google_info(place_id)
         st.link_button("在 Google 地圖開啟", map_link(shop["name"], location_text(shop)))

@@ -2,3 +2,4 @@ __pycache__/
 .venv/
 .streamlit/secrets.toml
 place_id_check.csv
+/restaurants.csv
