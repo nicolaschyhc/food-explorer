@@ -94,7 +94,7 @@ with st.container(key="card_dice"):
                     unsafe_allow_html=True,
                 )
                 st.write(f"{' / '.join(split_tags(shop['tags']))}｜"
-                         f"{shop['price_min']}-{shop['price_max']}｜{location_text(shop)}")
+                         f"{price_text(shop)}｜{location_text(shop)}")
                 try:
                     show_map(match, height=220)
                 except Exception:
