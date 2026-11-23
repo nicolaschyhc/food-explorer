@@ -31,7 +31,26 @@ REQUIRED_COLUMNS: list[str] = [
 ]
 
 set_page_style()
-header("Search")
+header("Search", show_home=False)
+st.markdown("""
+<style>
+.st-key-home_btn{
+    position: absolute !important;
+    top: 0.8rem;
+    right: 0.5rem;
+    width: auto !important;
+    z-index: 999;
+}
+.st-key-home_btn button{
+    border: 2px solid #111 !important;
+    font-weight: 700 !important;
+    white-space: nowrap;
+}
+</style>
+""", unsafe_allow_html=True)
+with st.container(key="home_btn"):
+    if st.button("🏠 首頁", key="home_btn_inner"):
+        st.switch_page("home.py")
 
 # 本頁樣式：標籤列橫向滑動、按鈕加粗、深色按鈕白字、Hot 跑馬燈、店家卡片
 st.markdown(f"""
@@ -74,6 +93,10 @@ button[kind="primary"], button[kind="primary"] p,
 @keyframes hot-marquee{{
     from{{ transform: translateX(100vw); }}
     to{{ transform: translateX(-100%); }}
+.stButton button:not([kind="primary"]),
+.stLinkButton a{{
+    border: 2px solid #111 !important;
+}}
 }}
 </style>
 """, unsafe_allow_html=True)

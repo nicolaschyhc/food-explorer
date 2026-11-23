@@ -13,6 +13,27 @@ RECENT_LIMIT: int = 8   # Recently 最多顯示幾則
 
 set_page_style()
 
+st.markdown("""
+<style>
+.st-key-home_btn{
+    position: absolute !important;
+    top: 0.8rem;
+    right: 0.5rem;
+    width: auto !important;
+    z-index: 999;
+}
+.st-key-home_btn button{
+    border: 2px solid #111 !important;
+    font-weight: 700 !important;
+    white-space: nowrap;
+}
+
+.st-key-to_write button, .st-key-to_read button{
+    border: 2px solid #111 !important; font-weight: 700 !important;
+}
+</style>
+""", unsafe_allow_html=True)
+
 # 每位使用者第一次進來時產生專屬代號，防洗版靠它分辨「是誰」
 if "session_key" not in st.session_state:
     st.session_state["session_key"] = uuid.uuid4().hex
@@ -40,6 +61,22 @@ def latest_reviews(data: pd.DataFrame, limit: int) -> pd.DataFrame:
     return data.head(limit)
 
 
+st.session_state.setdefault("review_view", "hub")
+
+
+def go(view: str) -> None:
+    st.session_state["review_view"] = view
+
+
+view = st.session_state["review_view"]
+
+# 頁首：依目前子頁面決定標籤文字；首頁按鈕自己放
+header_label = {"hub": None, "write": "Comment freely"}.get(view, "Check your restaurants")
+header(header_label, show_home=False)
+with st.container(key="home_btn"):
+    if st.button("🏠 首頁", key="home_btn_inner"):
+        st.switch_page("home.py")
+
 try:
     shops = load_restaurants()
     name_to_id = dict(zip(shops["name"], shops["shop_id"]))
@@ -54,18 +91,8 @@ if not name_to_id:
     bottom_nav()
     st.stop()
 
-st.session_state.setdefault("review_view", "hub")
-
-
-def go(view: str) -> None:
-    st.session_state["review_view"] = view
-
-
-view = st.session_state["review_view"]
-
 # ================= 入口：兩個按鈕 + 最近評論 =================
 if view == "hub":
-    header()
     flash = st.session_state.pop("flash", None)
     if flash:
         st.success(flash)
@@ -94,14 +121,13 @@ if view == "hub":
 
 # ================= 寫評論 =================
 elif view == "write":
-    header("Comment freely")
     with st.container(key="card_write"):
         with st.form("review_form", clear_on_submit=True, border=False):
             shop_name = st.selectbox("店家", list(name_to_id))
             nickname = st.text_input("暱稱", placeholder="Enter some words...")
             score = st.slider("評分", 1, 5, 4)
             comment = st.text_area("留言", height=130)
-            submitted = st.form_submit_button("↳  Send")
+            submitted = st.form_submit_button("Send")
 
     if submitted:
         try:
@@ -125,7 +151,6 @@ elif view == "write":
 
 # ================= 查評論 =================
 else:
-    header("Check your restaurants")
     try:
         reviews = load_reviews()
     except Exception:
