@@ -100,6 +100,14 @@ div[data-baseweb="base-input"] input, textarea { background-color: transparent; 
     background-color: #ffffff; border: 1px solid #333333;
     border-radius: 25px; min-height: 36px;
 }
+/* 手機（寬度 < 640px）時 Streamlit 會把欄位改成上下排，這裡強制三個按鈕維持左右並排 */
+.st-key-bottom_nav [data-testid="stHorizontalBlock"] {
+    flex-wrap: nowrap !important; gap: 8px !important;
+}
+.st-key-bottom_nav [data-testid="stColumn"],
+.st-key-bottom_nav [data-testid="column"] {
+    width: auto !important; flex: 1 1 0 !important; min-width: 0 !important;
+}
 .st-key-home_link { display: flex; justify-content: flex-end; }
 .st-key-home_link a, .st-key-home_link a p {
     color: #111 !important; font-weight: 700 !important;
