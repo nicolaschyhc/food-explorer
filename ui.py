@@ -108,6 +108,13 @@ div[data-baseweb="base-input"] input, textarea { background-color: transparent; 
 .st-key-bottom_nav [data-testid="column"] {
     width: auto !important; flex: 1 1 0 !important; min-width: 0 !important;
 }
+/* 手機上 Streamlit Community Cloud 會在右下角放「Hosted with Streamlit」標誌
+   （擁有者看到的是「Manage app」按鈕）。它在 app 外層的網頁上，
+   app 的 CSS 改不到，所以手機版把導覽列往上移，讓開右下角 */
+@media (max-width: 640px) {
+    .st-key-bottom_nav { bottom: calc(60px + env(safe-area-inset-bottom)); }
+    .block-container { padding-bottom: 170px; }
+}
 .st-key-home_link { display: flex; justify-content: flex-end; }
 .st-key-home_link a, .st-key-home_link a p {
     color: #111 !important; font-weight: 700 !important;
