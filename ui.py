@@ -20,7 +20,9 @@ def set_page_style():
 <style>
 /* ---------- 背景與版面 ---------- */
 [data-testid="stAppViewContainer"] { background-color: #FF896E; }
-[data-testid="stHeader"] { background: transparent; }
+/* 頂部的 Streamlit 標題列雖然透明，仍會擋住下面的點擊（例如右上角的首頁按鈕），
+   工具列已經隱藏，所以直接讓它不接收點擊 */
+[data-testid="stHeader"] { background: transparent; pointer-events: none; }
 [data-testid="stToolbar"], [data-testid="stSidebar"],
 [data-testid="stSidebarCollapsedControl"] { display: none; }
 .block-container { max-width: 430px; padding: 20px 20px 110px 20px; }
@@ -98,6 +100,14 @@ div[data-baseweb="base-input"] input, textarea { background-color: transparent; 
     background-color: #ffffff; border: 1px solid #333333;
     border-radius: 25px; min-height: 36px;
 }
+/* 手機（寬度 < 640px）時 Streamlit 會把欄位改成上下排，這裡強制三個按鈕維持左右並排 */
+.st-key-bottom_nav [data-testid="stHorizontalBlock"] {
+    flex-wrap: nowrap !important; gap: 8px !important;
+}
+.st-key-bottom_nav [data-testid="stColumn"],
+.st-key-bottom_nav [data-testid="column"] {
+    width: auto !important; flex: 1 1 0 !important; min-width: 0 !important;
+}
 .st-key-home_link { display: flex; justify-content: flex-end; }
 .st-key-home_link a, .st-key-home_link a p {
     color: #111 !important; font-weight: 700 !important;
@@ -139,6 +149,30 @@ def header(label=None, show_home=True):
         st.markdown(f'<span class="pill">{html.escape(label)}</span>',
                     unsafe_allow_html=True)
         
+
+def home_button():
+    """右上角的「🏠 首頁」按鈕（三個功能頁共用，位置與樣式一致）。
+    要在 header(..., show_home=False) 之後呼叫。"""
+    st.markdown("""
+<style>
+.st-key-home_btn{
+    position: absolute !important;
+    top: 0.8rem;
+    right: 0.5rem;
+    width: auto !important;
+    z-index: 999;
+}
+.st-key-home_btn button{
+    border: 2px solid #111 !important;
+    font-weight: 700 !important;
+    white-space: nowrap;
+}
+</style>
+""", unsafe_allow_html=True)
+    with st.container(key="home_btn"):
+        if st.button("🏠 首頁", key="home_btn_inner"):
+            st.switch_page("home.py")
+
 
 def section(title):
     st.markdown(f'<div class="sec">{html.escape(title)}</div>', unsafe_allow_html=True)

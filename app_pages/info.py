@@ -4,7 +4,7 @@ import streamlit as st
 
 from places_api import show_google_info
 from review_store import load_reviews
-from ui import asset, bottom_nav, header, section, set_page_style
+from ui import asset, bottom_nav, header, home_button, section, set_page_style
 from utils import (
     all_tags, filter_by_tags, format_closed_days, format_hours, is_open_now,
     load_restaurants, location_text, map_link, price_text, show_map, split_tags,
@@ -33,25 +33,7 @@ REQUIRED_COLUMNS: list[str] = [
 
 set_page_style()
 header("Search", show_home=False)
-st.markdown("""
-<style>
-.st-key-home_btn{
-    position: absolute !important;
-    top: 0.8rem;
-    right: 0.5rem;
-    width: auto !important;
-    z-index: 999;
-}
-.st-key-home_btn button{
-    border: 2px solid #111 !important;
-    font-weight: 700 !important;
-    white-space: nowrap;
-}
-</style>
-""", unsafe_allow_html=True)
-with st.container(key="home_btn"):
-    if st.button("🏠 首頁", key="home_btn_inner"):
-        st.switch_page("home.py")
+home_button()
 
 # 本頁樣式：標籤列橫向滑動、按鈕加粗、深色按鈕白字、Hot 跑馬燈、店家卡片
 st.markdown(f"""
