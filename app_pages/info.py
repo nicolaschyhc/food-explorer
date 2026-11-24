@@ -298,7 +298,9 @@ else:
             st.markdown("<div style='font-size:5rem;text-align:center'>🐼</div>",
                         unsafe_allow_html=True)
     else:
-        st.caption(f"共 {len(result)} 間店")
+        unknown = int(pd.to_numeric(result["price_min"], errors="coerce").isna().sum())
+        note = f"，其中 {unknown} 間價格未提供（不受預算篩選）" if unknown else ""
+        st.caption(f"共 {len(result)} 間店{note}")
 
         # 每張卡片都有自己的小地圖；店太多時會變慢，所以超過上限就只顯示前幾間
         MAX_CARDS: int = 20
