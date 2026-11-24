@@ -17,24 +17,19 @@ st.markdown("""
 <style>
 .st-key-roll button{ border: 2px solid #111 !important; font-weight:700 !important; }
 
-/* 選中的標籤：背景和文字顏色都寫死，淺色/深色模式都是黑底白字 */
-.st-key-card_dice div[data-baseweb="select"] span[data-baseweb="tag"],
-.st-key-card_dice div[data-baseweb="select"] [data-baseweb="tag"]{
+/* 選中的標籤：黑底白字（淺色/深色模式都一樣）
+   新版 Streamlit 的標籤是 <span data-tag>，舊版是 data-baseweb="tag"，兩種都寫。
+   標籤裡的文字是另一個 <span>，會被 ui.py 的 span{color:#111} 蓋成黑色，所以要特別指定。 */
+.st-key-card_dice .stMultiSelect [data-tag],
+.st-key-card_dice .stMultiSelect [data-tag] *,
+.st-key-card_dice [data-baseweb="tag"],
+.st-key-card_dice [data-baseweb="tag"] *{
+    color: #fff !important;
+    -webkit-text-fill-color: #fff !important;
+}
+.st-key-card_dice .stMultiSelect [data-tag],
+.st-key-card_dice [data-baseweb="tag"]{
     background-color: #111 !important;
-    color: #fff !important;
-    -webkit-text-fill-color: #fff !important;
-}
-.st-key-card_dice div[data-baseweb="select"] [data-baseweb="tag"] span,
-.st-key-card_dice div[data-baseweb="select"] [data-baseweb="tag"] div,
-.st-key-card_dice div[data-baseweb="select"] [data-baseweb="tag"] p{
-    background-color: transparent !important;
-    color: #fff !important;
-    -webkit-text-fill-color: #fff !important;
-    opacity: 1 !important;
-}
-.st-key-card_dice div[data-baseweb="select"] [data-baseweb="tag"] svg,
-.st-key-card_dice div[data-baseweb="select"] [data-baseweb="tag"] svg *{
-    fill: #fff !important; color: #fff !important;
 }
 </style>
 """, unsafe_allow_html=True)
