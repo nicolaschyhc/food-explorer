@@ -11,8 +11,12 @@
   6. 刪掉 place_id_check.csv，不要 commit 到 GitHub
      （Google 規定除了 place_id，其他資料不能長期保存）
 
-預設只查「place_id 還是空的」店，已經有 place_id 的會跳過，不會重複花額度。
-想全部重查就加 --all：python tools/find_place_ids.py restaurants.csv --all
+為了節省額度，預設會跳過兩種店：
+  - 表單裡已經有 place_id 的店
+  - place_id_check.csv 裡已經有的店（之前跑過、結果還沒處理完的）
+新結果會接在 place_id_check.csv 後面，舊的結果會保留。
+想全部重查就先刪掉 place_id_check.csv，再加 --all：
+  python tools/find_place_ids.py restaurants.csv --all
 """
 import csv
 import math
@@ -22,6 +26,7 @@ import sys
 
 import requests
 
+CHECK_FILE = "place_id_check.csv"
 SEARCH_URL = "https://places.googleapis.com/v1/places:searchText"
 
 # 表單裡「小吃部」的座標，當作清大的中心點；店沒有座標時用這個
@@ -116,8 +121,19 @@ def main():
     with open(args[0], encoding="utf-8-sig", newline="") as f:
         rows = list(csv.DictReader(f))
 
+    # 之前跑過的結果，裡面有的店這次不再查
+    old_results = []
+    if os.path.exists(CHECK_FILE):
+        with open(CHECK_FILE, encoding="utf-8-sig", newline="") as f:
+            old_results = list(csv.DictReader(f))
+    done_ids = {r["shop_id"] for r in old_results}
+
     if not search_all:
         rows = [r for r in rows if not (r.get("place_id") or "").strip()]
+    skipped = [r for r in rows if r["shop_id"] in done_ids]
+    rows = [r for r in rows if r["shop_id"] not in done_ids]
+    if skipped:
+        print(f"{CHECK_FILE} 裡已經有 {len(skipped)} 間的結果，這次跳過")
     print(f"要查 {len(rows)} 間店\n")
 
     results = []
@@ -166,16 +182,20 @@ def main():
         print("沒有需要查的店")
         return
 
+    # 舊結果在前、新結果接在後面；舊檔沒有的欄位留空
+    fieldnames = list(results[0].keys())
+    all_results = [{k: r.get(k, "") for k in fieldnames} for r in old_results] + results
+
     # utf-8-sig 讓 Windows 的 Excel 打開不會亂碼
-    with open("place_id_check.csv", "w", encoding="utf-8-sig", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=list(results[0].keys()))
+    with open(CHECK_FILE, "w", encoding="utf-8-sig", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=fieldnames)
         writer.writeheader()
-        writer.writerows(results)
+        writer.writerows(all_results)
 
     counts = {}
     for r in results:
         counts[r["status"]] = counts.get(r["status"], 0) + 1
-    print("\n完成，結果在 place_id_check.csv：", counts)
+    print(f"\n完成，這次查了 {len(results)} 間，結果接在 {CHECK_FILE} 後面：", counts)
 
 
 if __name__ == "__main__":
