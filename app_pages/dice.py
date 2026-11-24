@@ -1,7 +1,8 @@
 """吃什麼骰子：依類別與預算隨機推薦一間店"""
+import pandas as pd
 import streamlit as st
 
-from ui import bottom_nav, header, set_page_style
+from ui import bottom_nav, header, home_button, set_page_style
 from utils import (
     all_tags, filter_by_tags, load_restaurants,
     location_text, map_link, show_map, split_tags, is_open_now, price_text,
@@ -9,13 +10,11 @@ from utils import (
 
 set_page_style()
 header("No Idea?", show_home=False)
+home_button()
 
-# 本頁樣式：首頁按鈕靠右、Roll 黑框、類別選中的標籤黑底白字
+# 本頁樣式：Roll 黑框、類別選中的標籤黑底白字
 st.markdown("""
 <style>
-.st-key-home_btn{ display:flex; justify-content:flex-end; margin-top:-3.2rem; }
-.st-key-home_btn button{ border:2px solid #111 !important; font-weight:700 !important; }
-
 .st-key-roll button{ border: 2px solid #111 !important; font-weight:700 !important; }
 
 .st-key-card_dice [data-baseweb="tag"],
@@ -30,10 +29,6 @@ st.markdown("""
 }
 </style>
 """, unsafe_allow_html=True)
-
-with st.container(key="home_btn"):
-    if st.button("🏠 首頁", key="home_btn_inner"):
-        st.switch_page("home.py")
 
 try:
     df = load_restaurants()
@@ -61,6 +56,8 @@ with st.container(key="card_dice"):
                                    placeholder="Choose options")
     max_price = st.slider("預算上限", 50, 300, 150, step=10)
     only_open = st.toggle("只從現在營業中的店抽")
+    include_unknown = st.toggle("包含價格未知的店", value=True,
+                                help="還有很多店沒填價格，關掉的話只會從有價格的店裡抽")
 
     _, mid, _ = st.columns([1, 1, 1])
     with mid:
@@ -68,7 +65,11 @@ with st.container(key="card_dice"):
 
     if roll:
         try:
-            pool = filter_by_tags(df[df["price_min"] <= max_price], selected_tags)
+            price_min = pd.to_numeric(df["price_min"], errors="coerce")
+            in_budget = price_min <= max_price
+            if include_unknown:
+                in_budget = in_budget | price_min.isna()
+            pool = filter_by_tags(df[in_budget], selected_tags)
             if only_open and not pool.empty:
                 pool = pool[pool.apply(lambda s: is_open_now(s) is True, axis=1)]
             if pool.empty:
@@ -94,7 +95,7 @@ with st.container(key="card_dice"):
                     unsafe_allow_html=True,
                 )
                 st.write(f"{' / '.join(split_tags(shop['tags']))}｜"
-                         f"{shop['price_min']}-{shop['price_max']}｜{location_text(shop)}")
+                         f"{price_text(shop)}｜{location_text(shop)}")
                 try:
                     show_map(match, height=220)
                 except Exception:

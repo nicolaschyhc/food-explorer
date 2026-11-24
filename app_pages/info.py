@@ -4,10 +4,10 @@ import streamlit as st
 
 from places_api import show_google_info
 from review_store import load_reviews
-from ui import asset, bottom_nav, header, section, set_page_style
+from ui import asset, bottom_nav, header, home_button, section, set_page_style
 from utils import (
     all_tags, filter_by_tags, format_closed_days, format_hours, is_open_now,
-    load_restaurants, location_text, map_link, show_map, split_tags,
+    load_restaurants, location_text, map_link, price_text, show_map, split_tags,
 )
 
 # ============ 可自行調整 ============
@@ -33,25 +33,7 @@ REQUIRED_COLUMNS: list[str] = [
 
 set_page_style()
 header("Search", show_home=False)
-st.markdown("""
-<style>
-.st-key-home_btn{
-    position: absolute !important;
-    top: 0.8rem;
-    right: 0.5rem;
-    width: auto !important;
-    z-index: 999;
-}
-.st-key-home_btn button{
-    border: 2px solid #111 !important;
-    font-weight: 700 !important;
-    white-space: nowrap;
-}
-</style>
-""", unsafe_allow_html=True)
-with st.container(key="home_btn"):
-    if st.button("🏠 首頁", key="home_btn_inner"):
-        st.switch_page("home.py")
+home_button()
 
 # 本頁樣式：標籤列橫向滑動、按鈕加粗、深色按鈕白字、Hot 跑馬燈、店家卡片
 st.markdown(f"""
@@ -298,7 +280,9 @@ else:
             st.markdown("<div style='font-size:5rem;text-align:center'>🐼</div>",
                         unsafe_allow_html=True)
     else:
-        st.caption(f"共 {len(result)} 間店")
+        unknown = int(pd.to_numeric(result["price_min"], errors="coerce").isna().sum())
+        note = f"，其中 {unknown} 間價格未提供（不受預算篩選）" if unknown else ""
+        st.caption(f"共 {len(result)} 間店{note}")
 
         # 每張卡片都有自己的小地圖；店太多時會變慢，所以超過上限就只顯示前幾間
         MAX_CARDS: int = 20
@@ -311,7 +295,7 @@ else:
                     st.subheader(f"{shop['name']}　{badge}")
                     lines = [
                         f"類別：{' / '.join(split_tags(shop['tags']))}",
-                        f"價位：{shop['price_min']}-{shop['price_max']}",
+                        f"價位：{price_text(shop)}",
                         f"位置：{location_text(shop)}",
                         f"營業時間：{format_hours(shop['hours'])}",
                     ]
@@ -333,6 +317,12 @@ else:
                         show_map(one, height=200)
                 except Exception:
                     st.caption("地圖暫時無法顯示")
+
+                # Google 即時資訊：只有填了 place_id 的店才顯示開關
+                place_id = shop.get("place_id")
+                if pd.notna(place_id) and str(place_id).strip():
+                    if st.toggle("顯示 Google 即時資訊", key=f"google_{shop['shop_id']}"):
+                        show_google_info(str(place_id).strip())
 
                 try:
                     st.link_button("在Google地圖開啟",
