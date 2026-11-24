@@ -17,9 +17,6 @@ st.markdown("""
 <style>
 .st-key-roll button{ border: 2px solid #111 !important; font-weight:700 !important; }
 
-/* 固定用淺色配色，避免手機瀏覽器依系統深淺色模式自動改顏色 */
-:root, html, body{ color-scheme: only light !important; }
-
 /* 選中的標籤：背景和文字顏色都寫死，淺色/深色模式都是黑底白字 */
 .st-key-card_dice div[data-baseweb="select"] span[data-baseweb="tag"],
 .st-key-card_dice div[data-baseweb="select"] [data-baseweb="tag"]{
