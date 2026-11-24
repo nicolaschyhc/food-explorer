@@ -2,7 +2,7 @@
 import pandas as pd
 import streamlit as st
 
-from ui import bottom_nav, header, set_page_style
+from ui import bottom_nav, header, home_button, set_page_style
 from utils import (
     all_tags, filter_by_tags, load_restaurants,
     location_text, map_link, show_map, split_tags, is_open_now, price_text,
@@ -10,13 +10,11 @@ from utils import (
 
 set_page_style()
 header("No Idea?", show_home=False)
+home_button()
 
-# 本頁樣式：首頁按鈕靠右、Roll 黑框、類別選中的標籤黑底白字
+# 本頁樣式：Roll 黑框、類別選中的標籤黑底白字
 st.markdown("""
 <style>
-.st-key-home_btn{ display:flex; justify-content:flex-end; margin-top:-3.2rem; }
-.st-key-home_btn button{ border:2px solid #111 !important; font-weight:700 !important; }
-
 .st-key-roll button{ border: 2px solid #111 !important; font-weight:700 !important; }
 
 .st-key-card_dice [data-baseweb="tag"],
@@ -31,10 +29,6 @@ st.markdown("""
 }
 </style>
 """, unsafe_allow_html=True)
-
-with st.container(key="home_btn"):
-    if st.button("🏠 首頁", key="home_btn_inner"):
-        st.switch_page("home.py")
 
 try:
     df = load_restaurants()

@@ -6,7 +6,7 @@ import streamlit as st
 
 from review_service import add_comment
 from review_store import load_reviews
-from ui import bottom_nav, header, review_card, section, set_page_style
+from ui import bottom_nav, header, home_button, review_card, section, set_page_style
 from utils import load_restaurants
 
 RECENT_LIMIT: int = 8   # Recently 最多顯示幾則
@@ -15,19 +15,6 @@ set_page_style()
 
 st.markdown("""
 <style>
-.st-key-home_btn{
-    position: absolute !important;
-    top: 0.8rem;
-    right: 0.5rem;
-    width: auto !important;
-    z-index: 999;
-}
-.st-key-home_btn button{
-    border: 2px solid #111 !important;
-    font-weight: 700 !important;
-    white-space: nowrap;
-}
-
 .st-key-to_write button, .st-key-to_read button{
     border: 2px solid #111 !important; font-weight: 700 !important;
 }
@@ -73,9 +60,7 @@ view = st.session_state["review_view"]
 # 頁首：依目前子頁面決定標籤文字；首頁按鈕自己放
 header_label = {"hub": None, "write": "Comment freely"}.get(view, "Check your restaurants")
 header(header_label, show_home=False)
-with st.container(key="home_btn"):
-    if st.button("🏠 首頁", key="home_btn_inner"):
-        st.switch_page("home.py")
+home_button()
 
 try:
     shops = load_restaurants()

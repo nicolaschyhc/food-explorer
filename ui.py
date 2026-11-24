@@ -150,6 +150,30 @@ def header(label=None, show_home=True):
                     unsafe_allow_html=True)
         
 
+def home_button():
+    """右上角的「🏠 首頁」按鈕（三個功能頁共用，位置與樣式一致）。
+    要在 header(..., show_home=False) 之後呼叫。"""
+    st.markdown("""
+<style>
+.st-key-home_btn{
+    position: absolute !important;
+    top: 0.8rem;
+    right: 0.5rem;
+    width: auto !important;
+    z-index: 999;
+}
+.st-key-home_btn button{
+    border: 2px solid #111 !important;
+    font-weight: 700 !important;
+    white-space: nowrap;
+}
+</style>
+""", unsafe_allow_html=True)
+    with st.container(key="home_btn"):
+        if st.button("🏠 首頁", key="home_btn_inner"):
+            st.switch_page("home.py")
+
+
 def section(title):
     st.markdown(f'<div class="sec">{html.escape(title)}</div>', unsafe_allow_html=True)
 
