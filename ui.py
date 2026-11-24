@@ -20,7 +20,9 @@ def set_page_style():
 <style>
 /* ---------- 背景與版面 ---------- */
 [data-testid="stAppViewContainer"] { background-color: #FF896E; }
-[data-testid="stHeader"] { background: transparent; }
+/* 頂部的 Streamlit 標題列雖然透明，仍會擋住下面的點擊（例如右上角的首頁按鈕），
+   工具列已經隱藏，所以直接讓它不接收點擊 */
+[data-testid="stHeader"] { background: transparent; pointer-events: none; }
 [data-testid="stToolbar"], [data-testid="stSidebar"],
 [data-testid="stSidebarCollapsedControl"] { display: none; }
 .block-container { max-width: 430px; padding: 20px 20px 110px 20px; }
