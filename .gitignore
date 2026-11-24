@@ -3,3 +3,4 @@ __pycache__/
 .streamlit/secrets.toml
 place_id_check.csv
 /restaurants.csv
+osm_places.csv
