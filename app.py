@@ -215,17 +215,74 @@ def shop_detail(shop_id):
 
 
 # ------------------------------------------------------------------
-# 吃什麼骰子（對應 app_pages/dice.py） — TODO
+# 吃什麼骰子（對應 app_pages/dice.py）
 # ------------------------------------------------------------------
+DICE_BUDGET_MIN = 50       # 骰子頁預算滑桿：最小值
+DICE_BUDGET_MAX = 300      #                最大值
+DICE_BUDGET_DEFAULT = 150  #                預設值（跟 Streamlit 版一樣）
+
+
+def roll_dice(df, tags, max_price, only_open, include_unknown):
+    """依條件篩選店家，隨機抽一間。回傳那一列資料；沒有符合的店就回傳 None。
+    （邏輯跟 app_pages/dice.py 的 Roll 按鈕相同，只是搬成函式，方便跟畫面分開）"""
+    price_min = pd.to_numeric(df["price_min"], errors="coerce")
+    in_budget = price_min <= max_price
+    if include_unknown:
+        in_budget = in_budget | price_min.isna()   # | 是「或」：價格未知的店也算進來
+    pool = filter_by_tags(df[in_budget], tags)      # tags 是空的 list 時 = 不篩選
+    if only_open and not pool.empty:
+        pool = pool[pool.apply(lambda s: is_open_now(s) is True, axis=1)]
+    if pool.empty:
+        return None
+    return pool.sample(1).iloc[0]                   # sample(1)：隨機抽 1 列
+
+
 @app.route("/dice")
 def dice():
-    # 提示：
-    # 1. 照 info() 的寫法，用 request.args 讀類別（可複選：request.args.getlist("tags")）、預算等條件
-    # 2. 多一個參數 roll：網址有 ?roll=1 才抽籤（等於 Streamlit 的「Roll」按鈕）
-    # 3. 篩選完用 pool.sample(1).iloc[0] 抽一間，丟進 shop_card() 整理，就有地圖要用的 points
-    # 4. 模板裡用 {% from "_map.html" import shop_map %} 和 {{ shop_map("dice-map", shop.points) }} 畫地圖
-    return render_template("todo.html", label="No Idea?", title="🎲 吃什麼骰子",
-                           original="app_pages/dice.py")
+    try:
+        df = load_restaurants()
+    except Exception:
+        return render_template("message.html", label="No Idea?",
+                               message="暫時讀不到店家資料，請檢查網路連線後重新整理頁面。")
+    if df is None or df.empty:
+        return render_template("message.html", label="No Idea?", message="目前還沒有店家資料，請稍後再試。")
+
+    # 條件放在網址上，例如 /dice?tags=台式&tags=日式&budget=150&only_open=1&include_unknown=1&roll=1
+    # getlist：同一個名字出現好幾次時（類別可複選），全部拿出來變成 list
+    rolled = request.args.get("roll") == "1"        # 有按「Roll」才抽
+    selected_tags = request.args.getlist("tags")
+    budget = request.args.get("budget", DICE_BUDGET_DEFAULT, type=int)
+    budget = max(DICE_BUDGET_MIN, min(budget, DICE_BUDGET_MAX))   # 限制在滑桿範圍內
+    only_open = request.args.get("only_open") == "1"
+    # 沒打勾的 checkbox 不會出現在網址上，所以「第一次進來（還沒按 Roll）」時預設打勾，
+    # 按過 Roll 之後才照網址上有沒有 include_unknown 決定。
+    include_unknown = request.args.get("include_unknown") == "1" if rolled else True
+
+    try:
+        tag_options = list(all_tags(df))
+        tag_error = False
+    except Exception:
+        tag_options, tag_error = [], True
+
+    shop, empty, roll_error = None, False, False
+    if rolled:
+        try:
+            picked = roll_dice(df, selected_tags, budget, only_open, include_unknown)
+            if picked is None:
+                empty = True
+            else:
+                shop = shop_card(picked)            # 整理成模板好用的 dict（含地圖 points）
+        except Exception:
+            roll_error = True
+
+    return render_template(
+        "dice.html", label="No Idea?",
+        tags=[(t, ICONS.get(t, DEFAULT_ICON)) for t in tag_options],
+        selected_tags=selected_tags, budget=budget,
+        budget_min=DICE_BUDGET_MIN, budget_max=DICE_BUDGET_MAX,
+        only_open=only_open, include_unknown=include_unknown,
+        tag_error=tag_error, roll_error=roll_error, empty=empty, shop=shop,
+    )
 
 
 # ------------------------------------------------------------------
