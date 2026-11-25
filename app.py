@@ -18,12 +18,14 @@ import uuid
 from pathlib import Path
 
 import pandas as pd
-from flask import Flask, abort, render_template, request, send_from_directory, session
+from flask import (
+    Flask, abort, flash, redirect, render_template, request, send_from_directory, session, url_for,
+)
 
 import config
 import review_store
 from places_api import get_place_details
-from review_service import comment_data
+from review_service import add_comment, comment_data
 from utils import (
     all_tags, data_source, filter_by_tags, format_closed_days, format_hours,
     format_review_time, is_open_now, load_restaurants, location_text, map_link,
@@ -286,23 +288,108 @@ def dice():
 
 
 # ------------------------------------------------------------------
-# 評分留言（對應 app_pages/review.py） — TODO
+# 評分留言（對應 app_pages/review.py）
+# Streamlit 版分成「入口 / 寫評論 / 查評論」三個子畫面；網頁版合成一頁：
+#   上面是寫評論的表單，下面是評論：
+#   - 網址沒有 ?view → 顯示 Recently（最新幾則）
+#   - 網址有 ?view=店家id → 顯示那家店的平均分數與全部評論
 # ------------------------------------------------------------------
+RECENT_LIMIT = 8   # Recently 最多顯示幾則
+
+
+def parse_time(value):
+    """逐筆解析時間，格式不同也各自處理；解析不了就回傳 NaT（pandas 的「沒有時間」）。
+    （跟 app_pages/review.py 相同）"""
+    try:
+        t = pd.to_datetime(str(value).strip())
+        if t is pd.NaT:
+            return pd.NaT
+        if t.tzinfo is not None:
+            t = t.tz_convert("Asia/Taipei").tz_localize(None)
+        return t
+    except Exception:
+        return pd.NaT
+
+
+def latest_reviews(data, limit):
+    """依時間由新到舊取前 limit 筆；時間解析失敗的排後面，同時間則後寫入的在前。
+    （跟 app_pages/review.py 相同）"""
+    data = data.copy()
+    data["_t"] = data["time"].map(parse_time) if "time" in data.columns else pd.NaT
+    data["_pos"] = range(len(data))
+    data = data.sort_values(["_t", "_pos"], ascending=[False, False], na_position="last")
+    return data.head(limit)
+
+
+def review_dicts(rows):
+    """把評論表格轉成模板好用的 list of dict，時間順便換成顯示用的格式。"""
+    return [dict(r, time=format_review_time(r["time"])) for r in rows.to_dict("records")]
+
+
 @app.route("/review", methods=["GET", "POST"])
 def review():
-    # 提示：
-    # 1. 這頁同時有「看」(GET) 和「送出」(POST)：
-    #        if request.method == "POST":
-    #            ok, message = add_comment(int(request.form["shop_id"]), request.form["nickname"],
-    #                                      int(request.form["score"]), request.form["comment"],
-    #                                      session["session_key"])
-    #            flash(message)                     # 取代 st.success / st.warning
-    #            return redirect(url_for("review", view=request.form["shop_id"]))
-    #    送出後 redirect 一次，使用者按重新整理才不會重複送出。
-    # 2. add_comment 在 review_service.py，評論會透過 review_store.py 存進 Google 試算表，不用改。
-    # 3. 評論卡片可以用 templates/_review_card.html（shop.html 已經在用）
-    return render_template("todo.html", label="Review", title="⭐ 評分留言",
-                           original="app_pages/review.py")
+    try:
+        shops = load_restaurants()
+        id_to_name = dict(zip(shops["shop_id"].astype(int), shops["name"]))
+    except Exception:
+        return render_template("message.html", label="Review",
+                               message="暫時讀不到店家資料，請檢查網路連線後重新整理頁面。")
+    if not id_to_name:
+        return render_template("message.html", label="Review", message="目前還沒有店家資料，請稍後再試。")
+
+    # 表單上次填的內容（送出失敗時要填回去，使用者才不用重打）
+    form = {"nickname": "", "score": 4, "comment": ""}
+
+    # ---------- 送出評論（POST） ----------
+    if request.method == "POST":
+        form = {
+            "nickname": request.form.get("nickname", ""),
+            "score": request.form.get("score", 4, type=int),     # 不是數字時 → 用預設 4
+            "comment": request.form.get("comment", ""),
+        }
+        shop_id = request.form.get("shop_id", type=int)           # 不是數字時 → None
+        if shop_id is None:
+            ok, message = False, "找不到這家餐廳"
+        else:
+            try:
+                # 暱稱照使用者輸入的傳進去（不自動補「匿名」），空白時 add_comment 會回傳錯誤訊息
+                ok, message = add_comment(shop_id, form["nickname"], form["score"],
+                                          form["comment"], session["session_key"])
+            except Exception:
+                ok, message = False, "送出失敗，請檢查網路連線後再試一次。"
+        flash(message)   # 取代 st.success / st.warning；base.html 會顯示出來
+        if ok:
+            # 成功：redirect（叫瀏覽器重新用 GET 打開這個網址）。
+            # 這樣使用者按重新整理時，只會重新「看」，不會再送出一次。
+            return redirect(url_for("review", view=shop_id))
+        # 失敗：不 redirect，直接往下畫頁面，剛剛填的內容會留在表單裡
+        view = shop_id if shop_id in id_to_name else None
+    else:
+        view = request.args.get("view", type=int)
+        if view not in id_to_name:   # 沒帶或帶了不存在的店 → 顯示 Recently
+            view = None
+
+    # ---------- 讀評論（GET 和送出失敗都會跑到這裡） ----------
+    reviews = review_store.load_reviews()
+    page = dict(label="Review", shops=list(id_to_name.items()), view=view, form=form,
+                review_error=review_store.last_error())
+
+    if view is None:
+        recent = review_dicts(latest_reviews(reviews, RECENT_LIMIT))
+        for r in recent:
+            r["shop_name"] = id_to_name.get(r["shop_id"])     # 卡片上顯示是哪間店
+        return render_template("review.html", recent=recent, **page)
+
+    shop_reviews = reviews[reviews["shop_id"] == view]
+    avg = pd.to_numeric(shop_reviews["score"], errors="coerce").mean()
+    return render_template(
+        "review.html",
+        view_name=id_to_name[view],
+        count=len(shop_reviews),
+        avg=None if pd.isna(avg) else round(avg, 1),
+        comments=review_dicts(shop_reviews.iloc[::-1]),       # iloc[::-1]：倒過來，新的在上面
+        **page,
+    )
 
 
 @app.errorhandler(404)
