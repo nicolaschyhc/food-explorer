@@ -1,0 +1,152 @@
+# 部署到 PythonAnywhere ＋ 安裝到手機（PWA）
+
+目標：拿到一個 `https://你的帳號.pythonanywhere.com` 網址，手機打開後可以「加到主畫面」。
+
+為什麼選 PythonAnywhere：
+- 免費方案就能放一個 Flask 網站，而且有 https（PWA 和手機定位都需要 https）
+- 免費帳號只能連到白名單上的網站，我們用到的 Google 服務（`.google.com`、`.googleapis.com`、`.googleusercontent.com`）都在白名單上
+- 免費方案的網站**每個月要手動續期一次**（見最後一段）
+
+> PythonAnywhere 的按鈕名稱可能跟這裡寫的稍有不同，照意思找就好。
+
+---
+
+## 0. 先在電腦上測 PWA（不用部署）
+
+在電腦上執行 `python app.py`，用 **Chrome** 打開 http://127.0.0.1:5000 ：
+1. 按 `F12` 開開發人員工具 → **Application** 分頁
+2. 左邊 **Manifest**：看得到 NTHU EAT 的名稱和圖示，下面沒有紅色錯誤
+3. 左邊 **Service workers**：`sw.js` 的狀態是 activated
+4. 網址列右邊會出現「安裝」的小圖示，按下去，電腦上就會多一個 NTHU EAT app
+
+> 電腦上的 `127.0.0.1` 被瀏覽器當成安全網址，所以可以測。
+> 手機連你電腦的 `http://192.168.x.x` 就不行，一定要部署成 https。
+
+---
+
+## 1. 先把程式推上 GitHub
+
+PythonAnywhere 會從 GitHub 下載程式。用 TortoiseGit 把 `Branch_flask` **commit 並 push**。
+
+---
+
+## 2. 註冊 PythonAnywhere
+
+到 https://www.pythonanywhere.com 註冊免費的 **Beginner** 帳號。
+帳號名稱會變成網址，例如帳號 `nthueat` → `https://nthueat.pythonanywhere.com`，取個好記的。
+
+---
+
+## 3. 下載程式、安裝套件
+
+登入後到 **Consoles** → 開一個 **Bash** console，一行一行輸入：
+
+```bash
+git clone https://github.com/nicolaschyhc/food-explorer.git
+cd food-explorer
+git checkout Branch_flask
+
+mkvirtualenv nthu-eat --python=python3.11
+pip install -r requirements.txt
+```
+
+- `git clone` 如果要你輸入帳號密碼，代表 repo 是私人的：帳號填 GitHub 帳號，**密碼要填 GitHub 的 Personal Access Token**（GitHub → Settings → Developer settings → Personal access tokens 產生），不是你的登入密碼
+- `mkvirtualenv` 會建立一個獨立的 Python 環境，之後打開 console 要用它時輸入 `workon nthu-eat`
+
+---
+
+## 4. 放上金鑰（不在 GitHub 上，要手動上傳）
+
+到 **Files** 分頁：
+1. 進到 `/home/你的帳號/food-explorer/`
+2. 建一個資料夾 `.streamlit`，進去之後 **Upload a file**，上傳你電腦裡的 `.streamlit/secrets.toml`
+3. 回到 `food-explorer/`，新增一個檔案 `.env`，內容一行：
+   ```
+   SECRET_KEY=這裡隨便打一串很長的英數亂碼
+   ```
+
+---
+
+## 5. 建立網站
+
+到 **Web** 分頁 → **Add a new web app**：
+1. 網域用預設的 `你的帳號.pythonanywhere.com` → Next
+2. 選 **Manual configuration**（⚠️ 不要選「Flask」，那個會幫你建一個新的空專案）
+3. 選 **Python 3.11** → Next
+
+建立後，在同一頁往下設定：
+
+| 欄位 | 填什麼 |
+|---|---|
+| **Source code** | `/home/你的帳號/food-explorer` |
+| **Working directory** | `/home/你的帳號/food-explorer` |
+| **Virtualenv** | `/home/你的帳號/.virtualenvs/nthu-eat` |
+| **Force HTTPS** | 打開（Enabled） |
+
+**WSGI configuration file**：點那個 `.py` 檔的連結，**全部刪掉**，換成下面這幾行（`你的帳號` 要改掉），然後 Save：
+
+```python
+import sys
+
+path = "/home/你的帳號/food-explorer"
+if path not in sys.path:
+    sys.path.insert(0, path)
+
+from app import app as application  # PythonAnywhere 規定變數名稱要叫 application
+```
+
+最後按頁面最上面綠色的 **Reload**。
+
+---
+
+## 6. 確認
+
+打開 `https://你的帳號.pythonanywhere.com`：
+- [ ] 首頁、店家資訊、骰子、評分留言都打得開
+- [ ] 店家資訊頁上方**沒有**黃色的「目前讀的是本機的 data/restaurants.csv」警告（有的話代表 secrets.toml 沒放對位置）
+- [ ] 看得到地圖
+- [ ] 送出一則測試評論，Google 試算表的 reviews 分頁有多一列（測完記得刪掉）
+
+**出現錯誤（Something went wrong）時**：Web 分頁的 **Log files** → 打開 **Error log**，看最下面幾行，把錯誤訊息貼給 Claude 問。
+
+---
+
+## 7. 安裝到手機
+
+- **Android（Chrome）**：打開網址 → 右上角 ⋮ → **安裝應用程式**（或「加到主畫面」）
+- **iPhone（Safari）**：打開網址 → 下方 **分享** 按鈕 → **加入主畫面**
+
+裝好後從主畫面打開，會是全螢幕、沒有網址列。開飛航模式再打開，會看到「目前沒有網路連線」的熊貓頁面，代表離線功能正常。
+
+---
+
+## 之後怎麼更新網站
+
+每次在 GitHub 上有新的修改：
+1. **Consoles** → 打開 Bash console：
+   ```bash
+   cd food-explorer
+   git pull
+   workon nthu-eat
+   pip install -r requirements.txt   # 只有 requirements.txt 有改時才需要
+   ```
+2. **Web** 分頁 → 按 **Reload**
+
+如果改了 `static/style.css`，手機上卻還是舊樣式：把 `static/sw.js` 最上面的 `VERSION` 改成下一個數字（例如 `"v2"`），再部署一次。
+
+## 每個月續期
+
+免費方案的網站大約一個月沒續期就會停止。到 **Web** 分頁，按 **Run until 1 month from today** 就好。可以在行事曆設每月提醒。
+
+## PWA 相關的檔案
+
+| 檔案 | 用途 |
+|---|---|
+| `static/manifest.webmanifest` | app 的名稱、圖示、顏色、打開時的樣子 |
+| `static/sw.js` | service worker：快取樣式和圖示、沒網路時顯示離線頁 |
+| `static/icons/` | app 圖示（目前是暫時的文字圖示，有 logo 後用同樣尺寸替換） |
+| `templates/offline.html` | 離線頁面 |
+| `templates/base.html` | 最上面連到 manifest，最下面註冊 service worker |
+| `app.py` 的 `/sw.js`、`/offline` | service worker 要從網站根目錄提供，所以另外開路由 |
+
+**換成正式 logo 圖示**：準備一張正方形的 logo，做成 `icon-192.png`（192×192）、`icon-512.png`（512×512）、`apple-touch-icon.png`（180×180），以及 `maskable-512.png`（512×512，重要內容要縮在中間 80% 的範圍內，因為 Android 會把圖示裁成圓形），覆蓋 `static/icons/` 裡的同名檔案。

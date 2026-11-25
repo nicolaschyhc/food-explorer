@@ -4,30 +4,27 @@
 定位：Google Maps 告訴你附近有哪些店，我們幫同學決定今天吃哪一間。
 
 ## 目前狀態
-- `main` 分支：Streamlit 版（正在使用）
-- `flask` 分支：Flask 版（轉換中），之後部署成 https 網站 → PWA → 用 PWABuilder 打包 Android APK
+- `main` 分支：Streamlit 版（舊版）
+- `Branch_flask` 分支：Flask 版，三個 MVP 頁面（店家資訊、骰子、評分留言）都已轉完
+- 接下來：部署成 https 網站 → PWA → 用 PWABuilder 打包 Android APK
 - 店家資料：Google 試算表（本機備用：data/restaurants.csv）
 - 評論：review_store.py（有 Google 服務帳戶就存試算表，沒有就存本機 CSV）
 
-## 檔案結構（Streamlit 版）
-- app.py：入口，設定頁面清單
-- home.py、app_pages/（info.py 店家資訊、dice.py 骰子、review.py 評分留言）：各頁面
-- ui.py：全站共用外觀（樣式、頁首、導覽列、評論卡片）
-- utils.py：讀資料、營業時間、標籤、價格等共用函式
-- review_service.py：搜尋、評論驗證、防洗版（不含畫面程式）
-- review_store.py：評論的儲存層
-- places_api.py：Google Places API 即時資訊
-- tools/：一次性工具腳本
-
-## Flask 版的結構
+## 檔案結構（Flask 版）
 - app.py：路由（網址 → 函式 → 模板）
-- templates/：HTML 模板（base.html 共用外框，_map.html 共用地圖）
-- static/：CSS、JS
-- 設定與金鑰放 .env（範本是 .env.example）
+- config.py：讀設定與金鑰（先找 .env，再找 .streamlit/secrets.toml）
+- utils.py：讀店家資料、營業時間、標籤、價格等共用函式
+- review_service.py：搜尋、評論驗證、防洗版（不含畫面程式）
+- review_store.py：評論的儲存層（Google 試算表，沒設定就用本機 CSV）
+- places_api.py：Google Places API 即時資訊
+- templates/：HTML 模板（base.html 共用外框，_map.html 共用地圖，_review_card.html 評論卡片）
+- static/style.css：全站樣式
+- tools/：一次性工具腳本
+- .streamlit/secrets.toml：金鑰（Flask 版也會讀，不要刪、不要 commit）
 
 ## 執行
-- Streamlit 版：`streamlit run app.py`
-- Flask 版：`pip install -r requirements.txt` 後 `python app.py`，打開 http://127.0.0.1:5000
+- `pip install -r requirements.txt` 後 `python app.py`，打開 http://127.0.0.1:5000
+- 舊的 Streamlit 版要切回 main 分支，用 `streamlit run app.py`
 
 ## 規則
 - 我們是程式初學者：註解用繁體中文，寫到初學者看得懂；用到新觀念時，用一兩句話說明

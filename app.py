@@ -6,14 +6,15 @@
 然後打開 http://127.0.0.1:5000
 （設定會自動讀 .streamlit/secrets.toml，跟 Streamlit 版共用，不用另外填）
 
-對照 Streamlit 版（舊檔案先留著當參考，全部搬完再刪）：
-    home.py             → home()        + templates/home.html    （已完成）
-    app_pages/info.py   → info()        + templates/info.html    （已完成）
-                        → shop_detail() + templates/shop.html    （已完成：Google 即時資訊＋評論）
-    app_pages/dice.py   → dice()        + templates/dice.html    （TODO）
-    app_pages/review.py → review()      + templates/review.html  （TODO）
+Streamlit 版已經全部搬完（舊程式在 main 分支和 git 歷史裡）：
+    home.py             → home()        + templates/home.html
+    app_pages/info.py   → info()        + templates/info.html
+                        → shop_detail() + templates/shop.html（Google 即時資訊＋評論）
+    app_pages/dice.py   → dice()        + templates/dice.html
+    app_pages/review.py → review()      + templates/review.html
     ui.py 的樣式        → static/style.css、templates/base.html
 """
+import mimetypes
 import uuid
 from pathlib import Path
 
@@ -31,6 +32,10 @@ from utils import (
     format_review_time, is_open_now, load_restaurants, location_text, map_link,
     map_points, price_text, split_tags,
 )
+
+# 有些 Windows 電腦會把 .js 誤認成純文字，瀏覽器就拒絕註冊 service worker；這裡明確指定檔案類型
+mimetypes.add_type("application/javascript", ".js")
+mimetypes.add_type("application/manifest+json", ".webmanifest")
 
 app = Flask(__name__)
 app.secret_key = config.secret_key()  # session（記住「你是誰」）需要一把密鑰
@@ -75,6 +80,23 @@ def asset_url(filename):
 def inject_globals():
     """讓每個模板都拿得到這些東西，不用每個函式各傳一次。"""
     return {"data_source": data_source(), "asset_url": asset_url}
+
+
+# ------------------------------------------------------------------
+# PWA：service worker 和離線頁面
+# ------------------------------------------------------------------
+@app.route("/sw.js")
+def service_worker():
+    """service worker 必須從網站「根目錄」提供，才能管到整個網站（/info、/dice…）。
+    檔案本身放在 static/sw.js，這裡只是換個網址給它。"""
+    response = send_from_directory(app.static_folder, "sw.js")
+    response.headers["Cache-Control"] = "no-cache"   # 讓瀏覽器每次都檢查有沒有新版
+    return response
+
+
+@app.route("/offline")
+def offline():
+    return render_template("offline.html", label=None)
 
 
 @app.route("/assets/<path:filename>")

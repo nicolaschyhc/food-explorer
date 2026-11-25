@@ -5,6 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>{% block title %}NTHU EAT{% endblock %}</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  {# ---------- PWA：讓手機可以「加到主畫面」 ---------- #}
+  <link rel="manifest" href="{{ url_for('static', filename='manifest.webmanifest') }}">
+  <meta name="theme-color" content="#FF896E">
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='icons/apple-touch-icon.png') }}">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="NTHU EAT">
   {# 地圖用的 Leaflet（Streamlit 版的 folium 背後也是它），從網路載入，不用 pip 安裝 #}
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -43,5 +49,11 @@
     <a class="btn {% if request.endpoint == 'dice' %}active{% endif %}" href="{{ url_for('dice') }}">骰子</a>
   </nav>
   {% endblock %}
+  {# 註冊 service worker（static/sw.js）。瀏覽器不支援就略過，網站照常運作 #}
+  <script>
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js");
+    }
+  </script>
 </body>
 </html>

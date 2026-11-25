@@ -10,6 +10,8 @@
 }
 
 * { box-sizing: border-box; }
+/* 有 hidden 屬性的元素一定要藏起來（不然 .btn 的 display 會蓋掉它，例如「確定預算」按鈕） */
+[hidden] { display: none !important; }
 html, body { overflow-x: hidden; }
 body {
   margin: 0;
@@ -79,6 +81,8 @@ p { margin: 4px 0; }
 .hot-track {
   display: flex; gap: .6rem; width: max-content;
   animation: hot-marquee var(--marquee-seconds, 20s) linear infinite;
+  /* 負的延遲 = 一打開就從跑到一半的位置開始，不會先空白一段時間（跟 Streamlit 版一樣） */
+  animation-delay: calc(var(--marquee-seconds, 20s) / -2);
 }
 .hot:hover .hot-track { animation-play-state: paused; }
 @keyframes hot-marquee {
