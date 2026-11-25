@@ -1,0 +1,83 @@
+"""讀取設定與金鑰（取代 Streamlit 的 st.secrets）。
+
+找設定的順序：
+1. 環境變數（.env 檔，部署平台的設定頁也是用這個）
+2. .streamlit/secrets.toml（跟 Streamlit 版共用同一份，不用重複填）
+
+這兩個檔案都有金鑰，絕對不要 commit 到 GitHub。
+"""
+import json
+import os
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+try:
+    import tomllib            # Python 3.11 以上內建
+except ModuleNotFoundError:   # Python 3.10 以下要另外安裝 tomli（requirements.txt 已寫好）
+    import tomli as tomllib
+
+BASE_DIR = Path(__file__).parent
+SECRETS_TOML = BASE_DIR / ".streamlit" / "secrets.toml"
+
+load_dotenv(BASE_DIR / ".env")  # 把 .env 裡的設定載入成環境變數
+
+
+def _secrets_toml():
+    """讀 secrets.toml；檔案不存在就回傳空字典。"""
+    if not SECRETS_TOML.exists():
+        return {}
+    with open(SECRETS_TOML, "rb") as f:
+        return tomllib.load(f)
+
+
+def get(env_name, *toml_path):
+    """先找環境變數 env_name，找不到再照 toml_path 去 secrets.toml 裡找。
+
+    例：get("SPREADSHEET_URL", "connections", "gsheets", "spreadsheet")
+        → 先看 .env 的 SPREADSHEET_URL，沒有就讀 secrets.toml 的 [connections.gsheets] spreadsheet
+    """
+    value = os.environ.get(env_name)
+    if value:
+        return value
+    node = _secrets_toml()
+    for key in toml_path:
+        if not isinstance(node, dict) or key not in node:
+            return None
+        node = node[key]
+    return node or None
+
+
+# ---------- 各功能用到的設定 ----------
+def spreadsheet_url():
+    """店家資料的 Google 試算表網址。"""
+    return get("SPREADSHEET_URL", "connections", "gsheets", "spreadsheet")
+
+
+def places_api_key():
+    """Google Places API 金鑰。"""
+    return get("GOOGLE_PLACES_API_KEY", "GOOGLE_PLACES_API_KEY")
+
+
+def reviews_sheet_url():
+    """存評論的 Google 試算表網址。"""
+    return get("REVIEWS_SHEET_URL", "reviews_sheet", "spreadsheet")
+
+
+def service_account():
+    """Google 服務帳戶金鑰（字典）；沒設定回傳 None。
+
+    .env 裡可以用 GCP_SERVICE_ACCOUNT_FILE=金鑰.json 的路徑；
+    沒設定就讀 secrets.toml 的 [gcp_service_account]。
+    """
+    path = os.environ.get("GCP_SERVICE_ACCOUNT_FILE")
+    if path:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    info = _secrets_toml().get("gcp_service_account")
+    return dict(info) if info else None
+
+
+def secret_key():
+    """Flask 用來保護 session 的密鑰。部署時一定要在 .env 設 SECRET_KEY。"""
+    return os.environ.get("SECRET_KEY", "dev-only-change-me")

@@ -1,14 +1,257 @@
-"""入口檔：只負責設定頁面清單，每個功能放在 app_pages/ 裡。"""
-import streamlit as st
+"""Flask 主程式：決定「哪個網址 → 執行哪個函式 → 用哪個 HTML 模板顯示」。
 
-st.set_page_config(page_title="NTHU EAT", page_icon="🍜", layout="centered")
+本機執行：
+    pip install -r requirements.txt
+    python app.py
+然後打開 http://127.0.0.1:5000
+（設定會自動讀 .streamlit/secrets.toml，跟 Streamlit 版共用，不用另外填）
 
-pg = st.navigation(
-    [
-        st.Page("home.py", title="首頁", icon="🏠", default=True),
-        st.Page("app_pages/info.py", title="店家資訊", icon="🍜"),
-        st.Page("app_pages/review.py", title="評分留言", icon="⭐"),
-        st.Page("app_pages/dice.py", title="吃什麼骰子", icon="🎲"),
-    ],
+對照 Streamlit 版（舊檔案先留著當參考，全部搬完再刪）：
+    home.py             → home()        + templates/home.html    （已完成）
+    app_pages/info.py   → info()        + templates/info.html    （已完成）
+                        → shop_detail() + templates/shop.html    （已完成：Google 即時資訊＋評論）
+    app_pages/dice.py   → dice()        + templates/dice.html    （TODO）
+    app_pages/review.py → review()      + templates/review.html  （TODO）
+    ui.py 的樣式        → static/style.css、templates/base.html
+"""
+import uuid
+from pathlib import Path
+
+import pandas as pd
+from flask import Flask, abort, render_template, request, send_from_directory, session
+
+import config
+import review_store
+from places_api import get_place_details
+from review_service import comment_data
+from utils import (
+    all_tags, data_source, filter_by_tags, format_closed_days, format_hours,
+    format_review_time, is_open_now, load_restaurants, location_text, map_link,
+    map_points, price_text, split_tags,
 )
-pg.run()
+
+app = Flask(__name__)
+app.secret_key = config.secret_key()  # session（記住「你是誰」）需要一把密鑰
+
+ASSET_DIR = Path(__file__).parent / "assets"   # 吉祥物、logo 等圖片（跟 Streamlit 版共用）
+
+# ============ 店家資訊頁：可自行調整（跟 app_pages/info.py 一樣）============
+ICONS = {
+    "便當": "🍱", "南洋": "🍛", "台式": "🧋", "小吃": "🥟", "西式": "🍝",
+    "鍋物": "🍲", "韓式": "🥘", "飯類": "🍚", "日式": "🍣", "早餐": "🥪",
+    "素食": "🥗", "自助餐": "🍽️", "飲料甜點": "🍰", "麵類": "🍜",
+    "速食": "🍟", "捲餅": "🌮", "飲料": "🥤", "甜點": "🧁", "咖啡": "☕",
+    "炸物": "🍗", "燒烤": "🍢", "漢堡": "🍔", "披薩": "🍕", "宵夜": "🌙",
+    "冰品": "🍧",
+}
+DEFAULT_ICON = "🍴"
+FASTEST_SHOP = "一番快餐"
+HOT_MIN_REVIEWS = 3      # Hot：至少幾則評論才列入
+HOT_MAX_SHOPS = 8        # Hot：最多幾間
+MARQUEE_SECONDS = 20     # 跑馬燈跑完一輪的秒數（越大越慢）
+BUDGET_MAX = 300         # 預算滑桿最大值（= 不限制）
+MAX_CARDS = 20           # 搜尋結果最多顯示幾張卡片
+# =============================================================================
+
+
+# ------------------------------------------------------------------
+# 每一頁都會用到的東西
+# ------------------------------------------------------------------
+@app.before_request
+def give_session_key():
+    """取代 st.session_state["session_key"]：每位使用者第一次來就發一個代號，防洗版靠它分辨是誰。"""
+    if "session_key" not in session:
+        session["session_key"] = uuid.uuid4().hex
+
+
+def asset_url(filename):
+    """assets/ 裡有這張圖就回傳網址，沒有回傳 None（模板就改顯示 emoji）。"""
+    return f"/assets/{filename}" if (ASSET_DIR / filename).exists() else None
+
+
+@app.context_processor
+def inject_globals():
+    """讓每個模板都拿得到這些東西，不用每個函式各傳一次。"""
+    return {"data_source": data_source(), "asset_url": asset_url}
+
+
+@app.route("/assets/<path:filename>")
+def assets(filename):
+    return send_from_directory(ASSET_DIR, filename)
+
+
+def shop_card(shop):
+    """把一列 pandas 資料整理成模板好用的 dict。
+    模板裡不適合寫太多 Python 邏輯，所以先在這裡算好。"""
+    note = shop.get("note")
+    return {
+        "id": int(shop["shop_id"]),
+        "name": shop["name"],
+        "open": is_open_now(shop),                    # True / False / None
+        "tags": split_tags(shop["tags"]),
+        "price": price_text(shop),
+        "location": location_text(shop),
+        "hours": format_hours(shop["hours"]),
+        "closed": format_closed_days(shop["closed_days"]),
+        "note": note if str(note) not in ("", "nan", "None") else None,
+        "map_url": map_link(shop["name"], location_text(shop)),
+        "points": map_points(pd.DataFrame([shop])),
+        "has_place_id": pd.notna(shop.get("place_id")) and bool(str(shop.get("place_id")).strip()),
+    }
+
+
+def hot_shops(shops, reviews):
+    """Hot：評論數 >= HOT_MIN_REVIEWS，先比平均分數、再比評論數，最多 HOT_MAX_SHOPS 間。
+    沒有任何店符合時，退回顯示清單最前面的幾間店。（邏輯跟 Streamlit 版相同）"""
+    fallback = [str(n) for n in shops["name"].head(min(3, HOT_MAX_SHOPS))]
+    try:
+        if reviews.empty or "score" not in reviews.columns:
+            return fallback
+        data = reviews.copy()
+        data["score"] = pd.to_numeric(data["score"], errors="coerce")
+        data = data.dropna(subset=["shop_id", "score"])
+        stats = data.groupby("shop_id")["score"].agg(avg="mean", n="count").reset_index()
+        stats = stats[stats["n"] >= HOT_MIN_REVIEWS]
+        stats = stats.sort_values(["avg", "n"], ascending=[False, False])
+        id_to_name = dict(zip(shops["shop_id"], shops["name"]))
+        names = [str(id_to_name[i]) for i in stats["shop_id"] if i in id_to_name]
+        return names[:HOT_MAX_SHOPS] or fallback
+    except Exception:
+        return fallback
+
+
+# ------------------------------------------------------------------
+# 首頁（對應 home.py）
+# ------------------------------------------------------------------
+@app.route("/")
+def home():
+    return render_template("home.html")
+
+
+# ------------------------------------------------------------------
+# 店家資訊頁（對應 app_pages/info.py）
+# ------------------------------------------------------------------
+@app.route("/info")
+def info():
+    try:
+        df = load_restaurants()
+    except Exception:
+        return render_template("message.html", label="Search",
+                               message="暫時讀不到店家資料，請檢查網路連線後重新整理頁面。")
+    if df.empty:
+        return render_template("message.html", label="Search", message="目前還沒有店家資料，請稍後再試。")
+
+    # Streamlit 用 st.session_state 記住篩選條件；網頁版改放在網址上，例如
+    #   /info?q=牛肉&cat=台式&budget=150&only_open=1
+    # 好處：按上一頁會回到上一個篩選結果，也可以把網址傳給朋友。
+    keyword = request.args.get("q", "").strip()
+    cat = request.args.get("cat") or None
+    budget = request.args.get("budget", BUDGET_MAX, type=int)
+    only_open = request.args.get("only_open") == "1"
+    show_all = request.args.get("all") == "1"
+    results_mode = bool(keyword or cat or budget < BUDGET_MAX or only_open or show_all)
+
+    try:
+        tags = list(all_tags(df))
+    except Exception:
+        tags = []
+
+    page = dict(label="Search", keyword=keyword, cat=cat, budget=budget, only_open=only_open,
+                show_all=show_all, results_mode=results_mode, budget_max=BUDGET_MAX,
+                tags=[(t, ICONS.get(t, DEFAULT_ICON)) for t in tags],
+                marquee_seconds=MARQUEE_SECONDS, fastest=FASTEST_SHOP)
+
+    if not results_mode:
+        reviews = review_store.load_reviews()
+        return render_template("info.html", hot=hot_shops(df, reviews),
+                               review_error=review_store.last_error(), **page)
+
+    # --- 套用篩選：跟 Streamlit 版一樣 ---
+    price_min = pd.to_numeric(df["price_min"], errors="coerce")
+    result = df[price_min.isna() | (price_min <= budget)]   # 價格缺漏的店不要被濾掉
+    if cat:
+        result = filter_by_tags(result, [cat])
+    if keyword:
+        # 店名、標籤、地區、建築物都能搜，不分大小寫
+        search_cols = [c for c in ("name", "tags", "area", "building") if c in result.columns]
+        hay = result[search_cols].fillna("").astype(str).agg(" ".join, axis=1)
+        result = result[hay.str.contains(keyword, case=False, regex=False)]
+    if only_open and not result.empty:
+        result = result[result.apply(lambda s: is_open_now(s) is True, axis=1)]
+
+    unknown_price = int(pd.to_numeric(result["price_min"], errors="coerce").isna().sum())
+    return render_template(
+        "info.html",
+        shops=[shop_card(s) for _, s in result.head(MAX_CARDS).iterrows()],
+        total=len(result), unknown_price=unknown_price, max_cards=MAX_CARDS,
+        **page,
+    )
+
+
+# ------------------------------------------------------------------
+# 單一店家頁：Google 即時資訊 + 評論
+# （Streamlit 版是在卡片裡開關「顯示 Google 即時資訊」；網頁版改成點進來看，連結也能分享）
+# ------------------------------------------------------------------
+@app.route("/shop/<int:shop_id>")
+def shop_detail(shop_id):
+    df = load_restaurants()
+    row = df[df["shop_id"] == shop_id]
+    if row.empty:
+        abort(404)
+    shop = row.iloc[0]
+
+    stats, recent = comment_data([shop_id])
+    avg, count = stats.get(shop_id, (None, 0))
+    comments = [dict(c, time=format_review_time(c["time"])) for c in recent.get(shop_id, [])]
+
+    return render_template(
+        "shop.html",
+        label="Search",
+        shop=shop_card(shop),
+        google=get_place_details(shop.get("place_id")),
+        avg=avg, count=count, comments=comments,
+        review_error=review_store.last_error(),
+    )
+
+
+# ------------------------------------------------------------------
+# 吃什麼骰子（對應 app_pages/dice.py） — TODO
+# ------------------------------------------------------------------
+@app.route("/dice")
+def dice():
+    # 提示：
+    # 1. 照 info() 的寫法，用 request.args 讀類別（可複選：request.args.getlist("tags")）、預算等條件
+    # 2. 多一個參數 roll：網址有 ?roll=1 才抽籤（等於 Streamlit 的「Roll」按鈕）
+    # 3. 篩選完用 pool.sample(1).iloc[0] 抽一間，丟進 shop_card() 整理，就有地圖要用的 points
+    # 4. 模板裡用 {% from "_map.html" import shop_map %} 和 {{ shop_map("dice-map", shop.points) }} 畫地圖
+    return render_template("todo.html", label="No Idea?", title="🎲 吃什麼骰子",
+                           original="app_pages/dice.py")
+
+
+# ------------------------------------------------------------------
+# 評分留言（對應 app_pages/review.py） — TODO
+# ------------------------------------------------------------------
+@app.route("/review", methods=["GET", "POST"])
+def review():
+    # 提示：
+    # 1. 這頁同時有「看」(GET) 和「送出」(POST)：
+    #        if request.method == "POST":
+    #            ok, message = add_comment(int(request.form["shop_id"]), request.form["nickname"],
+    #                                      int(request.form["score"]), request.form["comment"],
+    #                                      session["session_key"])
+    #            flash(message)                     # 取代 st.success / st.warning
+    #            return redirect(url_for("review", view=request.form["shop_id"]))
+    #    送出後 redirect 一次，使用者按重新整理才不會重複送出。
+    # 2. add_comment 在 review_service.py，評論會透過 review_store.py 存進 Google 試算表，不用改。
+    # 3. 評論卡片可以用 templates/_review_card.html（shop.html 已經在用）
+    return render_template("todo.html", label="Review", title="⭐ 評分留言",
+                           original="app_pages/review.py")
+
+
+@app.errorhandler(404)
+def not_found(e):
+    return render_template("message.html", label=None, message="找不到這個頁面"), 404
+
+
+if __name__ == "__main__":
+    app.run(debug=True)

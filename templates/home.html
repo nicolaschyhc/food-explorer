@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{# 首頁：Welcome + 三個功能按鈕（對應 home.py） #}
+
+{% block header %}
+<header class="top">
+  <div class="logo-link">
+    {% if asset_url("logo.png") %}<img src="{{ asset_url('logo.png') }}" alt="NTHU EAT" width="70">
+    {% else %}<div class="logo">NTHU<br>EAT</div>{% endif %}
+  </div>
+</header>
+{% endblock %}
+
+{% block content %}
+<div class="welcome">Welcome to<br>NTHU EAT !</div>
+
+{# 吉祥物（找不到圖片就用 emoji） #}
+<div class="mascots">
+  {% for filename, emoji in [("mascot.png", "🐷"), ("panda.png", "🐼")] %}
+    {% if asset_url(filename) %}<img src="{{ asset_url(filename) }}" alt="" width="130">
+    {% else %}<div class="mascot-emoji">{{ emoji }}</div>{% endif %}
+  {% endfor %}
+</div>
+
+<div class="home-buttons">
+  <a class="btn big" href="{{ url_for('info') }}">餐廳資訊</a>
+  <a class="btn big" href="{{ url_for('review') }}">評分留言</a>
+  <a class="btn big" href="{{ url_for('dice') }}">吃什麼骰子</a>
+</div>
+{% endblock %}
+
+{% block nav %}{% endblock %}
