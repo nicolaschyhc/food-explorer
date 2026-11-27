@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{# 評分留言：上面寫評論（POST 表單），下面看評論（對應 app_pages/review.py）。
+   送出成功 / 失敗的訊息用 flash，base.html 會自動顯示在頁面上方。 #}
+{% block title %}Review｜NTHU EAT{% endblock %}
+
+{% block content %}
+{# ---------- 寫評論 ---------- #}
+<div class="sec">Comment freely</div>
+{#
+  method="post"：資料放在「請求內容」裡送出，不會出現在網址上（評論內容不適合放網址）。
+  app.py 的 review() 用 request.form 讀。
+#}
+<form method="post" action="{{ url_for('review') }}" class="card">
+  <p>店家<br>
+    <select name="shop_id" class="search">
+      {% for id, name in shops %}
+        <option value="{{ id }}" {% if id == view %}selected{% endif %}>{{ name }}</option>
+      {% endfor %}
+    </select>
+  </p>
+
+  <p>暱稱<br>
+    <input class="search" type="text" name="nickname" maxlength="20"
+           value="{{ form.nickname }}" placeholder="Enter some words...">
+  </p>
+
+  <p>評分：<output id="score_out">{{ form.score }}</output> 顆星<br>
+    <input type="range" name="score" min="1" max="5" step="1" value="{{ form.score }}"
+           oninput="score_out.value = this.value">
+  </p>
+
+  <p>留言<br>
+    <textarea class="search" name="comment" rows="5" maxlength="500">{{ form.comment }}</textarea>
+  </p>
+
+  <button type="submit" class="btn primary wide">Send</button>
+</form>
+
+{# ---------- 看評論 ---------- #}
+{% if review_error %}<div class="notice">{{ review_error }}</div>{% endif %}
+
+{# 換一間店看評論：選了就自動送出（GET），網址變成 /review?view=店家id #}
+<form method="get" action="{{ url_for('review') }}">
+  <div class="sec">Check your restaurants</div>
+  <select name="view" class="search" onchange="this.form.submit()">
+    <option value="" {% if view is none %}selected{% endif %}>（最新評論）</option>
+    {% for id, name in shops %}
+      <option value="{{ id }}" {% if id == view %}selected{% endif %}>{{ name }}</option>
+    {% endfor %}
+  </select>
+</form>
+
+{% if view is none %}
+  <div class="sec">Recently</div>
+  {% if recent %}
+    {% for r in recent %}
+      {% set shop_name = r.shop_name %}
+      {% include "_review_card.html" %}
+    {% endfor %}
+  {% else %}
+    <p class="caption">還沒有評論，來當第一個吧</p>
+  {% endif %}
+{% else %}
+  <div class="sec">{{ view_name }}</div>
+  {% if count %}
+    <p class="score">{{ avg }} / 5　<span class="caption">{{ count }} 則評論</span></p>
+    {% for r in comments %}{% include "_review_card.html" %}{% endfor %}
+  {% else %}
+    <p class="caption">還沒有評論，來當第一個吧</p>
+  {% endif %}
+  <a class="btn outline back" href="{{ url_for('shop_detail', shop_id=view) }}">← 回店家頁</a>
+{% endif %}
+{% endblock %}

@@ -1,11 +1,14 @@
-"""三個頁面共用的函式：讀資料、存評論、產生地圖連結。"""
+"""三個頁面共用的函式：讀資料、存評論、產生地圖連結。
+Flask 版：這個檔案已經不 import streamlit，可以單獨用 python 測試。"""
+import re
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import quote
 
 import pandas as pd
-import streamlit as st
-from streamlit_gsheets import GSheetsConnection
+
+import config
 
 DATA_DIR = Path(__file__).parent / "data"
 RESTAURANTS_CSV = DATA_DIR / "restaurants.csv"
@@ -14,12 +17,52 @@ REVIEW_COLUMNS = ["shop_id", "nickname", "score", "comment", "time"]
 TAIWAN_TZ = timezone(timedelta(hours=8))   # 台灣時間（UTC+8）
 WEEKDAY_CHARS = "一二三四五六日"             # 對應 weekday()：週一 = 0 … 週日 = 6
 
+CACHE_SECONDS = 600   # 10 分鐘內不重新讀 Google 試算表（取代 Streamlit 的 ttl=600）
+_cache = {"time": 0, "df": None, "source": None}   # source：這次資料是從哪裡讀的
+
+
+def data_source():
+    """回傳 "sheet"（Google 試算表）或 "local"（本機 data/restaurants.csv）。"""
+    return _cache["source"]
+
+
+def _sheet_csv_url(url):
+    """把試算表的一般網址（.../edit#gid=0）轉成可以直接下載 CSV 的網址。
+    試算表要設成「知道連結的任何人都能檢視」。"""
+    match = re.search(r"/spreadsheets/d/([a-zA-Z0-9_-]+)", url)
+    if not match:
+        return url  # 已經是 CSV 網址就直接用
+    gid = re.search(r"gid=(\d+)", url)
+    csv_url = f"https://docs.google.com/spreadsheets/d/{match.group(1)}/export?format=csv"
+    return csv_url + (f"&gid={gid.group(1)}" if gid else "")
+
+
 def load_restaurants():
-    """從 Google 試算表讀取店家資料，每 10 分鐘重新讀取一次。"""
-    conn = st.connection("gsheets", type=GSheetsConnection)
-    df = conn.read(ttl=600)
-    df = df.dropna(subset=["shop_id"])
-    return df.astype({"shop_id": int})
+    """讀取店家資料，10 分鐘內重複呼叫會直接用上次的結果。
+
+    有設定試算表網址（.env 或 .streamlit/secrets.toml）就讀 Google 試算表，
+    沒有就讀 data/restaurants.csv，方便離線測試。
+    """
+    if _cache["df"] is not None and time.time() - _cache["time"] < CACHE_SECONDS:
+        return _cache["df"].copy()
+
+    url = config.spreadsheet_url()
+    if url:
+        df = pd.read_csv(_sheet_csv_url(url))
+        _cache["source"] = "sheet"
+    else:
+        df = pd.read_csv(RESTAURANTS_CSV, encoding="utf-8-sig")
+        _cache["source"] = "local"
+
+    if "tags" not in df.columns and "category" in df.columns:  # 舊版 CSV 叫 category
+        df["tags"] = df["category"]
+    for col in ["address", "place_id", "note", "closed_days", "hours", "area", "building"]:
+        if col not in df.columns:
+            df[col] = None
+    df = df.dropna(subset=["shop_id"]).astype({"shop_id": int})
+
+    _cache["time"], _cache["df"] = time.time(), df
+    return df.copy()
 
 
 def load_reviews():
@@ -49,31 +92,14 @@ def map_link(name, location=""):
     return "https://www.google.com/maps/search/?api=1&query=" + quote(f"{name} {location}")
 
 
-def show_map(df, height=300):
-    """在頁面上畫地圖。有安裝 folium 就用可點擊的版本，否則退回 st.map。"""
-    df = df.dropna(subset=["lat", "lon"])  # 沒填座標的店不畫，避免出錯
-    if df.empty:
-        st.info("這些店還沒有座標資料")
-        return
-
-    try:
-        import folium
-        from streamlit_folium import st_folium
-    except ImportError:
-        st.map(df)  # 沒裝 folium 時的備案
-        return
-
-    m = folium.Map(
-        location=[df["lat"].mean(), df["lon"].mean()],
-        zoom_start=16,
-    )
-    for _, shop in df.iterrows():
-        folium.Marker(
-            [shop["lat"], shop["lon"]],
-            popup=shop["name"],
-            tooltip=shop["name"],
-        ).add_to(m)
-    st_folium(m, use_container_width=True, height=height, returned_objects=[])
+def map_points(df):
+    """整理成地圖要用的資料：[{name, lat, lon}, ...]。沒填座標的店不畫。
+    （Streamlit 版的 show_map 直接畫在頁面上；Flask 版只準備資料，畫圖交給 templates/_map.html）"""
+    df = df.dropna(subset=["lat", "lon"])
+    return [
+        {"name": str(s["name"]), "lat": float(s["lat"]), "lon": float(s["lon"])}
+        for _, s in df.iterrows()
+    ]
 
 
 def format_review_time(value):

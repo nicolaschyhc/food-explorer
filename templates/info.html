@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% from "_map.html" import shop_map %}
+{# 店家資訊頁：搜尋 / 標籤（可橫向滑動）/ 熱門（跑馬燈）/ 預算 / 最快 → 搜尋結果（對應 app_pages/info.py） #}
+{% block title %}Search｜NTHU EAT{% endblock %}
+
+{% block content %}
+{#
+  整頁的篩選條件都放在同一個 <form method="get"> 裡。
+  按任何一個按鈕送出後，條件會變成網址參數，例如 /info?q=牛肉&cat=台式&budget=150，
+  app.py 的 info() 再用 request.args 讀出來。這就是 Streamlit 版 st.session_state 的替代做法。
+#}
+<form method="get" action="{{ url_for('info') }}" id="filters">
+  {# 隱藏的送出按鈕：在搜尋框按 Enter 時，會按到這顆，而不是第一個標籤 #}
+  <button type="submit" class="sr-only" tabindex="-1">搜尋</button>
+
+  <input class="search" type="search" name="q" value="{{ keyword }}" placeholder="🔍  Search">
+
+  {# ---------- 標籤列（可左右滑動）。再按一次已選的標籤就取消 ---------- #}
+  {% if tags %}
+  <div class="tagrow">
+    {% for tag, icon in tags %}
+      <button type="submit" name="cat" value="{{ '' if cat == tag else tag }}"
+              class="btn tag {% if cat == tag %}primary{% endif %}">{{ icon }} {{ tag }}</button>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  {% if results_mode %}
+    <a class="btn outline back" href="{{ url_for('info') }}">← 返回</a>
+  {% else %}
+    {# ---------- Hot：跑馬燈（右 → 左），滑鼠移上去會暫停 ---------- #}
+    <div class="sec">Hot</div>
+    {% if review_error %}<p class="caption">評論暫時讀取失敗，「Hot」先顯示預設店家。</p>{% endif %}
+    <div class="hot">
+      <div class="hot-track" style="--marquee-seconds: {{ marquee_seconds }}s">
+        {% for name in hot %}
+          <a class="btn dark" href="{{ url_for('info', q=name) }}">{{ name }}</a>
+        {% endfor %}
+      </div>
+    </div>
+    <a class="btn wide" href="{{ url_for('info', all=1) }}">看全部店家</a>
+  {% endif %}
+
+  {# ---------- Budgets：拉好後按「確定」才套用 ---------- #}
+  <div class="sec">Budgets（預算上限）：<output id="budget_out">{{ budget }}</output> 元</div>
+  <input type="range" name="budget" min="50" max="{{ budget_max }}" step="10" value="{{ budget }}"
+         oninput="budget_out.value = this.value; budget_ok.hidden = (this.value == '{{ budget }}')">
+  <button type="submit" id="budget_ok" class="btn primary wide" hidden>確定預算</button>
+
+  <label class="switch">
+    <input type="checkbox" name="only_open" value="1" {% if only_open %}checked{% endif %}
+           onchange="this.form.submit()">
+    <span class="slider"></span> 只看現在營業中
+  </label>
+
+  {# 放在最後：按標籤時，被按的那顆按鈕的 cat 會排在前面，app.py 讀到的就是它 #}
+  {% if cat %}<input type="hidden" name="cat" value="{{ cat }}">{% endif %}
+  {% if show_all %}<input type="hidden" name="all" value="1">{% endif %}
+</form>
+
+{% if not results_mode %}
+  {# ---------- Fastest ---------- #}
+  <div class="sec">Fastest</div>
+  <div class="fastest">
+    <a class="btn dark" href="{{ url_for('info', q=fastest) }}">{{ fastest }}</a>
+    {% if asset_url("fastest.png") %}<img src="{{ asset_url('fastest.png') }}" alt="">{% endif %}
+  </div>
+
+{% elif not shops %}
+  <div class="notfound">找不到符合的項目</div>
+  {% if asset_url("sad_panda.png") %}<img class="center-img" src="{{ asset_url('sad_panda.png') }}" alt="">
+  {% else %}<div class="mascot-emoji center">🐼</div>{% endif %}
+
+{% else %}
+  <p class="caption">共 {{ total }} 間店{% if unknown_price %}，其中 {{ unknown_price }} 間價格未提供（不受預算篩選）{% endif %}</p>
+  {% if total > max_cards %}
+    <div class="notice">符合的店家較多，先顯示前 {{ max_cards }} 間，可再用標籤或關鍵字縮小範圍。</div>
+  {% endif %}
+
+  {% for shop in shops %}
+    <article class="card">
+      <h3>
+        {{ shop.name }}
+        {% if shop.open is true %}<span class="badge">🟢 營業中</span>
+        {% elif shop.open is false %}<span class="badge">🔴 休息中</span>{% endif %}
+      </h3>
+      <p>類別：{{ shop.tags | join(" / ") }}<br>
+         價位：{{ shop.price }}<br>
+         位置：{{ shop.location }}<br>
+         營業時間：{{ shop.hours }}
+         {% if shop.closed %}<br>公休：{{ shop.closed }}{% endif %}
+         {% if shop.note %}<br>備註：{{ shop.note }}{% endif %}</p>
+
+      {{ shop_map("map-" ~ shop.id, shop.points, 200) }}
+
+      <div class="actions">
+        <a class="btn dark" href="{{ url_for('shop_detail', shop_id=shop.id) }}">
+          {% if shop.has_place_id %}Google 即時資訊與評論{% else %}查看評論{% endif %}</a>
+        <a class="btn dark" href="{{ shop.map_url }}" target="_blank" rel="noopener">在Google地圖開啟</a>
+      </div>
+    </article>
+  {% endfor %}
+{% endif %}
+{% endblock %}

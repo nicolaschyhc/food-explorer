@@ -2,9 +2,17 @@
 
 Google 規定：除了 place_id 以外，從 Places API 拿到的資料不能存進自己的資料庫。
 所以這裡只在使用者點開某一間店時才去查，查到的結果只顯示、不寫回 Google Sheet。
+
+Flask 版的變動：
+- 金鑰改用 config.places_api_key()（.env 或 .streamlit/secrets.toml）
+- @st.cache_data 改成下面自己寫的 _cache
+- 原本的 show_google_info（畫畫面）搬到 templates/shop.html
 """
+import time
+
 import requests
-import streamlit as st
+
+import config
 
 DETAILS_URL = "https://places.googleapis.com/v1/places/{place_id}"
 
@@ -12,12 +20,18 @@ DETAILS_URL = "https://places.googleapis.com/v1/places/{place_id}"
 FIELDS = "regularOpeningHours,rating,userRatingCount,googleMapsUri"
 
 
-@st.cache_data(ttl=600, show_spinner=False)  # 10 分鐘內重複點同一間店不會重查，省額度
+CACHE_SECONDS = 600  # 10 分鐘內重複點同一間店不會重查，省額度
+_cache = {}          # {place_id: (查詢時間, 結果)}
+
+
 def get_place_details(place_id):
     """用 place_id 查一間店的資料。查不到或出錯時回傳 None。"""
-    api_key = st.secrets.get("GOOGLE_PLACES_API_KEY")
-    if not place_id or not api_key:
+    api_key = config.places_api_key()
+    if not isinstance(place_id, str) or not place_id.strip() or not api_key:
         return None
+    place_id = place_id.strip()
+    if place_id in _cache and time.time() - _cache[place_id][0] < CACHE_SECONDS:
+        return _cache[place_id][1]
 
     try:
         resp = requests.get(
@@ -32,39 +46,6 @@ def get_place_details(place_id):
     except requests.RequestException:
         return None
 
-    if resp.status_code != 200:
-        return None
-    return resp.json()
-
-
-def show_google_info(place_id):
-    """在畫面上顯示 Google 的營業狀態、營業時間、評分。
-
-    place_id 是空的（表單還沒填）就什麼都不顯示。
-    """
-    if not isinstance(place_id, str) or not place_id.strip():
-        return
-
-    info = get_place_details(place_id.strip())
-    if info is None:
-        st.caption("暫時查不到 Google 上的資料")
-        return
-
-    hours = info.get("regularOpeningHours", {})
-    if "openNow" in hours:
-        st.write("Google 顯示：現在營業中" if hours["openNow"] else "Google 顯示：現在休息中")
-
-    if "rating" in info:
-        st.write(f"Google 評分：{info['rating']}（{info.get('userRatingCount', 0)} 則評論）")
-
-    weekday_text = hours.get("weekdayDescriptions")
-    if weekday_text:
-        with st.expander("營業時間"):
-            for line in weekday_text:
-                st.write(line)
-
-    if "googleMapsUri" in info:
-        st.link_button("在 Google Maps 開啟", info["googleMapsUri"])
-
-    # Google 規定顯示 Places 資料時要標示來源
-    st.caption("以上資料來源：Google Maps")
+    result = resp.json() if resp.status_code == 200 else None
+    _cache[place_id] = (time.time(), result)
+    return result

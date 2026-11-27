@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>{% block title %}NTHU EAT{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  {# ---------- PWA：讓手機可以「加到主畫面」 ---------- #}
+  <link rel="manifest" href="{{ url_for('static', filename='manifest.webmanifest') }}">
+  <meta name="theme-color" content="#FF896E">
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='icons/apple-touch-icon.png') }}">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="NTHU EAT">
+  {# 地圖用的 Leaflet（Streamlit 版的 folium 背後也是它），從網路載入，不用 pip 安裝 #}
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  {% block head %}{% endblock %}
+</head>
+<body>
+  <main class="container">
+    {# ---------- 頁首：左上 Logo、右上回首頁（取代 ui.py 的 header + home_button） ---------- #}
+    {% block header %}
+    <header class="top">
+      <a class="logo-link" href="{{ url_for('home') }}">
+        {% if asset_url("logo.png") %}<img src="{{ asset_url('logo.png') }}" alt="NTHU EAT" width="70">
+        {% else %}<div class="logo">NTHU<br>EAT</div>{% endif %}
+      </a>
+      <a class="btn outline home-btn" href="{{ url_for('home') }}">🏠 首頁</a>
+    </header>
+    {% if label %}<span class="pill">{{ label }}</span>{% endif %}
+    {% endblock %}
+
+    {% if data_source == "local" %}
+      <div class="notice">⚠️ 目前讀的是本機的 data/restaurants.csv，不是 Google 試算表。
+        請確認 .streamlit/secrets.toml 或 .env 裡有試算表網址。</div>
+    {% endif %}
+    {% for message in get_flashed_messages() %}
+      <div class="notice">{{ message }}</div>
+    {% endfor %}
+
+    {% block content %}{% endblock %}
+  </main>
+
+  {# ---------- 底部導覽列（取代 ui.py 的 bottom_nav） ---------- #}
+  {% block nav %}
+  <nav class="bottom-nav">
+    <a class="btn {% if request.endpoint in ('info', 'shop_detail') %}active{% endif %}" href="{{ url_for('info') }}">餐廳</a>
+    <a class="btn {% if request.endpoint == 'review' %}active{% endif %}" href="{{ url_for('review') }}">評分</a>
+    <a class="btn {% if request.endpoint == 'dice' %}active{% endif %}" href="{{ url_for('dice') }}">骰子</a>
+  </nav>
+  {% endblock %}
+  {# 註冊 service worker（static/sw.js）。瀏覽器不支援就略過，網站照常運作 #}
+  <script>
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js");
+    }
+  </script>
+</body>
+</html>

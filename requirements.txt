@@ -1,5 +1,7 @@
-streamlit
-folium
-streamlit-folium
-st-gsheets-connection
+flask
+python-dotenv
+pandas
 requests
+gspread
+tomli; python_version < "3.11"
+gunicorn

@@ -1,0 +1,7 @@
+{# 一則評論（白色卡片，取代 ui.py 的 review_card）。
+   用法：{% include "_review_card.html" %}，前提是有一個變數 r（一則評論）。
+   Jinja 會自動把使用者輸入的 < > 等符號轉義，不用像 Streamlit 版手動 html.escape。 #}
+<div class="rcard">
+  <div class="meta"><span class="stars">{{ "★" * (r.score | int) }}</span>　{{ r.nickname }}　{{ r.time }}{% if shop_name %}　{{ shop_name }}{% endif %}</div>
+  <div class="body">{{ r.comment }}</div>
+</div>
