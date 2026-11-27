@@ -46,12 +46,13 @@ git clone https://github.com/nicolaschyhc/food-explorer.git
 cd food-explorer
 git checkout Branch_flask
 
-mkvirtualenv nthu-eat --python=python3.11
-pip install -r requirements.txt
+mkvirtualenv nthu-eat --python=python3.11 --system-site-packages
+pip install --no-cache-dir -r requirements.txt
 ```
 
 - `git clone` 如果要你輸入帳號密碼，代表 repo 是私人的：帳號填 GitHub 帳號，**密碼要填 GitHub 的 Personal Access Token**（GitHub → Settings → Developer settings → Personal access tokens 產生），不是你的登入密碼
 - `mkvirtualenv` 會建立一個獨立的 Python 環境，之後打開 console 要用它時輸入 `workon nthu-eat`
+- `--system-site-packages`：直接共用 PythonAnywhere 已經內建的套件（例如 pandas、flask），`--no-cache-dir`：不留下載快取。免費帳號只有 512 MB，這兩個參數能省下很多空間
 
 ---
 
@@ -137,6 +138,28 @@ from app import app as application  # PythonAnywhere 規定變數名稱要叫 ap
 ## 每個月續期
 
 免費方案的網站大約一個月沒續期就會停止。到 **Web** 分頁，按 **Run until 1 month from today** 就好。可以在行事曆設每月提醒。
+
+## 儲存空間快滿了
+
+免費帳號只有 512 MB，占最多的通常是套件和 pip 的下載快取，不是我們的程式。先看是誰在占空間：
+```bash
+du -sh ~/.cache ~/.virtualenvs ~/food-explorer 2>/dev/null
+```
+
+**1. 刪掉 pip 的下載快取**（對網站沒有影響）：
+```bash
+rm -rf ~/.cache/pip
+```
+
+**2. 如果當初建虛擬環境時沒加 `--system-site-packages`**，重建一次，改成共用 PythonAnywhere 內建的套件：
+```bash
+deactivate
+rmvirtualenv nthu-eat
+mkvirtualenv nthu-eat --python=python3.11 --system-site-packages
+cd ~/food-explorer
+pip install --no-cache-dir -r requirements.txt
+```
+重建後到 **Web** 分頁按 **Reload**。
 
 ## PWA 相關的檔案
 
