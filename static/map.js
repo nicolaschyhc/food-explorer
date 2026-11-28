@@ -15,9 +15,13 @@
     if (map._userDot) map._userDot.setLatLng(userMarkerPos);   // 已經有藍點 → 移動位置就好
     else {
       // circleMarker：圓點，大小固定（不會隨地圖縮放變大變小）
+      // pane: "markerPane"：畫在跟店家標記同一層（預設會在店家標記下面，離店很近時會被蓋住、滑鼠碰不到）
       map._userDot = L.circleMarker(userMarkerPos, {
         radius: 8, color: "#fff", weight: 3, fillColor: "#1a73e8", fillOpacity: 1,
-      }).addTo(map).bindTooltip("我的位置");
+        pane: "markerPane",
+      }).addTo(map)
+        .bindTooltip("我的位置")   // 電腦：滑鼠移上去顯示
+        .bindPopup("我的位置");    // 手機沒有「滑鼠移上去」，改成點一下顯示（跟店家標記一樣）
     }
   }
 
