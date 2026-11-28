@@ -112,6 +112,8 @@ input[type="range"] { width: 100%; accent-color: var(--text); }
 .card { background: #fff; border-radius: 12px; padding: 16px; margin-bottom: 14px; }
 .badge { font-size: 0.85rem; font-weight: normal; margin-left: 6px; }
 .map { border-radius: 10px; margin-top: 10px; }
+.distance { font-weight: 700; color: #1a73e8; }   /* 依距離排序時的「直線約 X m／步行 Y 分鐘」 */
+.btn:disabled { opacity: 0.6; cursor: wait; }     /* 正在定位時，按鈕變淡 */
 .score { font-size: 1.4rem; font-weight: bold; }
 
 /* 評論卡片 */

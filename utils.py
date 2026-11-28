@@ -1,5 +1,6 @@
 """三個頁面共用的函式：讀資料、存評論、產生地圖連結。
 Flask 版：這個檔案已經不 import streamlit，可以單獨用 python 測試。"""
+import math
 import re
 import time
 from datetime import datetime, timedelta, timezone
@@ -100,6 +101,53 @@ def map_points(df):
         {"name": str(s["name"]), "lat": float(s["lat"]), "lon": float(s["lon"])}
         for _, s in df.iterrows()
     ]
+
+
+# ------------------------------------------------------------------
+# GPS 距離：可自行調整的數字
+# ------------------------------------------------------------------
+EARTH_RADIUS_M = 6_371_000   # 地球半徑（公尺）
+WALK_M_PER_MIN = 80          # 步行速度：每分鐘 80 公尺（約時速 4.8 公里）
+DETOUR_FACTOR = 1.3          # 繞路係數：實際走的路通常比直線長，時間乘上這個數字
+
+
+def haversine_m(lat1, lon1, lat2, lon2):
+    """用 Haversine 公式算兩個經緯度之間的「直線」距離（公尺）。
+    新觀念：地球是圓的，不能把經緯度當成平面座標直接相減，
+    Haversine 公式就是在球面上算兩點最短距離的方法。"""
+    lat1, lon1, lat2, lon2 = map(math.radians, (lat1, lon1, lat2, lon2))   # 角度 → 弧度
+    a = (math.sin((lat2 - lat1) / 2) ** 2
+         + math.cos(lat1) * math.cos(lat2) * math.sin((lon2 - lon1) / 2) ** 2)
+    return 2 * EARTH_RADIUS_M * math.asin(math.sqrt(a))
+
+
+def distance_text(meters):
+    """350 → '直線約 350 m／步行 6 分鐘'；沒有距離（店家沒座標）回傳 None。
+    步行時間 = 直線距離 ÷ 每分鐘公尺數 × 繞路係數，無條件進位，最少 1 分鐘。"""
+    if meters is None or pd.isna(meters):
+        return None
+    minutes = max(1, math.ceil(meters / WALK_M_PER_MIN * DETOUR_FACTOR))
+    rounded = round(meters, -1)            # round(…, -1)：取到 10 公尺，例如 347 → 350
+    if rounded >= 1000:
+        dist = f"{meters / 1000:.1f} km"   # 1 公里以上改用 km，例如 1234 → 1.2 km
+    else:
+        dist = f"{rounded:.0f} m"
+    return f"直線約 {dist}／步行 {minutes} 分鐘"
+
+
+def sort_by_distance(df, lat, lon):
+    """加上 distance_m 欄位（公尺），由近到遠排序。
+    沒有座標的店 distance_m 是 NaN（空值），排在最後；
+    距離一樣時（例如同一棟小吃部）維持原本的順序。"""
+    df = df.copy()
+    shop_lat = pd.to_numeric(df["lat"], errors="coerce")
+    shop_lon = pd.to_numeric(df["lon"], errors="coerce")
+    df["distance_m"] = [
+        haversine_m(lat, lon, a, b) if pd.notna(a) and pd.notna(b) else float("nan")
+        for a, b in zip(shop_lat, shop_lon)
+    ]
+    # kind="stable"：穩定排序，距離相同的店不會被打亂順序
+    return df.sort_values("distance_m", na_position="last", kind="stable")
 
 
 def format_review_time(value):

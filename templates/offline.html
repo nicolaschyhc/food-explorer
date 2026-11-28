@@ -1,10 +1,12 @@
 {% extends "base.html" %}
-{# 沒有網路時，service worker（static/sw.js）會顯示這一頁 #}
-{% block title %}離線中｜NTHU EAT{% endblock %}
+{# 連不上網站時，service worker（static/sw.js）會顯示這一頁。
+   原因可能是手機沒網路，也可能是伺服器沒開（本機測試忘了 python app.py 時也會看到這頁），
+   所以文字兩種情況都寫，不要只說「沒有網路」。 #}
+{% block title %}連不上網站｜NTHU EAT{% endblock %}
 {% block content %}
-<div class="notfound">目前沒有網路連線</div>
+<div class="notfound">暫時連不上網站</div>
 <div class="mascot-emoji center">🐼</div>
-<p class="center">店家和評論需要網路才能讀取，連上網路後再試一次。</p>
+<p class="center">可能是網路斷了，或是網站伺服器暫時沒有回應。<br>確認網路正常後，再重新整理一次。</p>
 <p class="center"><a class="btn" href="/">重新整理</a></p>
 {% endblock %}
 {% block nav %}{% endblock %}

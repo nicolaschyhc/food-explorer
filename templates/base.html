@@ -14,6 +14,9 @@
   {# 地圖用的 Leaflet（Streamlit 版的 folium 背後也是它），從網路載入，不用 pip 安裝 #}
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  {# map.js 畫地圖、geo.js 處理 GPS 定位。defer：等 HTML 讀完才執行，才找得到頁面上的地圖 #}
+  <script defer src="{{ url_for('static', filename='map.js') }}"></script>
+  <script defer src="{{ url_for('static', filename='geo.js') }}"></script>
   {% block head %}{% endblock %}
 </head>
 <body>
