@@ -1,0 +1,32 @@
+{#
+  店家卡片列表（從 info.html 搬出來）。
+  兩個地方會用：
+  - info.html：一般的搜尋結果
+  - app.py 的 info_nearby()：依距離排序後，把這段 HTML 傳給 static/geo.js 換上去
+  shops 是 app.py 的 shop_card() 整理好的 list。
+#}
+{% from "_map.html" import shop_map %}
+{% for shop in shops %}
+  <article class="card">
+    <h3>
+      {{ shop.name }}
+      {% if shop.open is true %}<span class="badge">🟢 營業中</span>
+      {% elif shop.open is false %}<span class="badge">🔴 休息中</span>{% endif %}
+    </h3>
+    {% if shop.distance %}<p class="distance">📍 {{ shop.distance }}</p>{% endif %}
+    <p>類別：{{ shop.tags | join(" / ") }}<br>
+       價位：{{ shop.price }}<br>
+       位置：{{ shop.location }}<br>
+       營業時間：{{ shop.hours }}
+       {% if shop.closed %}<br>公休：{{ shop.closed }}{% endif %}
+       {% if shop.note %}<br>備註：{{ shop.note }}{% endif %}</p>
+
+    {{ shop_map("map-" ~ shop.id, shop.points, 200) }}
+
+    <div class="actions">
+      <a class="btn dark" href="{{ url_for('shop_detail', shop_id=shop.id) }}">
+        {% if shop.has_place_id %}Google 即時資訊與評論{% else %}查看評論{% endif %}</a>
+      <a class="btn dark" href="{{ shop.map_url }}" target="_blank" rel="noopener">在Google地圖開啟</a>
+    </div>
+  </article>
+{% endfor %}

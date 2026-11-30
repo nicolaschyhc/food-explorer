@@ -112,6 +112,8 @@ input[type="range"] { width: 100%; accent-color: var(--text); }
 .card { background: #fff; border-radius: 12px; padding: 16px; margin-bottom: 14px; }
 .badge { font-size: 0.85rem; font-weight: normal; margin-left: 6px; }
 .map { border-radius: 10px; margin-top: 10px; }
+.distance { font-weight: 700; color: #1a73e8; }   /* 依距離排序時的「直線約 X m／步行 Y 分鐘」 */
+.btn:disabled { opacity: 0.6; cursor: wait; }     /* 正在定位時，按鈕變淡 */
 .score { font-size: 1.4rem; font-weight: bold; }
 
 /* 評論卡片 */
@@ -137,3 +139,15 @@ input[type="range"] { width: 100%; accent-color: var(--text); }
   flex: 1; background: #fff; border: 1px solid #333; border-radius: 25px; min-height: 36px;
 }
 .bottom-nav .btn.active { background: var(--text); color: #fff; }
+
+/* ---------- 3D 校園地圖（/map，templates/map.html + static/map3d.js） ---------- */
+/* 高度：整個螢幕高度扣掉頁首和底部導覽列（dvh = 手機上會隨網址列縮放的螢幕高度） */
+.campus-map {
+  height: calc(100dvh - 250px); min-height: 320px;
+  margin-top: 12px; border-radius: 14px; overflow: hidden;
+}
+.map-fallback { margin-top: 12px; background: #fff; border-radius: 14px; padding: 16px; text-align: center; }
+/* 點圓點跳出的小視窗 */
+.map-popup { font-size: 0.95rem; line-height: 1.5; }
+.map-popup-item + .map-popup-item { margin-top: 8px; padding-top: 8px; border-top: 1px solid #eee; }
+.map-popup a { color: #d2553a; font-weight: 600; }

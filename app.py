@@ -14,13 +14,15 @@ Streamlit 版已經全部搬完（舊程式在 main 分支和 git 歷史裡）�
     app_pages/review.py → review()      + templates/review.html
     ui.py 的樣式        → static/style.css、templates/base.html
 """
+import math
 import mimetypes
 import uuid
 from pathlib import Path
 
 import pandas as pd
 from flask import (
-    Flask, abort, flash, redirect, render_template, request, send_from_directory, session, url_for,
+    Flask, abort, flash, jsonify, redirect, render_template, request, send_from_directory,
+    session, url_for,
 )
 
 import config
@@ -28,9 +30,9 @@ import review_store
 from places_api import get_place_details
 from review_service import add_comment, comment_data
 from utils import (
-    all_tags, data_source, filter_by_tags, format_closed_days, format_hours,
+    all_tags, data_source, distance_text, filter_by_tags, format_closed_days, format_hours,
     format_review_time, is_open_now, load_restaurants, location_text, map_link,
-    map_points, price_text, split_tags,
+    map_points, price_text, shops_geojson, sort_by_distance, split_tags,
 )
 
 # 有些 Windows 電腦會把 .js 誤認成純文字，瀏覽器就拒絕註冊 service worker；這裡明確指定檔案類型
@@ -121,6 +123,8 @@ def shop_card(shop):
         "map_url": map_link(shop["name"], location_text(shop)),
         "points": map_points(pd.DataFrame([shop])),
         "has_place_id": pd.notna(shop.get("place_id")) and bool(str(shop.get("place_id")).strip()),
+        # 依距離排序時才會有 distance_m 欄位；其他頁面拿到的是 None，模板就不顯示
+        "distance": distance_text(shop.get("distance_m")),
     }
 
 
@@ -155,6 +159,45 @@ def home():
 # ------------------------------------------------------------------
 # 店家資訊頁（對應 app_pages/info.py）
 # ------------------------------------------------------------------
+def read_filters():
+    """從網址讀出店家資訊頁的篩選條件（/info 和 /info/nearby 共用）。"""
+    return {
+        "keyword": request.args.get("q", "").strip(),
+        "cat": request.args.get("cat") or None,
+        "budget": request.args.get("budget", BUDGET_MAX, type=int),
+        "only_open": request.args.get("only_open") == "1",
+        "show_all": request.args.get("all") == "1",
+    }
+
+
+def filter_shops(df, f):
+    """套用篩選條件，回傳符合的店家（跟 Streamlit 版一樣）。f 是 read_filters() 的結果。"""
+    price_min = pd.to_numeric(df["price_min"], errors="coerce")
+    result = df[price_min.isna() | (price_min <= f["budget"])]   # 價格缺漏的店不要被濾掉
+    if f["cat"]:
+        result = filter_by_tags(result, [f["cat"]])
+    if f["keyword"]:
+        # 店名、標籤、地區、建築物都能搜，不分大小寫
+        search_cols = [c for c in ("name", "tags", "area", "building") if c in result.columns]
+        hay = result[search_cols].fillna("").astype(str).agg(" ".join, axis=1)
+        result = result[hay.str.contains(f["keyword"], case=False, regex=False)]
+    if f["only_open"] and not result.empty:
+        result = result[result.apply(lambda s: is_open_now(s) is True, axis=1)]
+    return result
+
+
+def read_position(data):
+    """從 POST 來的 JSON 讀出 (緯度, 經度)；格式不對或超出範圍就回傳 None。"""
+    try:
+        lat, lon = float(data["lat"]), float(data["lon"])
+    except (TypeError, KeyError, ValueError):
+        return None
+    # math.isfinite：排除 NaN、無限大這種「是數字但不合理」的值
+    if not (math.isfinite(lat) and math.isfinite(lon) and -90 <= lat <= 90 and -180 <= lon <= 180):
+        return None
+    return lat, lon
+
+
 @app.route("/info")
 def info():
     try:
@@ -168,11 +211,9 @@ def info():
     # Streamlit 用 st.session_state 記住篩選條件；網頁版改放在網址上，例如
     #   /info?q=牛肉&cat=台式&budget=150&only_open=1
     # 好處：按上一頁會回到上一個篩選結果，也可以把網址傳給朋友。
-    keyword = request.args.get("q", "").strip()
-    cat = request.args.get("cat") or None
-    budget = request.args.get("budget", BUDGET_MAX, type=int)
-    only_open = request.args.get("only_open") == "1"
-    show_all = request.args.get("all") == "1"
+    f = read_filters()
+    keyword, cat, budget, only_open, show_all = (
+        f["keyword"], f["cat"], f["budget"], f["only_open"], f["show_all"])
     results_mode = bool(keyword or cat or budget < BUDGET_MAX or only_open or show_all)
 
     try:
@@ -190,19 +231,7 @@ def info():
         return render_template("info.html", hot=hot_shops(df, reviews),
                                review_error=review_store.last_error(), **page)
 
-    # --- 套用篩選：跟 Streamlit 版一樣 ---
-    price_min = pd.to_numeric(df["price_min"], errors="coerce")
-    result = df[price_min.isna() | (price_min <= budget)]   # 價格缺漏的店不要被濾掉
-    if cat:
-        result = filter_by_tags(result, [cat])
-    if keyword:
-        # 店名、標籤、地區、建築物都能搜，不分大小寫
-        search_cols = [c for c in ("name", "tags", "area", "building") if c in result.columns]
-        hay = result[search_cols].fillna("").astype(str).agg(" ".join, axis=1)
-        result = result[hay.str.contains(keyword, case=False, regex=False)]
-    if only_open and not result.empty:
-        result = result[result.apply(lambda s: is_open_now(s) is True, axis=1)]
-
+    result = filter_shops(df, f)
     unknown_price = int(pd.to_numeric(result["price_min"], errors="coerce").isna().sum())
     return render_template(
         "info.html",
@@ -210,6 +239,32 @@ def info():
         total=len(result), unknown_price=unknown_price, max_cards=MAX_CARDS,
         **page,
     )
+
+
+# ------------------------------------------------------------------
+# 依距離排序（店家資訊頁的「📍 依距離排序」按鈕，static/geo.js 會呼叫）
+#   網址：POST /info/nearby?q=牛肉&cat=台式…（篩選條件跟 /info 一樣放網址上）
+#   內容：{"lat": 24.7961, "lon": 120.9967}（使用者位置）
+#   回傳：{"html": "排好序的店家卡片"}
+#
+# 隱私：位置放在 POST 的內容裡，不放網址上，所以伺服器的存取紀錄（只記網址）不會留下位置。
+#       這個函式也不會把位置存進 session、試算表或檔案，算完距離就丟掉。
+# ------------------------------------------------------------------
+@app.route("/info/nearby", methods=["POST"])
+def info_nearby():
+    position = read_position(request.get_json(silent=True) or {})
+    if position is None:
+        return jsonify(error="位置資料格式不正確"), 400   # 400 = 請求內容有問題
+    try:
+        result = filter_shops(load_restaurants(), read_filters())
+        result = sort_by_distance(result, *position)        # *position：把 (緯度, 經度) 拆成兩個參數
+        html = render_template("_shop_cards.html",
+                               shops=[shop_card(s) for _, s in result.head(MAX_CARDS).iterrows()])
+    except Exception:
+        return jsonify(error="暫時讀不到店家資料"), 500
+    response = jsonify(html=html)
+    response.headers["Cache-Control"] = "no-store"   # 叫瀏覽器和中間的伺服器都不要存這份回應
+    return response
 
 
 # ------------------------------------------------------------------
@@ -236,6 +291,26 @@ def shop_detail(shop_id):
         avg=avg, count=count, comments=comments,
         review_error=review_store.last_error(),
     )
+
+
+# ------------------------------------------------------------------
+# 3D 校園地圖
+#   /map        ：頁面本身（templates/map.html），真正畫地圖的是 static/map3d.js
+#   /api/shops  ：map3d.js 用 fetch 來拿店家資料（GeoJSON 格式，由 utils.shops_geojson 整理）
+# 函式不叫 map()：map 是 Python 內建函式的名字，取一樣的名字會把它蓋掉
+# ------------------------------------------------------------------
+@app.route("/map")
+def campus_map():
+    return render_template("map.html", label="Map")
+
+
+@app.route("/api/shops")
+def api_shops():
+    try:
+        data = shops_geojson(load_restaurants())
+    except Exception:
+        return jsonify(error="暫時讀不到店家資料"), 500   # 500 = 伺服器這邊出問題
+    return jsonify(data)
 
 
 # ------------------------------------------------------------------
