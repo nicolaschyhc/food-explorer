@@ -48,6 +48,7 @@
   {% block nav %}
   <nav class="bottom-nav">
     <a class="btn {% if request.endpoint in ('info', 'shop_detail') %}active{% endif %}" href="{{ url_for('info') }}">餐廳</a>
+    <a class="btn {% if request.endpoint == 'campus_map' %}active{% endif %}" href="{{ url_for('campus_map') }}">地圖</a>
     <a class="btn {% if request.endpoint == 'review' %}active{% endif %}" href="{{ url_for('review') }}">評分</a>
     <a class="btn {% if request.endpoint == 'dice' %}active{% endif %}" href="{{ url_for('dice') }}">骰子</a>
   </nav>

@@ -32,7 +32,7 @@ from review_service import add_comment, comment_data
 from utils import (
     all_tags, data_source, distance_text, filter_by_tags, format_closed_days, format_hours,
     format_review_time, is_open_now, load_restaurants, location_text, map_link,
-    map_points, price_text, sort_by_distance, split_tags,
+    map_points, price_text, shops_geojson, sort_by_distance, split_tags,
 )
 
 # 有些 Windows 電腦會把 .js 誤認成純文字，瀏覽器就拒絕註冊 service worker；這裡明確指定檔案類型
@@ -291,6 +291,26 @@ def shop_detail(shop_id):
         avg=avg, count=count, comments=comments,
         review_error=review_store.last_error(),
     )
+
+
+# ------------------------------------------------------------------
+# 3D 校園地圖
+#   /map        ：頁面本身（templates/map.html），真正畫地圖的是 static/map3d.js
+#   /api/shops  ：map3d.js 用 fetch 來拿店家資料（GeoJSON 格式，由 utils.shops_geojson 整理）
+# 函式不叫 map()：map 是 Python 內建函式的名字，取一樣的名字會把它蓋掉
+# ------------------------------------------------------------------
+@app.route("/map")
+def campus_map():
+    return render_template("map.html", label="Map")
+
+
+@app.route("/api/shops")
+def api_shops():
+    try:
+        data = shops_geojson(load_restaurants())
+    except Exception:
+        return jsonify(error="暫時讀不到店家資料"), 500   # 500 = 伺服器這邊出問題
+    return jsonify(data)
 
 
 # ------------------------------------------------------------------

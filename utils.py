@@ -261,3 +261,50 @@ def price_text(shop):
     if pd.isna(high):
         return f"{int(low)} 元起"
     return f"{int(low)}–{int(high)} 元"
+
+
+# ------------------------------------------------------------------
+# 3D 校園地圖（/map）用的店家資料
+# ------------------------------------------------------------------
+# 地圖至少要看得到的範圍：清大校本部 + 交大光復校區（[西, 南, 東, 北]，也就是 [最小經度, 最小緯度, 最大經度, 最大緯度]）
+# 店家都擠在一小塊時，地圖還是會涵蓋兩個校區
+CAMPUS_BBOX = [120.983, 24.783, 121.003, 24.800]
+
+
+def shops_geojson(df):
+    """把店家資料轉成 GeoJSON（地圖程式通用的格式），給 /api/shops 回傳。
+
+    新觀念：GeoJSON 是「用 JSON 描述地理位置」的標準格式。
+    一個 FeatureCollection 裡有很多 Feature，每個 Feature = 一個位置（geometry）+ 它的資料（properties）。
+    注意 GeoJSON 的座標順序是 [經度, 緯度]，跟平常講的「緯度, 經度」相反。
+
+    另外附上 bbox（bounding box，外框）：所有店家和兩個校區合起來的範圍，地圖用它決定一開始要看哪裡。
+    """
+    # 座標可能是空白或打錯的文字，先轉成數字；轉不了就變成 NaN（空值），下面就會跳過
+    df = df.assign(lat=pd.to_numeric(df["lat"], errors="coerce"),
+                   lon=pd.to_numeric(df["lon"], errors="coerce"))
+    df = df.dropna(subset=["lat", "lon"])   # 沒有座標的店家先跳過
+
+    features = []
+    for _, shop in df.iterrows():
+        features.append({
+            "type": "Feature",
+            "geometry": {"type": "Point", "coordinates": [float(shop["lon"]), float(shop["lat"])]},
+            "properties": {
+                "id": int(shop["shop_id"]),
+                "name": str(shop["name"]),
+                "category": "、".join(split_tags(shop["tags"])),   # 重用標籤函式：'台式;便當' → '台式、便當'
+                "open": is_open_now(shop),                         # 重用營業判斷：True / False / None
+            },
+        })
+
+    west, south, east, north = CAMPUS_BBOX
+    if not df.empty:
+        west, east = min(west, df["lon"].min()), max(east, df["lon"].max())
+        south, north = min(south, df["lat"].min()), max(north, df["lat"].max())
+
+    return {
+        "type": "FeatureCollection",
+        "bbox": [float(west), float(south), float(east), float(north)],
+        "features": features,
+    }
