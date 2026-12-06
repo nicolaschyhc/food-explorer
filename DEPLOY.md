@@ -64,7 +64,10 @@ pip install --no-cache-dir -r requirements.txt
 3. 回到 `food-explorer/`，新增一個檔案 `.env`，內容一行：
    ```
    SECRET_KEY=這裡隨便打一串很長的英數亂碼
+   SESSION_COOKIE_SECURE=true
    ```
+
+登入帳號存於 `data/users.sqlite3`。PythonAnywhere 的專案目錄會保留此檔，但請勿刪除或覆蓋；建議定期備份。若更改資料庫位置，請在 `.env` 加上 `AUTH_DATABASE_PATH=/home/你的帳號/food-explorer/data/users.sqlite3`。
 
 ---
 

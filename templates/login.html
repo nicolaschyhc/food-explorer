@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+
+{% block title %}登入｜NTHU EAT{% endblock %}
+{% block header %}{% endblock %}
+{% block nav %}{% endblock %}
+
+{% block content %}
+<div class="auth-mascot" aria-hidden="true">🐼</div>
+<section class="auth-card" aria-labelledby="auth-title">
+  <div class="auth-logo" id="auth-title">NTHU<br>EAT</div>
+  <div class="auth-tabs">
+    <span class="auth-tab active" aria-current="page">登入</span>
+    <a class="auth-tab" href="{{ url_for('register') }}">註冊</a>
+  </div>
+  <form class="auth-form" action="{{ url_for('login') }}" method="post" data-auth-form>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label class="sr-only" for="username">使用者名稱</label>
+    <input id="username" name="username" type="text" placeholder="使用者名稱"
+           minlength="2" maxlength="20" pattern="\S+" autocomplete="username" required>
+    <label class="sr-only" for="password">密碼</label>
+    <div class="password-field">
+      <input id="password" name="password" type="password" placeholder="密碼"
+             autocomplete="current-password" required>
+      <button class="password-toggle" type="button" data-password-toggle="password"
+              aria-label="顯示密碼" aria-pressed="false">顯示</button>
+    </div>
+    <p class="auth-status" role="status" aria-live="polite" data-auth-status></p>
+    <button class="btn auth-submit" type="submit">登入</button>
+  </form>
+</section>
+<script defer src="{{ url_for('static', filename='auth.js') }}"></script>
+{% endblock %}

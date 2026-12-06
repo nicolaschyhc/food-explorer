@@ -5,3 +5,6 @@ place_id_check.csv
 /restaurants.csv
 osm_places.csv
 .env
+data/users.sqlite3
+data/users.sqlite3-shm
+data/users.sqlite3-wal
