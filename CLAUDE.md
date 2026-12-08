@@ -4,8 +4,8 @@
 定位：Google Maps 告訴你附近有哪些店，我們幫同學決定今天吃哪一間。
 
 ## 目前狀態
-- `main` 分支：Streamlit 版（舊版）
-- `Branch_flask` 分支：Flask 版，三個 MVP 頁面（店家資訊、骰子、評分留言）都已轉完
+- `main` 分支：主線，Flask 版（三個 MVP 頁面：店家資訊、骰子、評分留言）。新功能開分支，PR 合併回 main
+- `Branch_flask` 已在 PR #15 併進 main，不再使用
 - 接下來：部署成 https 網站 → PWA → 用 PWABuilder 打包 Android APK
 - 店家資料：Google 試算表（本機備用：data/restaurants.csv）
 - 評論：review_store.py（有 Google 服務帳戶就存試算表，沒有就存本機 CSV）
@@ -24,7 +24,7 @@
 
 ## 執行
 - `pip install -r requirements.txt` 後 `python app.py`，打開 http://127.0.0.1:5000
-- 舊的 Streamlit 版要切回 main 分支，用 `streamlit run app.py`
+- 舊的 Streamlit 版只留在 main 的歷史紀錄（commit a10bf93），用 `streamlit run app.py` 執行
 
 ## 規則
 - 我們是程式初學者：註解用繁體中文，寫到初學者看得懂；用到新觀念時，用一兩句話說明

@@ -20,7 +20,8 @@
   {% block head %}{% endblock %}
 </head>
 <body>
-  <main class="container">
+  {# container_class：個別頁面可以多加一個 class（例如地圖頁要比較寬），沒填就是空的 #}
+  <main class="container {% block container_class %}{% endblock %}">
     {# ---------- 頁首：左上 Logo、右上回首頁（取代 ui.py 的 header + home_button） ---------- #}
     {% block header %}
     <header class="top">

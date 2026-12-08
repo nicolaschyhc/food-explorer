@@ -8,7 +8,7 @@
 | 功能 | 網址 | 做什麼 |
 |---|---|---|
 | 店家資訊 | `/info` | 搜尋、標籤篩選、預算、只看營業中、Hot 熱門店家、地圖 |
-| 3D 校園地圖 | `/map` | 可旋轉、傾斜的地圖；店家圓點顯示營業狀態，點有店家的建築列出裡面的店 |
+| 3D 校園地圖 | `/map` | 可旋轉、傾斜的地圖；店家圓點顯示營業狀態、有店家的建築標色；營業中／類別篩選、店家抽屜（電腦版是左側欄）、我的位置與距離排序 |
 | 吃什麼骰子 | `/dice` | 選類別和預算，隨機抽一間 |
 | 評分留言 | `/review` | 幫店家打分數、留言，看最新評論 |
 
@@ -27,7 +27,7 @@
 # 1. 進到專案資料夾
 cd 你的路徑\food-explorer
 
-# 2. 切到 Flask 版的分支（用 TortoiseGit：右鍵 → TortoiseGit → Switch/Checkout → Branch_flask）
+# 2. 確認在 main 分支（用 TortoiseGit：右鍵 → TortoiseGit → Switch/Checkout → main）
 
 # 3. 安裝需要的套件（只要第一次做，或 requirements.txt 有變動時再做）
 pip install -r requirements.txt
@@ -71,7 +71,9 @@ food-explorer/
 │   └── _review_card.html   共用的評論卡片
 ├── static/
 │   ├── style.css       ← 全站樣式（畫面的「外觀」：顏色、大小、排版）
-│   ├── map3d.js        ← 3D 校園地圖（MapLibre GL JS）：店家圓點、建築標色、建築面板；顏色都在檔案上方的 COLORS
+│   ├── map3d.js        ← 3D 校園地圖（MapLibre GL JS）：店家圓點、建築標色、篩選、店家抽屜、我的位置；顏色都在檔案上方的 COLORS
+│   ├── map.js          ← 其他頁面的小地圖（Leaflet），跟 map3d.js 無關
+│   ├── geo.js          ← GPS 定位（店家頁的依距離排序；3D 地圖也透過 window.FoodGeo 共用它）
 │   ├── manifest.webmanifest  ← PWA：app 名稱、圖示、顏色
 │   ├── sw.js           ← PWA：service worker（快取、離線頁面）
 │   └── icons/          ← app 圖示
@@ -133,6 +135,65 @@ render_template("info.html", shops=...) 把資料塞進模板
 - 底圖是一格一格的「圖磚」，跨過邊界的建築會被切成好幾塊；程式會把來自不同圖磚、互相重疊的塊拼回同一棟。
 - 建築名稱用店家的 `building` 欄；同一棟裡寫法不一致時，用出現最多次的那個。
   想自己修正建築外框或名稱，可以放一個 `static/campus_buildings.geojson`（屬性有 `name`、`height`），裡面的建築會優先使用；沒有這個檔案也能正常運作。
+
+### 3D 地圖的排版：店家抽屜、篩選、我的位置
+程式都在 `static/map3d.js` 的「第 3 階段」那一段，樣式在 `static/style.css` 的「3D 校園地圖」那一段。
+
+**手機和電腦用同一份 HTML**
+`templates/map.html` 只有一份。差別全靠 `style.css` 的 `@media (min-width: 768px)`：
+- 手機：抽屜固定在畫面底部（在導覽列上面），可以拉成三段
+- 電腦：同一個抽屜變成地圖左邊 320px 寬的一欄，地圖在右邊（用 CSS grid 排成兩欄）
+
+#### 抽屜的三段切換
+| 狀態（CSS class） | 高度 | 用途 |
+|---|---|---|
+| `collapsed` 收起 | 64px，只露出標題列 | 預設；看得到大部分地圖 |
+| `half` 半開 | 螢幕高度 45% | 點建築時自動切到這裡 |
+| `full` 全開 | 螢幕高度 85% | 清單可以捲動 |
+
+1. **高度由 CSS 決定，JS 只換 class。** `setDrawer("half")` 就是把 class 換成 `half`；CSS 的 `transition` 讓高度平滑變化。
+2. **點一下標題列**：依序「收起 → 半開 → 全開 → 收起」。
+3. **拖曳**用 pointer 事件（滑鼠和手指通用，不用寫兩套）：
+   - 按下：記住手指的起點和抽屜原本的高度
+   - 移動：抽屜高度直接跟著手指走（暫時寫在 `style.height`）
+   - 放開：比較現在的高度和三段的高度，跳到最接近的那一段
+   - 手指移動不到 5px，就當成「點一下」
+4. **拖抽屜時地圖不會跟著動**：抽屜不在地圖的框裡面，標題列又設了 `touch-action: none`，瀏覽器就不會拿這個手勢去捲頁面或拖地圖，只交給我們的拖曳程式。
+5. **右下角的來源標示（OpenFreeMap / OpenStreetMap）不會被擋住**：每次切換或拖曳，程式都會量「抽屜蓋住地圖幾 px」，存進 CSS 變數 `--drawer-overlap`，來源標示就往上移同樣的距離。（全開時整張地圖都被蓋住，標示也一起被蓋住。）
+
+#### 篩選：圓點、建築、清單怎麼保持一致
+篩選列有「營業中」和各個類別。類別按鈕是從店家資料自動產生的（依店家數由多到少排），不是寫死的；類別可以多選，顯示「符合任何一個」的店。
+
+核心是**一個 `state` 物件 + 一個 `refresh()` 函式**：
+
+```
+使用者按篩選 / 點建築 / 拿到位置 / 地圖移動後建築重算完
+   ↓
+只改 state（營業中？選了哪些類別？正在看哪棟？我的位置？）
+   ↓
+呼叫 refresh()
+   ↓
+用 passesFilter() 算出「符合篩選的店」── 一份清單
+   ├─→ ① 店家圓點：只畫這些店
+   ├─→ ② 建築顏色：裡面還有符合的店，才塗強調色
+   └─→ ③ 抽屜清單：列出這些店（正在看某棟建築時，只列那棟的）
+```
+
+- **為什麼一定一致？** 三個地方用的是「同一份」清單，不會出現「圓點篩掉了、清單還在」的情況。
+- **為什麼按篩選很快？** 「每間店在哪棟建築」（point-in-polygon）很花時間，只在地圖移動後重算一次，結果記在 `buildingInfo`。按篩選時只是從記好的結果裡挑，不用重跑。
+- **篩選後正在看的建築沒有符合的店了**：自動回到「全部店家」。
+
+#### 我的位置
+- 地圖右側的「📍」按鈕。定位重用 `static/geo.js` 的 `getPosition()`（透過 `window.FoodGeo`），沒有另外寫一套。
+- 拿到位置後：畫藍點和誤差範圍圓圈，地圖 `flyTo` 飛過去，清單每間店顯示距離，並由近到遠排序。
+  - 距離：Haversine 公式算直線距離（跟 `utils.py` 的 `haversine_m` 同一個公式）
+  - 步行時間：跟店家頁同一套算法，每分鐘 80 公尺 × 繞路係數 1.3（`map3d.js` 開頭的常數要跟 `utils.py` 一致）
+  - 沒有位置時，清單排序是「營業中的優先，再依店名」
+- 之前已經允許過定位：一進頁面就自動排序（不會移動地圖）；沒允許過就等使用者按按鈕。
+- 拒絕或定位失敗：畫面上方跳出一行提示，其他功能照常。
+- **隱私**：位置只在瀏覽器裡計算，不會傳給伺服器，也不會存起來。
+- 「↺」按鈕：重設視角，回到一開始的範圍、傾斜 50 度、朝正北。
+- 手機版藏起 MapLibre 的縮放／指北針按鈕：抽屜半開時地圖只剩一小塊，按鈕太多會疊在一起；手機可以用兩指縮放和旋轉，「↺」也會轉回正北。
 
 ---
 
@@ -206,16 +267,18 @@ render_template("info.html", shops=...) 把資料塞進模板
 ## 5. 一起開發的流程（Git）
 
 ```
-main（舊的 Streamlit 版）
-Branch_flask（現在的主線）
+main（主線：Flask 版）
    └── 你的功能分支，例如 feature-dice-animation
 ```
+
+> Flask 版已經在 PR #15 併進 `main`，`Branch_flask` 不再使用。
+> 舊的 Streamlit 版只留在 `main` 的歷史紀錄裡（commit `a10bf93`），要看的話用 TortoiseGit 的 Show log 找到它。
 
 1. **開始前先 Pull**：右鍵 → TortoiseGit → Pull，拿到組員最新的程式
 2. **開一條自己的分支**：右鍵 → TortoiseGit → Create Branch，取一個看得懂的名字（例如 `feature-crowd-report`），勾選「Switch to new branch」
 3. 寫程式、執行測試
 4. **Commit 前先看 Diff**：在 Commit 視窗雙擊檔案，確認每個改動都是你想要的
-5. **Push**，到 GitHub 開 Pull Request 合併回 `Branch_flask`，請一位組員看過再合併
+5. **Push**，到 GitHub 開 Pull Request 合併回 `main`，請一位組員看過再合併
 
 ⚠️ **絕對不要 commit 的檔案**：`.env`、`.streamlit/secrets.toml`、任何 `.json` 金鑰、`place_id_check.csv`。
 `.gitignore` 已經擋掉 `.env`、`secrets.toml` 和 `place_id_check.csv`，但 `.json` 金鑰沒有擋，看 Diff 時要留意。

@@ -3,6 +3,7 @@
 
   做兩件事：
   1. 每一頁：如果使用者「之前已經允許過定位」，就在地圖上加藍點（交給 map.js）。
+     （3D 地圖頁另外透過 window.FoodGeo 重用這裡的 getPosition，見檔案下方）
   2. 店家資訊頁：按「📍 依距離排序」→ 取得位置 → POST 給 Flask（/info/nearby）
      → 拿回排好序的卡片 HTML，換掉原本的卡片。
 
@@ -33,9 +34,11 @@
       navigator.geolocation.getCurrentPosition(
         function (pos) {
           // 四捨五入到小數點後 4 位（約 10 公尺），排序夠用，也不會傳太精確的位置
+          // accuracy：誤差大約幾公尺（3D 地圖用來畫藍點外面的誤差圓圈，不會傳給伺服器）
           resolve({
             lat: Math.round(pos.coords.latitude * 1e4) / 1e4,
             lon: Math.round(pos.coords.longitude * 1e4) / 1e4,
+            accuracy: Math.round(pos.coords.accuracy),
           });
         },
         function (err) { reject(err.code); },
@@ -74,7 +77,7 @@
         return fetch(btn.dataset.url + window.location.search, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(pos),
+          body: JSON.stringify({ lat: pos.lat, lon: pos.lon }),   // 只送排序需要的經緯度
         }).catch(function () { throw "server"; });
       })
       .then(function (response) {
@@ -96,6 +99,9 @@
       })
       .finally(function () { btn.disabled = false; });
   }
+
+  // 把定位用的函式和錯誤文字掛到 window 上，3D 地圖（static/map3d.js）重用同一套，不用再寫一次
+  window.FoodGeo = { getPosition: getPosition, alreadyGranted: alreadyGranted, ERROR_TEXT: ERROR_TEXT };
 
   function resetSort() {
     try { sessionStorage.removeItem(SORT_FLAG); } catch (e) {}

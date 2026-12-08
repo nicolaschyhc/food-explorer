@@ -297,6 +297,9 @@ def shops_geojson(df):
                 "open": is_open_now(shop),                         # 重用營業判斷：True / False / None
                 # 店在哪棟建築（地圖上建築的名稱用它）；空白的格子 pandas 會讀成 NaN，換成空字串
                 "building": "" if pd.isna(shop.get("building")) else str(shop["building"]).strip(),
+                # 有沒有 Google 的 place_id：有 → 店家頁看得到 Google 即時資訊，抽屜的連結文字會不一樣。
+                # 只傳 True / False，不傳 place_id 本身（地圖用不到）。判斷方式跟 app.py 的 shop_card 一樣
+                "has_place_id": bool(pd.notna(shop.get("place_id")) and str(shop.get("place_id")).strip()),
             },
         })
 
