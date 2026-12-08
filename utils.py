@@ -295,6 +295,8 @@ def shops_geojson(df):
                 "name": str(shop["name"]),
                 "category": "、".join(split_tags(shop["tags"])),   # 重用標籤函式：'台式;便當' → '台式、便當'
                 "open": is_open_now(shop),                         # 重用營業判斷：True / False / None
+                # 店在哪棟建築（地圖上建築的名稱用它）；空白的格子 pandas 會讀成 NaN，換成空字串
+                "building": "" if pd.isna(shop.get("building")) else str(shop["building"]).strip(),
             },
         })
 

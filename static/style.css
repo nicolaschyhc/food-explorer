@@ -151,3 +151,30 @@ input[type="range"] { width: 100%; accent-color: var(--text); }
 .map-popup { font-size: 0.95rem; line-height: 1.5; }
 .map-popup-item + .map-popup-item { margin-top: 8px; padding-top: 8px; border-top: 1px solid #eee; }
 .map-popup a { color: #d2553a; font-weight: 600; }
+
+/* 建築面板：點有店家的建築時，從地圖下方出現，列出裡面的店家
+   map-wrap 設 position: relative，面板用 absolute 貼在它的底部 */
+.map-wrap { position: relative; }
+.building-panel {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 2;
+  /* 高度：最多螢幕的 40%，而且最多地圖的 75%（上面一定留一段地圖看得到） */
+  max-height: min(40dvh, 75%);
+  display: flex; flex-direction: column;
+  background: #fff; border-radius: 14px;
+  box-shadow: 0 -4px 14px rgba(0, 0, 0, 0.15);
+}
+.building-panel-head {
+  display: flex; justify-content: space-between; align-items: flex-start;
+  padding: 12px 14px 6px; border-bottom: 1px solid #eee;
+}
+.building-panel-head h3 { margin: 0; font-size: 1.1rem; }
+.building-panel-close {
+  border: none; background: #f0f0f0; border-radius: 50%;
+  width: 2rem; height: 2rem; font-size: 1.3rem; line-height: 1; cursor: pointer;
+}
+/* 店家很多時，只有清單本身捲動，標題和關閉鈕固定在上面 */
+.building-panel-list { list-style: none; margin: 0; padding: 4px 14px 12px; overflow-y: auto; }
+.building-panel-list li { padding: 8px 0; }
+.building-panel-list li + li { border-top: 1px solid #eee; }
+.building-panel-list a { color: #d2553a; font-weight: 600; }
+.status-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }

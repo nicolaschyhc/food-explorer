@@ -15,7 +15,22 @@
 {% endblock %}
 
 {% block content %}
-<div id="campus-map" class="campus-map"></div>
+{# map-wrap：把地圖和「建築面板」包在一起，面板才能疊在地圖下半部 #}
+<div class="map-wrap">
+  <div id="campus-map" class="campus-map"></div>
+
+  {# 點有店家的建築時，map3d.js 會填好內容、把 hidden 拿掉 #}
+  <section id="building-panel" class="building-panel" hidden aria-label="這棟建築裡的店家">
+    <div class="building-panel-head">
+      <div>
+        <h3 id="building-panel-title"></h3>
+        <p id="building-panel-count" class="caption"></p>
+      </div>
+      <button type="button" id="building-panel-close" class="building-panel-close" aria-label="關閉">×</button>
+    </div>
+    <ul id="building-panel-list" class="building-panel-list"></ul>
+  </section>
+</div>
 
 {# 瀏覽器不支援 WebGL、或地圖程式載不到時，map3d.js 會把 hidden 拿掉，顯示這段 #}
 <div id="map-fallback" class="map-fallback" hidden>
