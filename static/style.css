@@ -68,6 +68,34 @@ p { margin: 4px 0; }
 .mascot-emoji { font-size: 4.5rem; }
 .home-buttons { display: flex; flex-direction: column; gap: 12px; padding: 0 15%; }
 
+/* ---------- 登入與註冊 ---------- */
+.auth-mascot { text-align: center; font-size: 4rem; line-height: 1; margin: 10px 0 14px; }
+.auth-card {
+  width: min(100%, 390px); margin: 0 auto; padding: 24px 12%;
+  background: #fff; text-align: center;
+}
+.auth-logo { font-family: "Brush Script MT", cursive; font-size: 1.65rem;
+             font-weight: 900; line-height: .8; margin: 0 auto 24px; }
+.auth-tabs { display: flex; justify-content: space-evenly; margin: 0 0 20px; }
+.auth-tab { padding: 4px 8px; text-decoration: none; }
+.auth-tab.active { border-bottom: 1px solid #1769e0; }
+.auth-form { display: flex; flex-direction: column; gap: 12px; }
+.auth-form > input:not([type="hidden"]), .password-field input {
+  width: 100%; min-height: 2.8rem; border: 0; border-radius: 999px;
+  padding: 0 16px; background: #000; color: #fff; font: inherit;
+}
+.auth-form input::placeholder { color: #ddd; }
+.password-field { position: relative; }
+.password-field input { padding-right: 58px; }
+.password-toggle {
+  position: absolute; top: 50%; right: 12px; transform: translateY(-50%);
+  border: 0; background: transparent; color: #fff; font: inherit; cursor: pointer;
+}
+.auth-status { min-height: 1.4em; margin: 0; color: #a12616; text-align: left; font-size: .88rem; }
+.auth-status:empty { display: none; }
+.auth-submit { width: 100%; background: #1769e0; color: #fff; }
+.auth-submit:hover { background: #0e57c2; }
+
 /* ---------- 搜尋框、標籤列 ---------- */
 .search {
   width: 100%; background: var(--cream); border: none; border-radius: 999px;

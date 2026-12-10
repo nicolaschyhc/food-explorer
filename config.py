@@ -81,3 +81,14 @@ def service_account():
 def secret_key():
     """Flask 用來保護 session 的密鑰。部署時一定要在 .env 設 SECRET_KEY。"""
     return os.environ.get("SECRET_KEY", "dev-only-change-me")
+
+
+def auth_database_path():
+    """使用者資料庫路徑；部署時可用 AUTH_DATABASE_PATH 指定持久化磁碟。"""
+    path = os.environ.get("AUTH_DATABASE_PATH", "").strip()
+    return Path(path) if path else BASE_DIR / "data" / "users.sqlite3"
+
+
+def session_cookie_secure():
+    """HTTPS 部署時設 SESSION_COOKIE_SECURE=true。"""
+    return os.environ.get("SESSION_COOKIE_SECURE", "").strip().lower() in ("1", "true", "yes", "on")
