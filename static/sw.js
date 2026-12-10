@@ -9,7 +9,7 @@
 
   ⚠️ 改了 style.css 等檔案，手機卻沒更新時：把下面的 VERSION 數字加 1。
 */
-const VERSION = "v5";   // v5：地圖頁第 3 階段（style.css、map3d.js、geo.js 都改了）
+const VERSION = "v6";   // v6：定位抽成共用的 geo.js，店家頁改在瀏覽器排序（geo.js、map3d.js、新增 info.js）
 const CACHE = `nthu-eat-${VERSION}`;
 const OFFLINE_URL = "/offline";
 const PRECACHE = [

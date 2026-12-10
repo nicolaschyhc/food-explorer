@@ -12,8 +12,8 @@
   7.（第 3 階段）排版與整合：
      - 店家抽屜：手機是底部抽屜（收起／半開／全開），電腦是左側欄。點建築 → 只列這棟的店。
      - 篩選：「營業中」＋ 類別（可多選）。圓點、建築顏色、抽屜清單三個都從 refresh() 一起更新。
-     - 我的位置：重用 static/geo.js 的定位（window.FoodGeo），畫藍點，清單依距離排序。
-       位置只在瀏覽器裡用，不會傳給伺服器、也不會存起來。
+     - 我的位置：重用 static/geo.js 的定位和距離計算（window.FoodGeo），畫藍點，清單依距離排序。
+       位置只在瀏覽器裡用，不會傳給伺服器；geo.js 會在 sessionStorage 暫存 5 分鐘，換到店家頁不用再按定位。
      - 重設視角：回到一開始的範圍和傾斜角度。
 
   注意：static/map.js 是另一支程式（其他頁面用的 Leaflet 小地圖），跟這支無關。
@@ -67,9 +67,7 @@ const DRAWER_FULL = 0.85;         // 全開：螢幕高度的 85%
 const DRAWER_TOP_GAP = 90;        // 全開時上方至少留 90px（矮螢幕不會整個蓋滿）
 const DRAG_THRESHOLD = 5;         // 手指移動不到 5px 當成「點一下」，超過才算拖曳
 const DESKTOP_QUERY = "(min-width: 768px)";   // 要跟 style.css 電腦版的 media query 一樣
-// 步行時間：跟店家頁同一套算法（utils.py 的 WALK_M_PER_MIN、DETOUR_FACTOR），改的話兩邊一起改
-const WALK_M_PER_MIN = 80;        // 每分鐘走 80 公尺
-const DETOUR_FACTOR = 1.3;        // 繞路係數：實際走的路比直線長
+// 步行速度、繞路係數在 static/geo.js（全站共用），這裡不再另外寫
 const LOCATE_ZOOM = 17;           // 按「我的位置」後放大到 zoom 17
 const TOAST_MS = 4000;            // 提示文字顯示 4 秒
 
@@ -536,7 +534,7 @@ const TOAST_MS = 4000;            // 提示文字顯示 4 秒
     openOnly: false,           // 「營業中」有沒有按下去
     categories: new Set(),     // 選了哪些類別（可以多選；空的 = 沒有限制類別）
     building: null,            // 正在看哪棟建築：null = 全部店家；否則 { name, shopIds }
-    userPos: null,             // 我的位置 { lat, lon, accuracy }；不知道就是 null（只放在記憶體，不存起來）
+    userPos: null,             // 我的位置 { lat, lon, accuracy }；不知道就是 null（geo.js 會另外在 sessionStorage 暫存 5 分鐘）
     drawer: "collapsed",       // 抽屜：collapsed 收起 / half 半開 / full 全開
   };
 
@@ -633,24 +631,6 @@ const TOAST_MS = 4000;            // 提示文字顯示 4 秒
     renderDrawer(visible);
   }
 
-  // ---------- 距離 ----------
-  // Haversine 公式：在球面上算兩個經緯度之間的直線距離（公尺）。跟 utils.py 的 haversine_m 同一個公式
-  function haversineM(lat1, lon1, lat2, lon2) {
-    const rad = Math.PI / 180;   // 角度 → 弧度
-    const dLat = (lat2 - lat1) * rad, dLon = (lon2 - lon1) * rad;
-    const a = Math.sin(dLat / 2) ** 2 +
-              Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLon / 2) ** 2;
-    return 2 * 6371000 * Math.asin(Math.sqrt(a));   // 6371000 = 地球半徑（公尺）
-  }
-
-  // 350 → "直線約 350 m／步行 6 分鐘"（跟店家頁 utils.distance_text 一樣的算法和格式）
-  function distanceText(meters) {
-    const minutes = Math.max(1, Math.ceil(meters / WALK_M_PER_MIN * DETOUR_FACTOR));
-    const rounded = Math.round(meters / 10) * 10;   // 取到 10 公尺，例如 347 → 350
-    const dist = rounded >= 1000 ? (meters / 1000).toFixed(1) + " km" : rounded + " m";
-    return "直線約 " + dist + "／步行 " + minutes + " 分鐘";
-  }
-
   function statusColor(open) {
     return open === true ? COLORS.shopOpen : open === false ? COLORS.shopClosed : COLORS.shopUnknown;
   }
@@ -671,7 +651,7 @@ const TOAST_MS = 4000;            // 提示文字顯示 4 秒
     if (state.userPos) {
       for (const f of list) {
         const [lon, lat] = f.geometry.coordinates;   // GeoJSON 是 [經度, 緯度]
-        dist.set(f.properties.id, haversineM(state.userPos.lat, state.userPos.lon, lat, lon));
+        dist.set(f.properties.id, window.FoodGeo.distanceM(state.userPos.lat, state.userPos.lon, lat, lon));
       }
     }
     list = list.slice().sort(function (a, b) {
@@ -705,7 +685,7 @@ const TOAST_MS = 4000;            // 提示文字顯示 4 秒
       if (state.userPos) {
         const d = document.createElement("div");
         d.className = "distance";
-        d.textContent = distanceText(dist.get(s.id));
+        d.textContent = window.FoodGeo.distanceText(dist.get(s.id));   // 跟店家頁同一個函式、同一種格式
         li.append(d);
       }
       // 連結文字跟店家列表的按鈕同一個規則：有 Google place_id 的店，點進去看得到 Google 即時資訊
