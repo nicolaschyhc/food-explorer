@@ -7,14 +7,14 @@
 
 | 功能 | 網址 | 做什麼 |
 |---|---|---|
-| 店家資訊 | `/info` | 搜尋、標籤篩選、預算、只看營業中、依距離排序（離我最近）、Hot 熱門店家、地圖 |
+| 店家資訊 | `/info` | 搜尋、標籤篩選、預算、只看營業中、依距離排序（離我最近）、Hot 熱門店家、地圖、✨ 幫我推薦（依距離、評價、預算加權排名） |
 | 3D 校園地圖 | `/map` | 可旋轉、傾斜的地圖；店家圓點顯示營業狀態、有店家的建築標色；營業中／類別篩選、店家抽屜（電腦版是左側欄）、我的位置與距離排序 |
-| 吃什麼骰子 | `/dice` | 選類別和預算，隨機抽一間 |
+| 吃什麼骰子 | `/dice` | 選類別和預算，隨機抽一間（Roll），或轉 🎡 加權轉盤（推薦分數最高的 8 家，分數越高越容易中） |
 | 評分留言 | `/review` | 幫店家打分數、留言，看最新評論 |
 
 使用者可透過 `/register` 註冊、`/login` 登入；未登入也能瀏覽既有美食功能。
 
-技術：**Python + Flask**（後端）、**HTML / CSS / JavaScript**（畫面）、**Google 試算表**（店家資料、評論）。
+技術：**Python + Flask**（後端）、**HTML / CSS / JavaScript**（畫面）、**Google 試算表**（店家資料）、**SQLite**（評論、帳號）。
 
 ---
 
@@ -66,7 +66,8 @@ food-explorer/
 ├── config.py           ← 讀設定和金鑰（先找 .env，再找 .streamlit/secrets.toml）
 ├── utils.py            ← 共用函式：讀店家資料、判斷營業中、標籤、價格、地圖座標
 ├── review_service.py   ← 評論的規則：檢查格式、防洗版、搜尋
-├── review_store.py     ← 評論存在哪裡：Google 試算表（沒設定就存 data/reviews.csv）
+├── review_store.py     ← 評論存在哪裡：SQLite 資料庫 data/reviews.db
+├── recommend.py        ← 加權推薦裡不需要位置的部分：評價、預算符合度、四個模式的權重
 ├── places_api.py       ← 查 Google Places 的即時營業狀態、評分
 ├── templates/          ← HTML 模板（畫面的「結構」）
 │   ├── base.html           每一頁共用的外框：頁首、底部導覽列
@@ -81,21 +82,29 @@ food-explorer/
 │   ├── message.html        錯誤或提示訊息
 │   ├── offline.html        沒有網路時顯示的頁面
 │   ├── _map.html           共用的地圖（底線開頭 = 給別的模板引用的小零件）
-│   └── _review_card.html   共用的評論卡片
+│   ├── _review_card.html   共用的評論卡片
+│   ├── _rec_score.html     推薦分數（桃紅大字＋距離、評價、預算符合度三條量尺）
+│   ├── _mode_picker.html   推薦模式四顆按鈕（平衡／趕時間／想吃好的／月底省錢）
+│   ├── _rec_panel.html     店家資訊頁的「幫我推薦」區塊
+│   └── _dice_result.html   骰子結果卡片（Roll 和轉盤共用）
 ├── static/
 │   ├── style.css       ← 全站樣式（畫面的「外觀」：顏色、大小、排版）
 │   ├── map3d.js        ← 3D 校園地圖（MapLibre GL JS）：店家圓點、建築標色、篩選、店家抽屜、我的位置；顏色都在檔案上方的 COLORS
 │   ├── map.js          ← 其他頁面的小地圖（Leaflet），跟 map3d.js 無關
 │   ├── geo.js          ← GPS 定位與距離的共用工具（window.FoodGeo），店家頁（info.js）和 3D 地圖都用它
 │   ├── info.js         ← 店家頁的「📍 定位」按鈕和「離我最近」排序
+│   ├── recommend.js    ← 推薦分數的瀏覽器計算（window.FoodRec：距離符合度、排名、轉盤權重）＋「幫我推薦」按鈕
+│   ├── wheel.js        ← 骰子頁的加權轉盤：畫轉盤、轉動動畫、抽籤
 │   ├── auth.js         ← 登入註冊表單互動（顯示密碼、送出狀態）
 │   ├── manifest.webmanifest  ← PWA：app 名稱、圖示、顏色
 │   ├── sw.js           ← PWA：service worker（快取、離線頁面）
 │   └── icons/          ← app 圖示
-├── tools/              ← 一次性工具（補 place_id、從 OpenStreetMap 找店家），用法寫在檔案開頭
-├── data/               ← 離線測試用的範例資料
+├── tools/
+│   ├── reviews_admin.py ← 管理評論資料庫：看評論、刪留言、備份、匯出、搬舊資料
+│   └── …               ← 一次性工具（補 place_id、從 OpenStreetMap 找店家），用法寫在檔案開頭
+├── data/               ← 離線測試用的範例資料；reviews.db、users.sqlite3（資料庫，不在 GitHub 上）
 ├── requirements.txt    ← 需要安裝的套件清單
-├── tests/test_auth.py  ← 登入註冊流程測試（python -m unittest discover -s tests）
+├── tests/              ← 自動測試（python -m unittest discover -s tests）：登入註冊、評論資料庫、推薦分數
 ├── CLAUDE.md           ← 給 Claude Code 看的專案說明與規則
 ├── DEPLOY.md           ← 部署到 PythonAnywhere、安裝到手機的步驟
 └── .streamlit/secrets.toml  ← 金鑰（不在 GitHub 上，跟組員拿）
@@ -259,9 +268,30 @@ render_template("info.html", shops=...) 把資料塞進模板
 | `lat` / `lon` | 座標（地圖用） | `24.7921` / `120.9948` |
 | `place_id` | Google 的店家代號（有填才會顯示 Google 即時資訊） | 用 `tools/find_place_ids.py` 查 |
 
-### 評論：另一份 Google 試算表的 `reviews` 分頁
-第一列必須依序是 `shop_id, nickname, score, comment, time`。
-網站送出的評論會自動加在最後一列；要刪掉不當留言，直接在試算表刪那一列就好。
+### 評論：SQLite 資料庫 `data/reviews.db`
+資料庫裡有一張 `reviews` 資料表：`id`（評論編號，刪除時用）、`shop_id`、`nickname`、`score`（1～5）、`comment`、`time`。
+第一次有人送出評論時會自動建立；每台電腦的 `reviews.db` 是各自的資料，**不會**放上 GitHub。
+
+為什麼評論不放試算表：網站每次讀寫都要連到 Google，比較慢，還有每分鐘的次數上限；
+SQLite 就是伺服器上的一個檔案，讀寫只要幾毫秒。店家資料只讀不寫、又需要組員一起編輯，所以留在試算表。
+
+**管理評論**一律用 `tools/reviews_admin.py`（用法見檔案開頭，或 DEPLOY.md 的「管理評論」）：
+```bash
+python tools/reviews_admin.py list          # 看最新評論和編號
+python tools/reviews_admin.py delete 7      # 刪掉不當留言
+python tools/reviews_admin.py backup        # 備份
+python tools/reviews_admin.py import-csv data/reviews.csv   # 在自己電腦上放兩則範例評論
+```
+
+### 加權推薦：分數怎麼算
+推薦分數（0～100）= 距離、評價、預算三個「符合度」（0～1）乘上模式權重再加總：
+- **距離符合度**：1 − 距離 ÷ 最遠距離（全部店家裡相距最遠的兩家）。店家沒座標給 0.5
+- **評價符合度**：貝氏平均（先假設每家都有 3 則全站平均分的評論），沒評論的店就是全站平均
+- **預算符合度**：價格範圍落在預算內的比例；最低價剛好等於預算給 0.5；沒填價格給 0.5
+- **沒有使用者位置**：不計距離，評價和預算的權重按比例放大
+
+照「位置只能留在瀏覽器」的規則，伺服器（`recommend.py`、`/api/recommend`）只算評價和預算；
+距離、加總、排名、轉盤抽籤（機率 = 分數平方的比例）都在瀏覽器（`static/recommend.js`、`static/wheel.js`）。
 
 ---
 
@@ -275,6 +305,10 @@ render_template("info.html", shops=...) 把資料塞進模板
 | 改步行速度、距離文字、位置保存時間 | `static/geo.js` 最上面的數字和 `distanceText()` |
 | 改篩選、抽籤的邏輯 | `app.py` 裡那一頁的函式，或 `utils.py` |
 | 改評論的規則（字數上限、防洗版次數） | `review_service.py` |
+| 改推薦模式的權重、貝氏平均的 C、預算的計分方式 | `recommend.py` 上方的「可自行調整」區 |
+| 改轉盤放幾家、平方權重、店家沒座標時的距離分數 | `static/recommend.js` 上方的數字 |
+| 改推薦分數、量尺、轉盤的顏色 | `static/style.css` 最上面的 `--rec-pink`、`--g-distance`、`--g-rating`、`--g-budget` |
+| 刪不當留言、備份評論 | `python tools/reviews_admin.py`（不用改程式） |
 | 新增一頁 | 看下面的「新增一頁」 |
 | 加 logo、吉祥物圖片 | 建一個 `assets/` 資料夾，放 `logo.png`、`mascot.png`、`panda.png`、`fastest.png`、`sad_panda.png`，會自動顯示（沒有就用文字和 emoji） |
 
@@ -351,7 +385,8 @@ main（主線：Flask 版）
 | `ModuleNotFoundError: No module named 'tomli'` | Python 3.10 需要它，同上，重新安裝套件 |
 | 頁面上方出現「目前讀的是本機的 data/restaurants.csv」 | 找不到 `.streamlit/secrets.toml`，跟組員拿一份 |
 | 店家資料讀不到 | 試算表要設成「知道連結的任何人都能檢視」 |
-| 「暫時讀不到雲端評論」 | 服務帳戶沒有那份評論試算表的權限，或 `reviews` 分頁第一列的欄位名稱不對 |
+| 「暫時讀不到評論：…」 | `data/reviews.db` 讀不到：檢查 `data/` 資料夾有沒有寫入權限，或檔案是不是壞了（用備份覆蓋，見 DEPLOY.md） |
+| 自己電腦上看不到網站上的評論 | 正常：每台電腦的 `data/reviews.db` 是各自的，網站上的評論只在伺服器上 |
 | 地圖是空白的 | 地圖要連網路載入（Leaflet、OpenStreetMap），確認網路正常；或那間店還沒填 `lat` / `lon` |
 | 改了試算表，網站沒變 | 有 10 分鐘快取，重開 `python app.py` 就會馬上更新 |
 | 啟動時出現 port 5000 已被使用的錯誤 | 已經有一個 `python app.py` 在跑，先把它關掉 |
@@ -363,7 +398,7 @@ main（主線：Flask 版）
 
 1. **部署 + PWA**：放上 https 網址，手機可以「加到主畫面」。步驟寫在 [DEPLOY.md](DEPLOY.md)
 2. **視覺打磨**：照 Figma 統一手機版樣式
-3. **特殊功能**：骰子小遊戲＋加權推薦、人潮回報＋時段統計、投票房間
+3. **特殊功能**：~~骰子小遊戲＋加權推薦~~（已完成：加權轉盤、幫我推薦）、人潮回報＋時段統計、投票房間
 4. **打包 APK**：用 PWABuilder
 
 詳細的優先順序與分工在團隊的規劃試算表裡。

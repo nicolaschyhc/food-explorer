@@ -1,0 +1,37 @@
+{#
+  推薦分數：桃紅色大字分數 ＋ 三條量尺（距離、評價、預算符合度），店家卡片和骰子結果共用。
+  用法：
+      {% from "_rec_score.html" import rec_block %}
+      {% if shop.rec %}{{ rec_block(shop.rec) }}{% endif %}
+  rec 是 recommend.rec_view() 整理好的 dict：score、mode_label、bars（三條量尺）、data（給 JS 重算用）
+
+  伺服器不知道使用者在哪，所以一開始的分數「不含距離」，距離量尺是灰的。
+  瀏覽器知道位置後，static/recommend.js（FoodRec.enhance）會讀 data-* 屬性重算：
+  填上距離量尺、換掉大字分數。位置只在瀏覽器裡用，不會傳給伺服器。
+
+  量尺：灰色的「軌道」裡放一條有顏色的「填滿」，填滿的寬度 = percent%（0% 空格、100% 滿格）。
+  role="meter" 和 aria-value…：讓螢幕閱讀器（視障使用者用的朗讀軟體）也知道這是一個「幾分之幾」的量尺。
+  權重只放在 data-w* 給程式用，畫面上不顯示。
+#}
+{% macro rec_block(rec) %}
+<div class="rec" data-rating="{{ rec.data.rating }}" data-budget="{{ rec.data.budget }}"
+     data-wd="{{ rec.data.wd }}" data-wr="{{ rec.data.wr }}" data-wb="{{ rec.data.wb }}"
+     {%- if rec.data.lat is not none %} data-lat="{{ rec.data.lat }}" data-lng="{{ rec.data.lng }}"{% endif %}>
+  <div class="rec-score">
+    <span class="rec-num">{{ rec.score }}</span><span class="rec-unit">分</span>
+    <span class="rec-mode">「{{ rec.mode_label }}」模式推薦分數</span>
+  </div>
+  {% for bar in rec.bars %}
+    <div class="gauge gauge-{{ bar.key }} {% if not bar.active %}off{% endif %}">
+      <div class="gauge-head">
+        <span class="gauge-label">{{ bar.label }}</span>
+        <span class="gauge-text">{{ bar.text }}</span>
+      </div>
+      <div class="gauge-track" role="meter" aria-label="{{ bar.label }}"
+           aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ bar.percent }}">
+        <div class="gauge-fill" style="width: {{ bar.percent }}%"></div>
+      </div>
+    </div>
+  {% endfor %}
+</div>
+{% endmacro %}

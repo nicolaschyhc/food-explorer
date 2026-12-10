@@ -1,24 +1,23 @@
-"""這些都是新加的 --- Ander 2026/11/17 16:24"""
-
 """商業邏輯層：搜尋、評論驗證、防洗版。
 這個檔案不放任何畫面指令（沒有 st.write、st.button 之類），
-資料讀寫都借用 utils.py，所以可以不開網頁、直接用 Python 測試。"""
+評論讀寫交給 review_store.py（SQLite 資料庫），所以可以不開網頁、直接用 Python 測試。"""
 import threading
 import time
 
 import pandas as pd
 
-"""11/21 改成存在GS後位置更動"""
+"""11/21 改成存在GS後位置更動；12/03 review_store 改成 SQLite，這裡的用法不變"""
 from review_store import load_reviews, save_review
 from utils import load_restaurants
 
-ID_COL = "shop_id"  # 店家代號在 restaurants.csv 與 reviews.csv 裡的欄位名稱
+ID_COL = "shop_id"  # 店家代號在店家資料與評論資料裡的欄位名稱
 
 # ---------- 防洗版：每個使用者（session）每分鐘 5 則，全站每分鐘 30 則 ----------
 SESSION_LIMIT, GLOBAL_LIMIT, WINDOW = 5, 30, 60
 _recent = {}                    # {代號: [最近動作的時間戳記, ...]}
 _lock = threading.Lock()        # 保護 _recent，避免多人同時操作時資料錯亂
-_write_lock = threading.Lock()  # 保護 CSV 寫入，避免兩人同時存檔蓋掉對方
+# 12/03：原本這裡還有一個 _write_lock，用來避免兩人同時寫 CSV 互相蓋掉。
+# 改用 SQLite 後，資料庫自己會排隊處理同時寫入（見 review_store.py 的「交易」說明），所以拿掉了。
 
 
 def _fresh(key, now):
@@ -105,11 +104,9 @@ def add_comment(rid, nickname, rating, content, session_key):
     if isinstance(rating, bool) or not isinstance(rating, int) or not 1 <= rating <= 5:
         return False, "評分必須是 1~5 的整數"
 
-
-    """11/21 語法改成 try : 換成雲端後，網路問題隨時可能發生 """
+    # 存檔還是可能失敗（例如資料庫被鎖住超過 10 秒、硬碟滿了），所以保留 try
     try:
-        with _write_lock:
-            save_review(rid, nickname, rating, content)
-    except Exception:  # 雲端暫時連不上、額度用完等
+        save_review(rid, nickname, rating, content)
+    except Exception:
         return False, "目前無法儲存評論，請稍後再試"
     return True, "評論已送出，謝謝你！"

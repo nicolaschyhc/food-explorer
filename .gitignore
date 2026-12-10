@@ -8,3 +8,6 @@ osm_places.csv
 data/users.sqlite3
 data/users.sqlite3-shm
 data/users.sqlite3-wal
+# 評論資料庫：每台電腦的 reviews.db 是各自的測試資料，網站上的評論只存在伺服器
+data/*.db
+data/backups/

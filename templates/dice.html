@@ -1,14 +1,24 @@
 {% extends "base.html" %}
-{% from "_map.html" import shop_map %}
-{# 吃什麼骰子：選類別（可複選）、預算、是否只抽營業中 → 按 Roll 隨機抽一間（對應 app_pages/dice.py） #}
+{% from "_mode_picker.html" import mode_picker %}
+{# 吃什麼骰子：選類別（可複選）、預算、是否只抽營業中 → 按 Roll 隨機抽一間（對應 app_pages/dice.py）
+   12/03 新增：推薦模式 ＋「🎡 加權轉盤」（推薦分數最高的 8 家，格子大小與機率 = 推薦分的平方）
+   12/10：排名和抽籤改在瀏覽器裡做（static/wheel.js），使用者位置不會傳給伺服器 #}
 {% block title %}No Idea?｜NTHU EAT{% endblock %}
+
+{# recommend.js：推薦分數的共用計算（window.FoodRec）；wheel.js：轉盤。只有這一頁需要轉盤，所以放在這一頁的 head。
+   兩個都是 defer，會照順序在 base.html 的 geo.js 之後執行，wheel.js 才叫得到 FoodGeo 和 FoodRec #}
+{% block head %}
+  <script defer src="{{ url_for('static', filename='recommend.js') }}"></script>
+  <script defer src="{{ url_for('static', filename='wheel.js') }}"></script>
+{% endblock %}
 
 {% block content %}
 {#
   所有條件放在同一個 <form method="get"> 裡，按 Roll 後會變成網址參數，
   app.py 的 dice() 再用 request.args 讀出來（跟 info.html 的做法一樣）。
+  加權轉盤也讀同一份表單（static/wheel.js 用 FormData 讀），所以兩種玩法的條件永遠一致。
 #}
-<form method="get" action="{{ url_for('dice') }}">
+<form method="get" action="{{ url_for('dice') }}" id="dice-form">
 
   {# ---------- 店家類別（可複選，不選＝全部） ---------- #}
   <div class="sec">店家類別（不選＝全部）</div>
@@ -47,26 +57,41 @@
   </label>
   <p class="caption">還有很多店沒填價格，關掉的話只會從有價格的店裡抽</p>
 
-  {# 按這顆時網址會多一個 roll=1，app.py 才會抽籤 #}
-  <button type="submit" name="roll" value="1" class="btn primary wide">Roll</button>
+  {# ---------- 推薦模式（12/03 新增）：決定推薦分數裡距離、評價、預算各占多少 ---------- #}
+  <div class="sec">推薦模式（轉盤和推薦分數用）</div>
+  {{ mode_picker(modes, mode) }}
+
+  <div class="dice-buttons">
+    {# 按這顆時網址會多一個 roll=1，app.py 才會抽籤（完全隨機，跟以前一樣） #}
+    <button type="submit" name="roll" value="1" class="btn primary">Roll</button>
+    {# type="button"：不會送出表單；由 static/wheel.js 接手：
+       跟 data-url 要符合條件的店 → 在瀏覽器加上距離、排名、抽籤 → 跟 data-cards-url 要抽中那家的卡片 #}
+    <button type="button" id="wheel-btn" class="btn wheel"
+            data-url="{{ url_for('api_recommend') }}" data-cards-url="{{ url_for('api_recommend_cards') }}">🎡 加權轉盤</button>
+  </div>
 </form>
 
-{# ---------- 結果 ---------- #}
+{# ---------- 加權轉盤（12/03 新增）：一開始藏起來，按「加權轉盤」後由 wheel.js 畫出來 ---------- #}
+<section id="wheel-area" class="wheel-area" hidden>
+  <div class="wheel-box">
+    <div class="wheel-pointer" aria-hidden="true"></div>
+    {# canvas：一塊「畫布」，JavaScript 可以在上面畫圖（扇形、文字）。width/height 是畫布的像素，實際大小由 CSS 決定 #}
+    <canvas id="wheel-canvas" width="640" height="640" role="img" aria-label="加權轉盤"></canvas>
+    <div class="wheel-hub" aria-hidden="true">🎯</div>
+  </div>
+  {# 圖例：每家店的顏色和推薦分數（格子太小寫不下店名時，看這裡） #}
+  <ol id="wheel-legend" class="wheel-legend"></ol>
+</section>
+<p id="wheel-status" class="caption center" aria-live="polite" hidden></p>
+
+{# ---------- 結果（Roll 的結果由 Flask 畫在這裡；轉盤的結果由 wheel.js 換進來） ---------- #}
+<div id="dice-result">
 {% if roll_error %}
   <div class="notice">擲骰子時發生問題，請調整條件後再試一次。</div>
 {% elif empty %}
   <div class="notice">沒有符合條件的店，放寬一點條件試試看</div>
 {% elif shop %}
-  <article class="card">
-    <div class="notfound" style="margin: 0 0 8px 0; text-align: left">
-      今天我想來點： <b>{{ shop.name }}</b></div>
-    <p>{{ shop.tags | join(" / ") }}｜{{ shop.price }}｜{{ shop.location }}</p>
-
-    {{ shop_map("dice-map", shop.points, 220) }}
-
-    <div class="actions">
-      <a class="btn dark" href="{{ shop.map_url }}" target="_blank" rel="noopener">在Google地圖開啟</a>
-    </div>
-  </article>
+  {% include "_dice_result.html" %}
 {% endif %}
+</div>
 {% endblock %}
