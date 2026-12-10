@@ -5,6 +5,7 @@
 為什麼選 PythonAnywhere：
 - 免費方案就能放一個 Flask 網站，而且有 https（PWA 和手機定位都需要 https）
 - 免費帳號只能連到白名單上的網站，我們用到的 Google 服務（`.google.com`、`.googleapis.com`、`.googleusercontent.com`）都在白名單上
+- 檔案會一直保存（不像某些平台重新啟動就清空），所以評論資料庫 `data/reviews.db` 可以直接放在上面
 - 免費方案的網站**每個月要手動續期一次**（見最後一段）
 
 > PythonAnywhere 的按鈕名稱可能跟這裡寫的稍有不同，照意思找就好。
@@ -27,6 +28,12 @@
 ## 1. 先把程式推上 GitHub
 
 PythonAnywhere 會從 GitHub 下載程式。用 TortoiseGit 把 `Branch_flask` **commit 並 push**。
+
+> ⚠️ commit 前確認 `data/reviews.db`（你電腦上的測試評論）**沒有**被加進去。`.gitignore` 要有這兩行：
+> ```
+> data/*.db
+> data/backups/
+> ```
 
 ---
 
@@ -68,7 +75,24 @@ pip install --no-cache-dir -r requirements.txt
 
 ---
 
-## 5. 建立網站
+## 5. 把舊評論搬進資料庫（只要做一次）
+
+評論改存在 SQLite 資料庫 `data/reviews.db`。第一次部署時，把舊的 Google 試算表評論搬進來（同一個 Bash console）：
+
+```bash
+cd ~/food-explorer
+workon nthu-eat
+python tools/reviews_admin.py import-sheet
+python tools/reviews_admin.py list
+```
+
+- `import-sheet` 會用 secrets.toml 裡原本的服務帳戶設定讀 `reviews` 分頁，最後印出「新增幾則、略過幾則」
+- 不小心多跑一次也沒關係，已經搬過的評論會自動略過
+- 不想搬舊評論就跳過這步，網站第一次有人送出評論時會自動建立空的資料庫
+
+---
+
+## 6. 建立網站
 
 到 **Web** 分頁 → **Add a new web app**：
 1. 網域用預設的 `你的帳號.pythonanywhere.com` → Next
@@ -100,24 +124,25 @@ from app import app as application  # PythonAnywhere 規定變數名稱要叫 ap
 
 ---
 
-## 6. 確認
+## 7. 確認
 
 打開 `https://你的帳號.pythonanywhere.com`：
 - [ ] 首頁、店家資訊、骰子、評分留言都打得開
 - [ ] 店家資訊頁上方**沒有**黃色的「目前讀的是本機的 data/restaurants.csv」警告（有的話代表 secrets.toml 沒放對位置）
 - [ ] 看得到地圖
-- [ ] 送出一則測試評論，Google 試算表的 reviews 分頁有多一列（測完記得刪掉）
+- [ ] 評分留言頁看得到搬過來的舊評論
+- [ ] 送出一則測試評論，在 Bash console 用 `python tools/reviews_admin.py list` 看得到它，再用 `python tools/reviews_admin.py delete 編號` 刪掉
 
 **出現錯誤（Something went wrong）時**：Web 分頁的 **Log files** → 打開 **Error log**，看最下面幾行，把錯誤訊息貼給 Claude 問。
 
 ---
 
-## 7. 安裝到手機
+## 8. 安裝到手機
 
 - **Android（Chrome）**：打開網址 → 右上角 ⋮ → **安裝應用程式**（或「加到主畫面」）
 - **iPhone（Safari）**：打開網址 → 下方 **分享** 按鈕 → **加入主畫面**
 
-裝好後從主畫面打開，會是全螢幕、沒有網址列。開飛航模式再打開，會看到「目前沒有網路連線」的熊貓頁面，代表離線功能正常。
+裝好後從主畫面打開，會是全螢幕、沒有網址列。開飛航模式再打開，會看到「暫時連不上網站」的熊貓頁面，代表離線功能正常。
 
 ---
 
@@ -133,7 +158,25 @@ from app import app as application  # PythonAnywhere 規定變數名稱要叫 ap
    ```
 2. **Web** 分頁 → 按 **Reload**
 
+`git pull` 不會動到 `data/reviews.db`（它被 `.gitignore` 擋掉、不在 GitHub 上），所以更新程式不會弄丟評論。
+
 如果改了 `static/style.css`，手機上卻還是舊樣式：把 `static/sw.js` 最上面的 `VERSION` 改成下一個數字（例如 `"v2"`），再部署一次。
+
+## 管理評論（刪不當留言、備份）
+
+評論只存在伺服器上的 `data/reviews.db` 這一個檔案裡，**要記得定期備份**。在 Bash console：
+
+```bash
+cd ~/food-explorer && workon nthu-eat
+python tools/reviews_admin.py list            # 看最新評論和編號
+python tools/reviews_admin.py delete 7        # 刪除編號 7（會先問你確定嗎）
+python tools/reviews_admin.py backup          # 備份到 data/backups/
+python tools/reviews_admin.py export reviews.csv   # 匯出成 CSV，用 Files 分頁下載到電腦
+```
+
+- 備份建議每週一次，或 Demo 前做一次。備份檔再從 **Files** 分頁下載一份到自己電腦，伺服器出問題時才救得回來
+- `data/backups/` 裡的舊備份記得偶爾刪掉，免費帳號只有 512 MB
+- 要還原：把備份檔改名成 `reviews.db`，覆蓋 `data/reviews.db`，再到 Web 分頁按 Reload
 
 ## 每個月續期
 
@@ -160,6 +203,8 @@ cd ~/food-explorer
 pip install --no-cache-dir -r requirements.txt
 ```
 重建後到 **Web** 分頁按 **Reload**。
+
+**3. 刪掉舊的評論備份**：`ls -lh ~/food-explorer/data/backups/` 看有哪些，留最近幾份就好。
 
 ## PWA 相關的檔案
 

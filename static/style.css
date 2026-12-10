@@ -7,6 +7,11 @@
   --dark: #2b2b2b;      /* 深色小膠囊按鈕 */
   --text: #111111;
   --gray: #D9D9D9;
+  /* 12/03 加權推薦用的顏色 */
+  --rec-pink: #E4007F;  /* 桃紅：推薦分數、加權轉盤按鈕、轉盤指針 */
+  --g-distance: #1a73e8;   /* 距離量尺（藍，跟「📍 距離」文字同色） */
+  --g-rating: #E8A600;     /* 評價量尺（金黃，跟評論星星同色系） */
+  --g-budget: #2E9E5B;     /* 預算量尺（綠） */
 }
 
 * { box-sizing: border-box; }
@@ -112,6 +117,8 @@ input[type="range"] { width: 100%; accent-color: var(--text); }
 .card { background: #fff; border-radius: 12px; padding: 16px; margin-bottom: 14px; }
 .badge { font-size: 0.85rem; font-weight: normal; margin-left: 6px; }
 .map { border-radius: 10px; margin-top: 10px; }
+.distance { font-weight: 700; color: #1a73e8; }   /* 依距離排序時的「直線約 X m／步行 Y 分鐘」 */
+.btn:disabled { opacity: 0.6; cursor: wait; }     /* 正在定位時，按鈕變淡 */
 .score { font-size: 1.4rem; font-weight: bold; }
 
 /* 評論卡片 */
@@ -137,3 +144,90 @@ input[type="range"] { width: 100%; accent-color: var(--text); }
   flex: 1; background: #fff; border: 1px solid #333; border-radius: 25px; min-height: 36px;
 }
 .bottom-nav .btn.active { background: var(--text); color: #fff; }
+
+/* ---------- 3D 校園地圖（/map，templates/map.html + static/map3d.js） ---------- */
+/* 高度：整個螢幕高度扣掉頁首和底部導覽列（dvh = 手機上會隨網址列縮放的螢幕高度） */
+.campus-map {
+  height: calc(100dvh - 250px); min-height: 320px;
+  margin-top: 12px; border-radius: 14px; overflow: hidden;
+}
+.map-fallback { margin-top: 12px; background: #fff; border-radius: 14px; padding: 16px; text-align: center; }
+/* 點圓點跳出的小視窗 */
+.map-popup { font-size: 0.95rem; line-height: 1.5; }
+.map-popup-item + .map-popup-item { margin-top: 8px; padding-top: 8px; border-top: 1px solid #eee; }
+.map-popup a { color: #d2553a; font-weight: 600; }
+
+/* =====================================================================
+   12/03 加權推薦（templates/_rec_score.html、_mode_picker.html、dice.html 的轉盤）
+   ===================================================================== */
+
+/* ---------- 推薦分數：桃紅色大字 ---------- */
+.rec { margin: 10px 0; padding: 10px 12px; border-radius: 10px; background: #FFF0F7; }
+.rec-score { display: flex; align-items: baseline; gap: 4px; flex-wrap: wrap; }
+.rec-num { color: var(--rec-pink); font-size: 3rem; font-weight: 900; line-height: 1; }
+.rec-unit { color: var(--rec-pink); font-size: 1.2rem; font-weight: 900; margin-right: 8px; }
+.rec-mode { font-size: 0.85rem; opacity: 0.75; }
+
+/* ---------- 三條量尺：灰色軌道（空格）裡放有顏色的填滿，寬度 = 分數% ---------- */
+.gauge { margin-top: 8px; }
+.gauge-head { display: flex; justify-content: space-between; gap: 8px; font-size: 0.8rem; }
+.gauge-label { font-weight: 700; white-space: nowrap; }
+.gauge-text { text-align: right; opacity: 0.8; }
+.gauge-track { height: 10px; border-radius: 999px; background: #E6E6E6; overflow: hidden; }
+.gauge-fill { height: 100%; border-radius: 999px; transition: width 0.6s ease; }
+.gauge-distance .gauge-fill { background: var(--g-distance); }
+.gauge-rating .gauge-fill { background: var(--g-rating); }
+.gauge-budget .gauge-fill { background: var(--g-budget); }
+.gauge-distance .gauge-label { color: var(--g-distance); }
+.gauge-rating .gauge-label { color: #B07E00; }   /* 金黃色字在白底太淡，文字用深一點的 */
+.gauge-budget .gauge-label { color: var(--g-budget); }
+.gauge.off { opacity: 0.5; }                     /* 沒有位置時，距離這條變淡（不計分） */
+.gauge.off .gauge-label { color: inherit; }
+
+/* ---------- 推薦模式按鈕（藏起來的 radio + 看得到的 .mode-chip） ---------- */
+.mode-picker { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.mode-option { cursor: pointer; }
+.mode-chip {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  min-height: 3.2rem; padding: 4px 8px; border: 2px solid var(--text); border-radius: 14px;
+  background: var(--cream); text-align: center; line-height: 1.3;
+}
+.mode-name { font-weight: 700; }
+.mode-option input:checked + .mode-chip { background: var(--text); color: #fff; }
+/* 用鍵盤（Tab、方向鍵）選的時候，要看得到目前停在哪一顆 */
+.mode-option input:focus-visible + .mode-chip { outline: 3px solid var(--rec-pink); outline-offset: 2px; }
+
+/* ---------- 骰子頁：Roll 和加權轉盤兩顆按鈕並排 ---------- */
+.dice-buttons { display: flex; gap: 8px; margin: 12px 0 8px; }
+.dice-buttons .btn { flex: 1; }
+.btn.wheel { background: var(--rec-pink); color: #fff; }
+.btn.wheel:hover { background: #C2006C; }
+
+/* ---------- 加權轉盤 ---------- */
+.wheel-area { background: #fff; border-radius: 12px; padding: 16px; margin: 14px 0; }
+/* aspect-ratio: 1 → 永遠是正方形；轉盤最大 320px，小螢幕就跟著縮小 */
+.wheel-box { position: relative; width: min(100%, 320px); aspect-ratio: 1; margin: 18px auto 0; }
+#wheel-canvas {
+  width: 100%; height: 100%; border-radius: 50%;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+}
+/* 上方的三角形指針：用「三邊透明、一邊有顏色」的邊框做出三角形 */
+.wheel-pointer {
+  position: absolute; top: -14px; left: 50%; transform: translateX(-50%); z-index: 2;
+  width: 0; height: 0;
+  border-left: 16px solid transparent; border-right: 16px solid transparent;
+  border-top: 30px solid var(--rec-pink);
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.3));
+}
+/* 中間的圓心 */
+.wheel-hub {
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  width: 56px; height: 56px; border-radius: 50%; background: #fff;
+  display: grid; place-items: center; font-size: 1.6rem;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+}
+/* 圖例：顏色圓點、店名、推薦分數 */
+.wheel-legend { list-style: none; padding: 0; margin: 14px 0 0; display: grid; gap: 4px; font-size: 0.85rem; }
+.wheel-legend li { display: flex; align-items: center; gap: 8px; }
+.wheel-legend .dot { width: 12px; height: 12px; border-radius: 50%; flex: 0 0 auto; }
+.wheel-legend li.win { font-weight: 900; color: var(--rec-pink); }

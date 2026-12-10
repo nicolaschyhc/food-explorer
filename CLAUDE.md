@@ -8,18 +8,21 @@
 - `Branch_flask` 分支：Flask 版，三個 MVP 頁面（店家資訊、骰子、評分留言）都已轉完
 - 接下來：部署成 https 網站 → PWA → 用 PWABuilder 打包 Android APK
 - 店家資料：Google 試算表（本機備用：data/restaurants.csv）
-- 評論：review_store.py（有 Google 服務帳戶就存試算表，沒有就存本機 CSV）
+- 評論：SQLite 資料庫 data/reviews.db（review_store.py 負責讀寫；刪留言、備份、搬舊資料用 tools/reviews_admin.py）
+- 加權推薦：店家資訊頁「幫我推薦」、骰子頁「加權轉盤」（recommend.py；四個模式的權重在檔案上方）
 
 ## 檔案結構（Flask 版）
 - app.py：路由（網址 → 函式 → 模板）
 - config.py：讀設定與金鑰（先找 .env，再找 .streamlit/secrets.toml）
-- utils.py：讀店家資料、營業時間、標籤、價格等共用函式
+- utils.py：讀店家資料、營業時間、標籤、價格等共用函式（裡面舊的 load_reviews / save_review 是 CSV 版，已經沒有人使用）
 - review_service.py：搜尋、評論驗證、防洗版（不含畫面程式）
-- review_store.py：評論的儲存層（Google 試算表，沒設定就用本機 CSV）
+- review_store.py：評論的儲存層（SQLite）
+- recommend.py：加權推薦分數、加權轉盤抽籤（只有計算，不含畫面）
 - places_api.py：Google Places API 即時資訊
 - templates/：HTML 模板（base.html 共用外框，_map.html 共用地圖，_review_card.html 評論卡片）
 - static/style.css：全站樣式
-- tools/：一次性工具腳本
+- tools/：工具腳本（reviews_admin.py 管理評論資料庫，其他是一次性工具）
+- tests/：自動測試（`python -m unittest discover tests -v`）
 - .streamlit/secrets.toml：金鑰（Flask 版也會讀，不要刪、不要 commit）
 
 ## 執行
@@ -33,5 +36,6 @@
 - 改完要實際執行一次，確認沒有錯誤
 - 完成後列出：改了哪些檔案、每個檔案改了什麼、要怎麼測試
 - 大功能（會動到資料庫、多個頁面的）先列出計畫，等確認後再寫
-- 不要 commit 或印出 .env、.streamlit/secrets.toml、服務帳戶金鑰等機密檔案的內容
+- 資料庫的 SQL 一律用 ? 佔位符傳值，不要用 f-string 把使用者輸入拼進 SQL
+- 不要 commit 或印出 .env、.streamlit/secrets.toml、服務帳戶金鑰等機密檔案的內容，也不要 commit data/reviews.db
 - 不要自己 commit、push 或切換分支，除非被明確要求

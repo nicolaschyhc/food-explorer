@@ -1,0 +1,14 @@
+{#
+  店家資訊頁的「✨ 幫我推薦」區塊：四個模式 ＋ 一顆按鈕 ＋ 狀態文字。
+  用法（rec_target 是推薦結果要放進哪個 <div> 的 id）：
+      {% with rec_target="shop-list" %}{% include "_rec_panel.html" %}{% endwith %}
+  按下按鈕後由 static/recommend.js 接手：取得位置 → POST 給 data-url → 把卡片放進 data-target。
+#}
+{% from "_mode_picker.html" import mode_picker %}
+<section class="rec-panel" id="rec-panel">
+  <div class="sec">✨ 幫我推薦</div>
+  {{ mode_picker(modes, mode) }}
+  <button type="button" id="rec-btn" class="btn wide wheel"
+          data-url="{{ url_for('info_recommend') }}" data-target="{{ rec_target }}">✨ 幫我推薦</button>
+  <p id="rec-status" class="caption" aria-live="polite" hidden></p>
+</section>

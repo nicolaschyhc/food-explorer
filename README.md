@@ -7,11 +7,11 @@
 
 | 功能 | 網址 | 做什麼 |
 |---|---|---|
-| 店家資訊 | `/info` | 搜尋、標籤篩選、預算、只看營業中、Hot 熱門店家、地圖 |
-| 吃什麼骰子 | `/dice` | 選類別和預算，隨機抽一間 |
+| 店家資訊 | `/info` | 搜尋、標籤篩選、預算、只看營業中、Hot 熱門店家、地圖、✨ 幫我推薦 |
+| 吃什麼骰子 | `/dice` | 選類別和預算，隨機抽一間（Roll）或轉加權轉盤 |
 | 評分留言 | `/review` | 幫店家打分數、留言，看最新評論 |
 
-技術：**Python + Flask**（後端）、**HTML / CSS / JavaScript**（畫面）、**Google 試算表**（店家資料、評論）。
+技術：**Python + Flask**（後端）、**HTML / CSS / JavaScript**（畫面）、**Google 試算表**（店家資料）、**SQLite**（評論）。
 
 ---
 
@@ -44,6 +44,11 @@ python app.py
 > 沒有 secrets.toml 也能跑：程式會改讀 `data/restaurants.csv`（舊的範例資料，只有 9 間店），
 > 頁面上方會出現黃色警告提醒你。
 
+### 評論資料庫
+評論存在 `data/reviews.db`，**第一次有人送出評論時會自動建立**，不用另外設定。
+每個人電腦上的 `reviews.db` 是各自的測試資料，跟網站上的不一樣，也**不會**放上 GitHub。
+想在自己電腦上看到一些評論，可以把範例 CSV 搬進去：`python tools/reviews_admin.py import-csv data/reviews.csv`
+
 ---
 
 ## 2. 檔案在做什麼
@@ -54,7 +59,8 @@ food-explorer/
 ├── config.py           ← 讀設定和金鑰（先找 .env，再找 .streamlit/secrets.toml）
 ├── utils.py            ← 共用函式：讀店家資料、判斷營業中、標籤、價格、地圖座標
 ├── review_service.py   ← 評論的規則：檢查格式、防洗版、搜尋
-├── review_store.py     ← 評論存在哪裡：Google 試算表（沒設定就存 data/reviews.csv）
+├── review_store.py     ← 評論存在哪裡：SQLite 資料庫 data/reviews.db
+├── recommend.py        ← 加權推薦：距離、評價、預算 → 推薦分數；加權轉盤抽籤
 ├── places_api.py       ← 查 Google Places 的即時營業狀態、評分
 ├── templates/          ← HTML 模板（畫面的「結構」）
 │   ├── base.html           每一頁共用的外框：頁首、底部導覽列
@@ -66,14 +72,23 @@ food-explorer/
 │   ├── message.html        錯誤或提示訊息
 │   ├── offline.html        沒有網路時顯示的頁面
 │   ├── _map.html           共用的地圖（底線開頭 = 給別的模板引用的小零件）
-│   └── _review_card.html   共用的評論卡片
+│   ├── _review_card.html   共用的評論卡片
+│   ├── _rec_score.html     推薦分數（桃紅大字＋距離、評價、預算三條量尺）
+│   ├── _mode_picker.html   推薦模式四顆按鈕（平衡／趕時間／想吃好的／月底省錢）
+│   ├── _rec_panel.html     店家資訊頁的「幫我推薦」區塊
+│   └── _dice_result.html   骰子結果卡片（Roll 和轉盤共用）
 ├── static/
 │   ├── style.css       ← 全站樣式（畫面的「外觀」：顏色、大小、排版）
 │   ├── manifest.webmanifest  ← PWA：app 名稱、圖示、顏色
 │   ├── sw.js           ← PWA：service worker（快取、離線頁面）
+│   ├── recommend.js    ← 「幫我推薦」按鈕：定位 → 跟 Flask 要推薦結果
+│   ├── wheel.js        ← 加權轉盤：畫轉盤、轉動動畫
 │   └── icons/          ← app 圖示
-├── tools/              ← 一次性工具（補 place_id、從 OpenStreetMap 找店家），用法寫在檔案開頭
-├── data/               ← 離線測試用的範例資料
+├── tools/
+│   ├── reviews_admin.py ← 管理評論資料庫：看評論、刪留言、備份、匯出、搬舊資料
+│   └── …               ← 一次性工具（補 place_id、從 OpenStreetMap 找店家），用法寫在檔案開頭
+├── tests/              ← 自動測試：python -m unittest discover tests -v
+├── data/               ← 離線測試用的範例資料；reviews.db（評論資料庫，不在 GitHub 上）
 ├── requirements.txt    ← 需要安裝的套件清單
 ├── CLAUDE.md           ← 給 Claude Code 看的專案說明與規則
 ├── DEPLOY.md           ← 部署到 PythonAnywhere、安裝到手機的步驟
@@ -95,6 +110,20 @@ app.py 的 info() 被呼叫（因為上面寫了 @app.route("/info")）
 render_template("info.html", shops=...) 把資料塞進模板
    ↓
 瀏覽器收到 HTML，加上 style.css 的樣式，顯示出來
+```
+
+送出一則評論的流程：
+
+```
+review.html 的表單 POST 到 /review
+   ↓
+app.py 的 review() 讀出表單內容
+   ↓
+review_service.add_comment()：防洗版 → 店家存在嗎 → 暱稱、評論、分數格式對嗎
+   ↓
+review_store.save_review()：INSERT 一列到 data/reviews.db 的 reviews 資料表
+   ↓
+redirect 回 /review?view=店家id，重新讀評論顯示出來
 ```
 
 **記住這個分工：** 計算放 `.py`，畫面放 `templates/`，樣式放 `static/style.css`。
@@ -121,9 +150,28 @@ render_template("info.html", shops=...) 把資料塞進模板
 | `lat` / `lon` | 座標（地圖用） | `24.7921` / `120.9948` |
 | `place_id` | Google 的店家代號（有填才會顯示 Google 即時資訊） | 用 `tools/find_place_ids.py` 查 |
 
-### 評論：另一份 Google 試算表的 `reviews` 分頁
-第一列必須依序是 `shop_id, nickname, score, comment, time`。
-網站送出的評論會自動加在最後一列；要刪掉不當留言，直接在試算表刪那一列就好。
+### 評論：SQLite 資料庫 `data/reviews.db`
+資料庫裡有一張 `reviews` 資料表：
+
+| 欄位 | 說明 |
+|---|---|
+| `id` | 評論編號，資料庫自動產生，刪除時用 |
+| `shop_id` | 哪一家店（對應店家試算表的 `shop_id`） |
+| `nickname` | 暱稱 |
+| `score` | 1～5 分 |
+| `comment` | 評論內容 |
+| `time` | 送出時間（台灣時間，例如 `2026-12-03 13:47`） |
+
+為什麼評論不放試算表：網站每次讀寫都要連到 Google，比較慢，還有每分鐘的次數上限；
+SQLite 就是伺服器上的一個檔案，讀寫只要幾毫秒，之後的人潮回報、投票等功能也能放在同一個資料庫。
+店家資料只讀不寫、又需要組員一起編輯，所以留在試算表。
+
+**管理評論**一律用 `tools/reviews_admin.py`（用法見檔案開頭，或 DEPLOY.md 的「管理評論」）：
+```bash
+python tools/reviews_admin.py list          # 看最新評論和編號
+python tools/reviews_admin.py delete 7      # 刪掉不當留言
+python tools/reviews_admin.py backup        # 備份
+```
 
 ---
 
@@ -136,6 +184,10 @@ render_template("info.html", shops=...) 把資料塞進模板
 | 改標籤旁邊的 emoji、Hot 最多幾間、預算上限 | `app.py` 上方的「可自行調整」區 |
 | 改篩選、抽籤、排序的邏輯 | `app.py` 裡那一頁的函式，或 `utils.py` |
 | 改評論的規則（字數上限、防洗版次數） | `review_service.py` |
+| 改推薦模式的權重、轉盤放幾家、貝氏平均的 C | `recommend.py` 上方的「可自行調整」區（改完跑 `python -m unittest discover tests -v`） |
+| 改推薦分數、量尺、轉盤的顏色 | `static/style.css` 最上面的 `--rec-pink`、`--g-distance`、`--g-rating`、`--g-budget` |
+| 改評論怎麼存、資料表長什麼樣子 | `review_store.py`（改完跑 `python -m unittest discover tests -v`） |
+| 刪不當留言、備份評論 | `python tools/reviews_admin.py`（不用改程式） |
 | 新增一頁 | 看下面的「新增一頁」 |
 | 加 logo、吉祥物圖片 | 建一個 `assets/` 資料夾，放 `logo.png`、`mascot.png`、`panda.png`、`fastest.png`、`sad_panda.png`，會自動顯示（沒有就用文字和 emoji） |
 
@@ -182,8 +234,8 @@ Branch_flask（現在的主線）
 4. **Commit 前先看 Diff**：在 Commit 視窗雙擊檔案，確認每個改動都是你想要的
 5. **Push**，到 GitHub 開 Pull Request 合併回 `Branch_flask`，請一位組員看過再合併
 
-⚠️ **絕對不要 commit 的檔案**：`.env`、`.streamlit/secrets.toml`、任何 `.json` 金鑰、`place_id_check.csv`。
-`.gitignore` 已經擋掉 `.env`、`secrets.toml` 和 `place_id_check.csv`，但 `.json` 金鑰沒有擋，看 Diff 時要留意。
+⚠️ **絕對不要 commit 的檔案**：`.env`、`.streamlit/secrets.toml`、任何 `.json` 金鑰、`place_id_check.csv`、`data/reviews.db`、`data/backups/`。
+`.gitignore` 要擋掉 `.env`、`secrets.toml`、`place_id_check.csv`、`data/*.db`、`data/backups/`；`.json` 金鑰沒有擋，看 Diff 時要留意。
 
 ---
 
@@ -210,7 +262,9 @@ Branch_flask（現在的主線）
 | `ModuleNotFoundError: No module named 'tomli'` | Python 3.10 需要它，同上，重新安裝套件 |
 | 頁面上方出現「目前讀的是本機的 data/restaurants.csv」 | 找不到 `.streamlit/secrets.toml`，跟組員拿一份 |
 | 店家資料讀不到 | 試算表要設成「知道連結的任何人都能檢視」 |
-| 「暫時讀不到雲端評論」 | 服務帳戶沒有那份評論試算表的權限，或 `reviews` 分頁第一列的欄位名稱不對 |
+| 「暫時讀不到評論：…」 | `data/reviews.db` 讀不到：檢查 `data/` 資料夾有沒有寫入權限，或檔案是不是壞了（用備份覆蓋，見 DEPLOY.md） |
+| 送出評論出現「目前無法儲存評論」 | 資料庫被鎖住超過 10 秒，或硬碟滿了（PythonAnywhere 免費帳號 512 MB） |
+| 自己電腦上看不到網站上的評論 | 正常：每台電腦的 `data/reviews.db` 是各自的，網站上的評論只在伺服器上 |
 | 地圖是空白的 | 地圖要連網路載入（Leaflet、OpenStreetMap），確認網路正常；或那間店還沒填 `lat` / `lon` |
 | 改了試算表，網站沒變 | 有 10 分鐘快取，重開 `python app.py` 就會馬上更新 |
 | 啟動時出現 port 5000 已被使用的錯誤 | 已經有一個 `python app.py` 在跑，先把它關掉 |

@@ -8,8 +8,9 @@
   - 樣式、圖示（/static/）：先用手機裡存好的，背景再更新，打開比較快。
 
   ⚠️ 改了 style.css 等檔案，手機卻沒更新時：把下面的 VERSION 數字加 1。
+  （12/03 v5：style.css 加了推薦分數、量尺、轉盤的樣式；v6：拿掉權重、機率的樣式）
 */
-const VERSION = "v1";
+const VERSION = "v6";
 const CACHE = `nthu-eat-${VERSION}`;
 const OFFLINE_URL = "/offline";
 const PRECACHE = [

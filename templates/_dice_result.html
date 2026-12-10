@@ -1,0 +1,21 @@
+{#
+  骰子頁的結果卡片（從 dice.html 搬出來）。兩個地方會用：
+  - dice.html：按 Roll 後，Flask 直接畫在頁面上
+  - app.py 的 dice_wheel()：轉盤停下後，把這段 HTML 傳給 static/wheel.js 放進頁面
+  shop 是 app.py 的 scored_card() 整理好的 dict（多了 rec：推薦分數）；note 是提示文字（可以沒有）。
+#}
+{% from "_map.html" import shop_map %}
+{% from "_rec_score.html" import rec_block %}
+<article class="card">
+  <div class="notfound" style="margin: 0 0 8px 0; text-align: left">
+    今天我想來點： <b>{{ shop.name }}</b></div>
+  {% if shop.rec %}{{ rec_block(shop.rec) }}{% endif %}
+  {% if note %}<p class="caption">{{ note }}</p>{% endif %}
+  <p>{{ shop.tags | join(" / ") }}｜{{ shop.price }}｜{{ shop.location }}</p>
+
+  {{ shop_map("dice-map", shop.points, 220) }}
+
+  <div class="actions">
+    <a class="btn dark" href="{{ shop.map_url }}" target="_blank" rel="noopener">在Google地圖開啟</a>
+  </div>
+</article>

@@ -60,8 +60,20 @@ def places_api_key():
 
 
 def reviews_sheet_url():
-    """存評論的 Google 試算表網址。"""
+    """舊的評論 Google 試算表網址。
+    評論已改存 SQLite，現在只有 tools/reviews_admin.py 的「import-sheet」（把舊評論搬進資料庫）會用到。"""
     return get("REVIEWS_SHEET_URL", "reviews_sheet", "spreadsheet")
+
+
+def reviews_db_path():
+    """評論 SQLite 資料庫檔案的位置（Path 物件）。
+
+    預設是專案裡的 data/reviews.db；想放別的地方，就在 .env 設 REVIEWS_DB_PATH=路徑。
+    （例如跑測試時指到暫存資料夾，才不會弄髒真正的評論）
+    相對路徑一律從專案資料夾算起，不管你是在哪個資料夾執行 python。
+    """
+    path = Path(os.environ.get("REVIEWS_DB_PATH") or "data/reviews.db")
+    return path if path.is_absolute() else BASE_DIR / path
 
 
 def service_account():
