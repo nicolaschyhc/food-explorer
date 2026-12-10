@@ -7,6 +7,14 @@
     {% if asset_url("logo.png") %}<img src="{{ asset_url('logo.png') }}" alt="NTHU EAT" width="70">
     {% else %}<div class="logo">NTHU<br>EAT</div>{% endif %}
   </div>
+  {% if current_user %}
+    <form action="{{ url_for('logout') }}" method="post">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn home-btn" type="submit">登出</button>
+    </form>
+  {% else %}
+    <a class="btn home-btn" href="{{ url_for('login') }}">login?</a>
+  {% endif %}
 </header>
 {% endblock %}
 

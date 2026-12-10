@@ -14,16 +14,21 @@ Streamlit 版已經全部搬完（舊程式在 main 分支和 git 歷史裡）�
     app_pages/review.py → review()      + templates/review.html
     ui.py 的樣式        → static/style.css、templates/base.html
 """
+import hmac
 import mimetypes
+import secrets
+import sqlite3
 import uuid
+from datetime import timedelta
 from pathlib import Path
 
 import pandas as pd
 from flask import (
-    Flask, abort, flash, jsonify, redirect, render_template, request, send_from_directory,
+    Flask, abort, flash, g, jsonify, redirect, render_template, request, send_from_directory,
     session, url_for,
 )
 
+import auth_service
 import config
 import review_store
 from places_api import get_place_details
@@ -40,6 +45,13 @@ mimetypes.add_type("application/manifest+json", ".webmanifest")
 
 app = Flask(__name__)
 app.secret_key = config.secret_key()  # session（記住「你是誰」）需要一把密鑰
+app.config.update(
+    PERMANENT_SESSION_LIFETIME=timedelta(days=30),
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+    SESSION_COOKIE_SECURE=config.session_cookie_secure(),
+)
+auth_service.init_db(config.auth_database_path())
 
 ASSET_DIR = Path(__file__).parent / "assets"   # 吉祥物、logo 等圖片（跟 Streamlit 版共用）
 
@@ -72,6 +84,37 @@ def give_session_key():
     """取代 st.session_state["session_key"]：每位使用者第一次來就發一個代號，防洗版靠它分辨是誰。"""
     if "session_key" not in session:
         session["session_key"] = uuid.uuid4().hex
+    user_id = session.get("user_id")
+    g.current_user = (
+        auth_service.get_user_by_id(config.auth_database_path(), user_id) if user_id else None
+    )
+    if user_id and g.current_user is None:
+        session.pop("user_id", None)
+        session.permanent = False
+
+
+def csrf_token():
+    """表單用的隨機值，避免其他網站冒用使用者的登入狀態送出請求。"""
+    if "_csrf_token" not in session:
+        session["_csrf_token"] = secrets.token_urlsafe(32)
+    return session["_csrf_token"]
+
+
+def valid_csrf_token():
+    expected = session.get("_csrf_token", "")
+    submitted = request.form.get("csrf_token", "")
+    return bool(expected and submitted and hmac.compare_digest(expected, submitted))
+
+
+def is_auth_ajax():
+    return request.headers.get("X-Requested-With") == "XMLHttpRequest"
+
+
+def auth_error(template, message, status=400):
+    if is_auth_ajax():
+        return jsonify(success=False, message=message), status
+    flash(message)
+    return render_template(template), status
 
 
 def asset_url(filename):
@@ -82,7 +125,12 @@ def asset_url(filename):
 @app.context_processor
 def inject_globals():
     """讓每個模板都拿得到這些東西，不用每個函式各傳一次。"""
-    return {"data_source": data_source(), "asset_url": asset_url}
+    return {
+        "data_source": data_source(),
+        "asset_url": asset_url,
+        "current_user": g.current_user,
+        "csrf_token": csrf_token,
+    }
 
 
 # ------------------------------------------------------------------
@@ -157,6 +205,75 @@ def hot_shops(shops, reviews):
 @app.route("/")
 def home():
     return render_template("home.html")
+
+
+@app.route("/register", methods=["GET", "POST"])
+def register():
+    if g.current_user:
+        return redirect(url_for("home"))
+    if request.method == "POST":
+        if not valid_csrf_token():
+            return auth_error("register.html", "表單已過期，請重新整理後再試。")
+        password = request.form.get("password", "")
+        if password != request.form.get("confirm_password", ""):
+            return auth_error("register.html", "兩次輸入的密碼不一致。")
+        try:
+            auth_service.register_user(
+                config.auth_database_path(),
+                request.form.get("username", ""),
+                request.form.get("display_name", ""),
+                password,
+            )
+        except auth_service.AuthValidationError as error:
+            return auth_error("register.html", str(error))
+        except auth_service.UsernameTakenError as error:
+            return auth_error("register.html", str(error), 409)
+        except sqlite3.Error:
+            app.logger.exception("註冊時無法存取使用者資料庫")
+            return auth_error("register.html", "伺服器暫時無法處理註冊，請稍後再試。", 500)
+        if is_auth_ajax():
+            return jsonify(success=True, message="註冊成功，請使用新帳號登入。", redirect=url_for("login"))
+        flash("註冊成功，請使用新帳號登入。")
+        return redirect(url_for("login"))
+    return render_template("register.html")
+
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    if g.current_user:
+        return redirect(url_for("home"))
+    if request.method == "POST":
+        if not valid_csrf_token():
+            return auth_error("login.html", "表單已過期，請重新整理後再試。")
+        try:
+            user = auth_service.authenticate_user(
+                config.auth_database_path(),
+                request.form.get("username", ""),
+                request.form.get("password", ""),
+            )
+        except sqlite3.Error:
+            app.logger.exception("登入時無法存取使用者資料庫")
+            return auth_error("login.html", "伺服器暫時無法處理登入，請稍後再試。", 500)
+        if user is None:
+            return auth_error("login.html", "帳號或密碼錯誤。", 401)
+        session.clear()
+        session["user_id"] = user["id"]
+        session.permanent = True
+        if is_auth_ajax():
+            return jsonify(success=True, message="登入成功。", redirect=url_for("home"))
+        flash("登入成功。")
+        return redirect(url_for("home"))
+    return render_template("login.html")
+
+
+@app.route("/logout", methods=["POST"])
+def logout():
+    if not valid_csrf_token():
+        flash("表單已過期，請重新整理後再試。")
+        return redirect(url_for("home"))
+    session.clear()
+    flash("已登出。")
+    return redirect(url_for("home"))
 
 
 # ------------------------------------------------------------------

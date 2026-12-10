@@ -12,6 +12,8 @@
 | 吃什麼骰子 | `/dice` | 選類別和預算，隨機抽一間 |
 | 評分留言 | `/review` | 幫店家打分數、留言，看最新評論 |
 
+使用者可透過 `/register` 註冊、`/login` 登入；未登入也能瀏覽既有美食功能。
+
 技術：**Python + Flask**（後端）、**HTML / CSS / JavaScript**（畫面）、**Google 試算表**（店家資料、評論）。
 
 ---
@@ -45,6 +47,14 @@ python app.py
 > 沒有 secrets.toml 也能跑：程式會改讀 `data/restaurants.csv`（舊的範例資料，只有 9 間店），
 > 頁面上方會出現黃色警告提醒你。
 
+### 帳號登入設定
+
+- 使用者資料預設存於 `data/users.sqlite3`，此檔案不會提交到 Git。
+- 複製 `.env.example` 為 `.env`，設定一組專用且隨機的 `SECRET_KEY`；不可在正式網站使用預設開發密鑰。
+- HTTPS 部署時設定 `SESSION_COOKIE_SECURE=true`。登入狀態以 Flask 簽章 Cookie 保存 30 天，Cookie 有 HttpOnly 和 SameSite 保護。
+- 若部署環境會清除應用程式資料夾，請將 `AUTH_DATABASE_PATH` 指向持久化磁碟，並定期備份 SQLite 資料庫。
+- 登入/註冊目前沒有內建頻率限制；正式對外服務前，應在反向代理或應用程式加入限流，避免暴力嘗試。
+
 ---
 
 ## 2. 檔案在做什麼
@@ -52,6 +62,7 @@ python app.py
 ```
 food-explorer/
 ├── app.py              ← 主程式：「哪個網址 → 執行哪個函式 → 用哪個模板顯示」
+├── auth_service.py     ← 帳號資料庫、密碼雜湊、註冊與登入驗證
 ├── config.py           ← 讀設定和金鑰（先找 .env，再找 .streamlit/secrets.toml）
 ├── utils.py            ← 共用函式：讀店家資料、判斷營業中、標籤、價格、地圖座標
 ├── review_service.py   ← 評論的規則：檢查格式、防洗版、搜尋
@@ -60,6 +71,8 @@ food-explorer/
 ├── templates/          ← HTML 模板（畫面的「結構」）
 │   ├── base.html           每一頁共用的外框：頁首、底部導覽列
 │   ├── home.html           首頁
+│   ├── login.html          登入
+│   ├── register.html       註冊
 │   ├── info.html           店家資訊
 │   ├── shop.html           單一店家頁（Google 即時資訊＋評論）
 │   ├── dice.html           骰子
@@ -75,12 +88,14 @@ food-explorer/
 │   ├── map.js          ← 其他頁面的小地圖（Leaflet），跟 map3d.js 無關
 │   ├── geo.js          ← GPS 定位與距離的共用工具（window.FoodGeo），店家頁（info.js）和 3D 地圖都用它
 │   ├── info.js         ← 店家頁的「📍 定位」按鈕和「離我最近」排序
+│   ├── auth.js         ← 登入註冊表單互動（顯示密碼、送出狀態）
 │   ├── manifest.webmanifest  ← PWA：app 名稱、圖示、顏色
 │   ├── sw.js           ← PWA：service worker（快取、離線頁面）
 │   └── icons/          ← app 圖示
 ├── tools/              ← 一次性工具（補 place_id、從 OpenStreetMap 找店家），用法寫在檔案開頭
 ├── data/               ← 離線測試用的範例資料
 ├── requirements.txt    ← 需要安裝的套件清單
+├── tests/test_auth.py  ← 登入註冊流程測試（python -m unittest discover -s tests）
 ├── CLAUDE.md           ← 給 Claude Code 看的專案說明與規則
 ├── DEPLOY.md           ← 部署到 PythonAnywhere、安裝到手機的步驟
 └── .streamlit/secrets.toml  ← 金鑰（不在 GitHub 上，跟組員拿）
