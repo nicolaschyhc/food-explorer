@@ -4,8 +4,8 @@
 定位：Google Maps 告訴你附近有哪些店，我們幫同學決定今天吃哪一間。
 
 ## 目前狀態
-- `main` 分支：Streamlit 版（舊版）
-- `Branch_flask` 分支：Flask 版，三個 MVP 頁面（店家資訊、骰子、評分留言）都已轉完
+- `main` 分支：主線，Flask 版（三個 MVP 頁面：店家資訊、骰子、評分留言）。新功能開分支，PR 合併回 main
+- `Branch_flask` 已在 PR #15 併進 main，不再使用
 - 接下來：部署成 https 網站 → PWA → 用 PWABuilder 打包 Android APK
 - 店家資料：Google 試算表（本機備用：data/restaurants.csv）
 - 評論：review_store.py（有 Google 服務帳戶就存試算表，沒有就存本機 CSV）
@@ -19,12 +19,24 @@
 - places_api.py：Google Places API 即時資訊
 - templates/：HTML 模板（base.html 共用外框，_map.html 共用地圖，_review_card.html 評論卡片）
 - static/style.css：全站樣式
+- static/geo.js：定位與距離的共用工具（window.FoodGeo），base.html 每頁都會載入
+- static/info.js：/info 的定位按鈕和「離我最近」排序
+- static/map3d.js：/map 的 3D 地圖（MapLibre）；static/map.js 是其他頁面的 Leaflet 小地圖，兩者無關
+- static/sw.js：service worker（快取、離線頁面）
 - tools/：一次性工具腳本
 - .streamlit/secrets.toml：金鑰（Flask 版也會讀，不要刪、不要 commit）
 
 ## 執行
 - `pip install -r requirements.txt` 後 `python app.py`，打開 http://127.0.0.1:5000
-- 舊的 Streamlit 版要切回 main 分支，用 `streamlit run app.py`
+- 舊的 Streamlit 版只留在 main 的歷史紀錄（commit a10bf93），用 `streamlit run app.py` 執行
+
+## 定位與距離（改到相關功能前先看）
+- 使用者位置只能留在瀏覽器：不能放進網址、傳給伺服器或存進試算表。距離和排序都在 JS 做，不要加回接收位置的路由（舊的 /info/nearby 就是因此刪掉的）
+- 定位、距離、步行時間、距離文字一律呼叫 window.FoodGeo，不要在別的檔案重寫公式或常數。進頁面時用 getKnownPosition()（不跳詢問視窗），使用者按按鈕才用 getPosition()
+- FoodGeo 的位置是 { lat, lon }；店家卡片的屬性是 data-lat、data-lng。沒有座標的店沒有這兩個屬性，要排最後、不顯示距離
+- 定位失敗或被拒絕時，頁面要能照常使用
+- 已知限制：/info 只送出前 MAX_CARDS（20）張卡片，「離我最近」只排這些；試算表有三百多間店（data/restaurants.csv 只有 9 間，不要用它判斷店家數量）
+- 改了 static/ 的檔案，把 static/sw.js 的 VERSION 加 1，不然手機可能先看到舊版
 
 ## 規則
 - 我們是程式初學者：註解用繁體中文，寫到初學者看得懂；用到新觀念時，用一兩句話說明

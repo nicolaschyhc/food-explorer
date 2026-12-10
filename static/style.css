@@ -169,13 +169,106 @@ input[type="range"] { width: 100%; accent-color: var(--text); }
 .bottom-nav .btn.active { background: var(--text); color: #fff; }
 
 /* ---------- 3D 校園地圖（/map，templates/map.html + static/map3d.js） ---------- */
-/* 高度：整個螢幕高度扣掉頁首和底部導覽列（dvh = 手機上會隨網址列縮放的螢幕高度） */
+/* 地圖頁不需要底部的大空白（抽屜和導覽列都是固定在畫面上的） */
+.map-page { padding-bottom: 0; }
+.map-filters { margin-top: 2px; }
+.map-filters .tag { min-height: 44px; }   /* 手機上好點：至少 44px 高 */
+
+/* map-wrap 包住地圖和抽屜。--drawer-overlap 是 map3d.js 量出來的「抽屜蓋住地圖幾 px」 */
+.map-wrap { position: relative; margin-top: 6px; }
+/* 手機：地圖底部大約停在「收起的抽屜」上緣，收起時大部分地圖都看得到。
+   340px ≒ 頁首 + 篩選列 + 收起的抽屜 + 底部導覽列（dvh = 手機上會隨網址列縮放的螢幕高度） */
 .campus-map {
-  height: calc(100dvh - 250px); min-height: 320px;
-  margin-top: 12px; border-radius: 14px; overflow: hidden;
+  height: calc(100dvh - 340px - env(safe-area-inset-bottom)); min-height: 260px;
+  border-radius: 14px; overflow: hidden;
 }
 .map-fallback { margin-top: 12px; background: #fff; border-radius: 14px; padding: 16px; text-align: center; }
+
+/* 右下角的來源標示（OpenFreeMap、OpenStreetMap）：抽屜蓋住地圖多少，就往上移多少，永遠不會被擋住 */
+.map-wrap .maplibregl-ctrl-bottom-right { bottom: var(--drawer-overlap, 0px); }
+
+/* 地圖右側的「我的位置」「重設視角」按鈕（排在縮放按鈕下面） */
+.map-extra-ctrls { display: flex; flex-direction: column; gap: 8px; }
+.map-btn {
+  width: 44px; height: 44px; border: none; border-radius: 50%;   /* 至少 44×44px，手機好點 */
+  background: #fff; color: var(--text); font-size: 1.25rem; line-height: 1; cursor: pointer;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+}
+.map-btn:hover { background: var(--cream); }
+.map-btn:disabled { opacity: 0.6; cursor: wait; }   /* 正在定位時變淡 */
+/* 手機：抽屜半開時地圖只剩 200px 左右，按鈕太多會跟右下角的來源標示疊在一起。
+   手機本來就能用兩指縮放、旋轉，「↺ 重設視角」也會轉回正北，
+   所以手機藏起 MapLibre 的縮放／指北針按鈕組；電腦版照常顯示 */
+@media (max-width: 767px) {
+  .map-wrap .maplibregl-ctrl-group { display: none; }
+}
+
 /* 點圓點跳出的小視窗 */
 .map-popup { font-size: 0.95rem; line-height: 1.5; }
 .map-popup-item + .map-popup-item { margin-top: 8px; padding-top: 8px; border-top: 1px solid #eee; }
 .map-popup a { color: #d2553a; font-weight: 600; }
+
+/* 提示（toast）：畫面上方一行字，幾秒後 map3d.js 會把它藏起來 */
+.map-toast {
+  position: fixed; top: calc(12px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
+  z-index: 1001; width: max-content; max-width: min(92vw, 420px);
+  background: var(--dark); color: #fff; border-radius: 10px; padding: 8px 14px; font-size: 0.9rem;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
+}
+
+/* ---------- 店家抽屜（手機）：固定在底部導覽列上方，寬度跟導覽列一樣 ----------
+   三段高度（要跟 map3d.js 的 DRAWER_COLLAPSED_PX / DRAWER_HALF / DRAWER_FULL 一致）：
+   collapsed 收起 64px、half 半開 45%、full 全開 85%（上方至少留 90px） */
+.drawer {
+  position: fixed; left: 50%; transform: translateX(-50%); width: min(100%, 430px);
+  bottom: calc(66px + env(safe-area-inset-bottom)); z-index: 998;   /* 導覽列是 999，抽屜在它下面一層 */
+  display: flex; flex-direction: column;
+  background: #fff; border-radius: 16px 16px 0 0;
+  box-shadow: 0 -4px 14px rgba(0, 0, 0, 0.15);
+  transition: height 0.25s ease;   /* 切換時高度平滑變化 */
+}
+.drawer.collapsed { height: 64px; }
+.drawer.half { height: 45dvh; }
+.drawer.full { height: min(85dvh, calc(100dvh - 90px)); }
+.drawer.dragging { transition: none; }   /* 拖曳時不要動畫，才會緊跟著手指 */
+
+/* 標題列：touch-action: none = 在這裡滑動時，瀏覽器不要捲頁面、也不會傳給地圖，交給我們的拖曳程式 */
+.drawer-head { flex: 0 0 auto; padding: 6px 14px 8px; cursor: grab; touch-action: none; user-select: none; }
+.drawer-handle { width: 40px; height: 5px; border-radius: 3px; background: #ccc; margin: 0 auto 6px; }
+.drawer-title { display: flex; align-items: center; gap: 8px; min-height: 38px; }
+.drawer-title h3 { margin: 0; font-size: 1.05rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.drawer-back {
+  flex: 0 0 auto; min-width: 44px; min-height: 44px; margin: -4px 0; padding: 0 12px;
+  border: none; border-radius: 999px; background: var(--cream);
+  font: inherit; font-weight: 700; cursor: pointer;
+}
+.drawer-back:hover { background: var(--cream-hover); }
+
+/* 清單：只有清單本身捲動，標題列固定在上面。overscroll-behavior：捲到底時不要帶動整頁 */
+.drawer-list {
+  flex: 1; overflow-y: auto; overscroll-behavior: contain;
+  list-style: none; margin: 0; padding: 0 14px 12px; border-top: 1px solid #eee;
+}
+.drawer.collapsed .drawer-list { visibility: hidden; }   /* 收起時清單看不到，也不會被鍵盤選到 */
+.drawer-list li { padding: 10px 0; }
+.drawer-list li + li { border-top: 1px solid #eee; }
+.drawer-list a { color: #d2553a; font-weight: 600; }
+.drawer-empty { padding: 16px 0; text-align: center; }
+.status-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+
+/* ---------- 電腦版（寬度 768px 以上）：抽屜變成左側固定一欄，地圖在右邊 ----------
+   同一份 HTML，只靠這個 media query 換排版。grid：把 map-wrap 切成「320px 左欄 + 剩下的寬度」兩欄 */
+@media (min-width: 768px) {
+  .map-page { max-width: 1200px; }
+  .map-wrap { display: grid; grid-template-columns: 320px 1fr; gap: 12px; }
+  .campus-map { grid-column: 2; grid-row: 1; height: calc(100dvh - 290px); min-height: 360px; }
+  /* 不管 collapsed / half / full，電腦版都一樣：一般的欄位，跟地圖一樣高 */
+  .drawer, .drawer.collapsed, .drawer.half, .drawer.full {
+    grid-column: 1; grid-row: 1; position: static; transform: none; width: auto;
+    height: calc(100dvh - 290px); min-height: 360px;
+    border-radius: 14px; box-shadow: none; transition: none;
+  }
+  .drawer-handle { display: none; }
+  .drawer-head { cursor: default; }
+  .drawer.collapsed .drawer-list { visibility: visible; }
+}
