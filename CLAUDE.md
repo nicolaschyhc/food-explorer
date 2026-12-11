@@ -8,22 +8,27 @@
 - `Branch_flask` 已在 PR #15 併進 main，不再使用
 - 接下來：部署成 https 網站 → PWA → 用 PWABuilder 打包 Android APK
 - 店家資料：Google 試算表（本機備用：data/restaurants.csv）
-- 評論：review_store.py（有 Google 服務帳戶就存試算表，沒有就存本機 CSV）
+- 評論：SQLite 資料庫 data/reviews.db（review_store.py 負責讀寫；刪留言、備份、搬舊資料用 tools/reviews_admin.py）
+- 加權推薦：店家資訊頁「✨ 幫我推薦」、骰子頁「🎡 加權轉盤」（伺服器算評價、預算符合度：recommend.py；瀏覽器算距離、排名、抽籤：static/recommend.js、static/wheel.js；四個模式的權重在 recommend.py 上方）
 
 ## 檔案結構（Flask 版）
 - app.py：路由（網址 → 函式 → 模板）
 - config.py：讀設定與金鑰（先找 .env，再找 .streamlit/secrets.toml）
 - utils.py：讀店家資料、營業時間、標籤、價格等共用函式
 - review_service.py：搜尋、評論驗證、防洗版（不含畫面程式）
-- review_store.py：評論的儲存層（Google 試算表，沒設定就用本機 CSV）
+- review_store.py：評論的儲存層（SQLite）
+- recommend.py：加權推薦裡不需要位置的部分（評價、預算符合度、模式權重），不含畫面
 - places_api.py：Google Places API 即時資訊
 - templates/：HTML 模板（base.html 共用外框，_map.html 共用地圖，_review_card.html 評論卡片）
 - static/style.css：全站樣式
 - static/geo.js：定位與距離的共用工具（window.FoodGeo），base.html 每頁都會載入
 - static/info.js：/info 的定位按鈕和「離我最近」排序
+- static/recommend.js：推薦分數的瀏覽器計算（window.FoodRec：距離符合度、加總、排名、轉盤權重）和「幫我推薦」按鈕
+- static/wheel.js：/dice 的加權轉盤（畫轉盤、動畫、抽籤）
 - static/map3d.js：/map 的 3D 地圖（MapLibre）；static/map.js 是其他頁面的 Leaflet 小地圖，兩者無關
 - static/sw.js：service worker（快取、離線頁面）
-- tools/：一次性工具腳本
+- tools/：工具腳本（reviews_admin.py 管理評論資料庫，其他是一次性工具）
+- tests/：自動測試（`python -m unittest discover -s tests`）
 - .streamlit/secrets.toml：金鑰（Flask 版也會讀，不要刪、不要 commit）
 
 ## 執行
@@ -35,6 +40,7 @@
 - 定位、距離、步行時間、距離文字一律呼叫 window.FoodGeo，不要在別的檔案重寫公式或常數。進頁面時用 getKnownPosition()（不跳詢問視窗），使用者按按鈕才用 getPosition()
 - FoodGeo 的位置是 { lat, lon }；店家卡片的屬性是 data-lat、data-lng。沒有座標的店沒有這兩個屬性，要排最後、不顯示距離
 - 定位失敗或被拒絕時，頁面要能照常使用
+- 加權推薦和轉盤也照這些規則：/api/recommend、/api/recommend/cards 不收位置，距離、排名、抽籤都在 static/recommend.js（FoodRec）
 - 已知限制：/info 只送出前 MAX_CARDS（20）張卡片，「離我最近」只排這些；試算表有三百多間店（data/restaurants.csv 只有 9 間，不要用它判斷店家數量）
 - 改了 static/ 的檔案，把 static/sw.js 的 VERSION 加 1，不然手機可能先看到舊版
 
@@ -45,5 +51,6 @@
 - 改完要實際執行一次，確認沒有錯誤
 - 完成後列出：改了哪些檔案、每個檔案改了什麼、要怎麼測試
 - 大功能（會動到資料庫、多個頁面的）先列出計畫，等確認後再寫
-- 不要 commit 或印出 .env、.streamlit/secrets.toml、服務帳戶金鑰等機密檔案的內容
+- 資料庫的 SQL 一律用 ? 佔位符傳值，不要用 f-string 把使用者輸入拼進 SQL
+- 不要 commit 或印出 .env、.streamlit/secrets.toml、服務帳戶金鑰等機密檔案的內容，也不要 commit data/reviews.db、data/users.sqlite3
 - 不要自己 commit、push 或切換分支，除非被明確要求

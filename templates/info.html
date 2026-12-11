@@ -3,8 +3,10 @@
 {% block title %}Search｜NTHU EAT{% endblock %}
 
 {# info.js：定位按鈕和「離我最近」排序。defer 讓它排在 base.html 的 geo.js 後面執行，才叫得到 FoodGeo #}
+{# recommend.js：「✨ 幫我推薦」（12/10 合併）。一樣是 defer，排在 geo.js 後面，才叫得到 FoodGeo #}
 {% block head %}
   <script defer src="{{ url_for('static', filename='info.js') }}"></script>
+  <script defer src="{{ url_for('static', filename='recommend.js') }}"></script>
 {% endblock %}
 
 {% block content %}
@@ -63,6 +65,9 @@
 </form>
 
 {% if not results_mode %}
+  {# ---------- 幫我推薦（首頁狀態：從全部店家裡推薦） ---------- #}
+  {% include "_rec_panel.html" %}
+
   {# ---------- Fastest ---------- #}
   <div class="sec">Fastest</div>
   <div class="fastest">
@@ -96,6 +101,9 @@
   </div>
   {# 一行提示（定位中、失敗原因…）。role="status"：螢幕閱讀器會念出新的提示 #}
   <p id="geo-status" class="caption" role="status" hidden></p>
+
+  {# ---------- 幫我推薦（搜尋結果狀態：只從符合篩選條件的店裡推薦；結果放在自己的 #rec-list） ---------- #}
+  {% include "_rec_panel.html" %}
 
   <div id="shop-list">
     {% include "_shop_cards.html" %}

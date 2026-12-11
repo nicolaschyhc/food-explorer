@@ -1,0 +1,23 @@
+{#
+  店家資訊頁的「✨ 幫我推薦」區塊：四個模式 ＋ 一顆按鈕 ＋ 狀態文字 ＋ 推薦結果的位置。
+  用法：{% include "_rec_panel.html" %}
+
+  按下按鈕後由 static/recommend.js 接手：
+  1. 試著取得位置（只在瀏覽器裡用）
+  2. 跟 data-url（/api/recommend）要「符合篩選條件的店」和它們不需要位置的分數
+  3. 在瀏覽器裡加上距離、算出推薦分數、排名，取前 data-max 間
+  4. 跟 data-cards-url（/api/recommend/cards）要這幾間的卡片 HTML，放進 #rec-list
+  推薦結果放在自己的 #rec-list，不換掉原本的 #shop-list：
+  static/info.js 會記住、重新排列 #shop-list 裡的卡片，兩邊分開才不會互相干擾。
+#}
+{% from "_mode_picker.html" import mode_picker %}
+<section class="rec-panel" id="rec-panel">
+  <div class="sec">✨ 幫我推薦</div>
+  {{ mode_picker(modes, mode) }}
+  <button type="button" id="rec-btn" class="btn wide wheel"
+          data-url="{{ url_for('api_recommend') }}" data-cards-url="{{ url_for('api_recommend_cards') }}"
+          data-max="{{ max_cards }}">✨ 幫我推薦</button>
+  <p id="rec-status" class="caption" role="status" hidden></p>
+  <button type="button" id="rec-cancel" class="btn outline back" hidden>← 取消推薦，回到原本的清單</button>
+</section>
+<div id="rec-list" hidden></div>

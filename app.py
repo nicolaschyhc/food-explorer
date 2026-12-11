@@ -13,6 +13,12 @@ Streamlit 版已經全部搬完（舊程式在 main 分支和 git 歷史裡）�
     app_pages/dice.py   → dice()        + templates/dice.html
     app_pages/review.py → review()      + templates/review.html
     ui.py 的樣式        → static/style.css、templates/base.html
+
+12/03 新增加權推薦、12/10 合併進 main（伺服器的計算在 recommend.py）：
+    店家資訊頁「✨ 幫我推薦」、骰子頁「🎡 加權轉盤」都用：
+      /api/recommend        → 符合條件的店＋不需要位置的分數（JSON）
+      /api/recommend/cards  → 指定幾間店的卡片 HTML
+    距離、排名、抽籤都在瀏覽器（static/recommend.js、static/wheel.js），使用者位置不會傳給伺服器。
 """
 import hmac
 import mimetypes
@@ -30,6 +36,7 @@ from flask import (
 
 import auth_service
 import config
+import recommend
 import review_store
 from places_api import get_place_details
 from review_service import add_comment, comment_data
@@ -332,7 +339,8 @@ def info():
     page = dict(label="Search", keyword=keyword, cat=cat, budget=budget, only_open=only_open,
                 show_all=show_all, results_mode=results_mode, budget_max=BUDGET_MAX,
                 tags=[(t, ICONS.get(t, DEFAULT_ICON)) for t in tags],
-                marquee_seconds=MARQUEE_SECONDS, fastest=FASTEST_SHOP)
+                marquee_seconds=MARQUEE_SECONDS, fastest=FASTEST_SHOP, max_cards=MAX_CARDS,
+                modes=recommend.mode_options(), mode=recommend.DEFAULT_MODE)   # 「幫我推薦」的模式按鈕
 
     if not results_mode:
         reviews = review_store.load_reviews()
@@ -344,7 +352,7 @@ def info():
     return render_template(
         "info.html",
         shops=[shop_card(s) for _, s in result.head(MAX_CARDS).iterrows()],
-        total=len(result), unknown_price=unknown_price, max_cards=MAX_CARDS,
+        total=len(result), unknown_price=unknown_price,
         **page,
     )
 
@@ -403,9 +411,8 @@ DICE_BUDGET_MAX = 300      #                最大值
 DICE_BUDGET_DEFAULT = 150  #                預設值（跟 Streamlit 版一樣）
 
 
-def roll_dice(df, tags, max_price, only_open, include_unknown):
-    """依條件篩選店家，隨機抽一間。回傳那一列資料；沒有符合的店就回傳 None。
-    （邏輯跟 app_pages/dice.py 的 Roll 按鈕相同，只是搬成函式，方便跟畫面分開）"""
+def dice_pool(df, tags, max_price, only_open, include_unknown):
+    """依骰子頁的條件篩選店家，回傳「可以被抽到的店」。Roll 和加權轉盤共用這一套條件。"""
     price_min = pd.to_numeric(df["price_min"], errors="coerce")
     in_budget = price_min <= max_price
     if include_unknown:
@@ -413,9 +420,25 @@ def roll_dice(df, tags, max_price, only_open, include_unknown):
     pool = filter_by_tags(df[in_budget], tags)      # tags 是空的 list 時 = 不篩選
     if only_open and not pool.empty:
         pool = pool[pool.apply(lambda s: is_open_now(s) is True, axis=1)]
+    return pool
+
+
+def roll_dice(df, tags, max_price, only_open, include_unknown):
+    """依條件篩選店家，隨機抽一間。回傳那一列資料；沒有符合的店就回傳 None。
+    （邏輯跟 app_pages/dice.py 的 Roll 按鈕相同；12/03 把篩選搬到 dice_pool，給轉盤共用）"""
+    pool = dice_pool(df, tags, max_price, only_open, include_unknown)
     if pool.empty:
         return None
     return pool.sample(1).iloc[0]                   # sample(1)：隨機抽 1 列
+
+
+def clamp_budget(value):
+    """把預算轉成整數，並限制在骰子頁滑桿的範圍內；不是數字就用預設值。"""
+    try:
+        value = int(value)
+    except (TypeError, ValueError):
+        return DICE_BUDGET_DEFAULT
+    return max(DICE_BUDGET_MIN, min(value, DICE_BUDGET_MAX))
 
 
 @app.route("/dice")
@@ -432,12 +455,12 @@ def dice():
     # getlist：同一個名字出現好幾次時（類別可複選），全部拿出來變成 list
     rolled = request.args.get("roll") == "1"        # 有按「Roll」才抽
     selected_tags = request.args.getlist("tags")
-    budget = request.args.get("budget", DICE_BUDGET_DEFAULT, type=int)
-    budget = max(DICE_BUDGET_MIN, min(budget, DICE_BUDGET_MAX))   # 限制在滑桿範圍內
+    budget = clamp_budget(request.args.get("budget", DICE_BUDGET_DEFAULT))   # 限制在滑桿範圍內
     only_open = request.args.get("only_open") == "1"
     # 沒打勾的 checkbox 不會出現在網址上，所以「第一次進來（還沒按 Roll）」時預設打勾，
     # 按過 Roll 之後才照網址上有沒有 include_unknown 決定。
     include_unknown = request.args.get("include_unknown") == "1" if rolled else True
+    mode, _ = recommend.get_mode(request.args.get("mode"))   # 推薦模式（轉盤和推薦分數用）
 
     try:
         tag_options = list(all_tags(df))
@@ -452,7 +475,9 @@ def dice():
             if picked is None:
                 empty = True
             else:
-                shop = shop_card(picked)            # 整理成模板好用的 dict（含地圖 points）
+                # Roll 是完全隨機抽，抽到之後再幫這家店算推薦分數給使用者參考。
+                # 伺服器不知道位置，先顯示不含距離的分數；瀏覽器知道位置後 recommend.js 會補上距離。
+                shop = scored_card(picked, mode, budget)
         except Exception:
             roll_error = True
 
@@ -463,7 +488,84 @@ def dice():
         budget_min=DICE_BUDGET_MIN, budget_max=DICE_BUDGET_MAX,
         only_open=only_open, include_unknown=include_unknown,
         tag_error=tag_error, roll_error=roll_error, empty=empty, shop=shop,
+        modes=recommend.mode_options(), mode=mode,
+        note=NO_POSITION_NOTE if shop else None,
     )
+
+
+# ------------------------------------------------------------------
+# 加權推薦（店家資訊頁「✨ 幫我推薦」、骰子頁「🎡 加權轉盤」共用）
+#
+# 照 CLAUDE.md 的規則，使用者位置只能留在瀏覽器，所以這兩個網址都「不收位置」：
+#   1. 瀏覽器先跟 /api/recommend 要「符合條件的店」和不需要位置的分數（評價、預算符合度）
+#   2. 瀏覽器自己用 FoodGeo 算距離符合度、加總、排名（轉盤還會在這一步抽籤）
+#   3. 再跟 /api/recommend/cards 要排在前面那幾間（或抽中那一間）的卡片 HTML
+# 網址參數：page=info（用店家資訊頁的篩選：q、cat、budget、only_open）
+#          page=dice（用骰子頁的條件：tags、budget、only_open、include_unknown）
+#          mode=balanced / hurry / quality / save
+# ------------------------------------------------------------------
+NO_POSITION_NOTE = "沒有取得你的位置，這次推薦分數不含距離（只看評價和預算）。"
+REC_MAX_IDS = 20   # /api/recommend/cards 一次最多回傳幾間（跟 MAX_CARDS 一樣）
+
+
+def scored_card(row, mode, budget):
+    """店家卡片（shop_card）再加上推薦分數（rec），模板的 _rec_score.html 會畫成大字分數＋量尺。
+    row 可以是還沒算分數的一列；這裡用全部評論算出評價、預算符合度。"""
+    scored = recommend.partial_scores(pd.DataFrame([row]), review_store.load_reviews(), budget)
+    card = shop_card(scored.iloc[0])
+    card["rec"] = recommend.rec_view(scored.iloc[0], mode, budget)
+    return card
+
+
+def recommend_pool():
+    """依網址參數 page，回傳 (符合條件的店, 預算)。預算 None = 不限（店家資訊頁滑桿拉到最右邊）。"""
+    df = load_restaurants()
+    if request.args.get("page") == "dice":
+        budget = clamp_budget(request.args.get("budget"))
+        pool = dice_pool(df, request.args.getlist("tags"), budget,
+                         request.args.get("only_open") == "1", request.args.get("include_unknown") == "1")
+        return pool, budget
+    f = read_filters()
+    return filter_shops(df, f), (None if f["budget"] >= BUDGET_MAX else f["budget"])
+
+
+@app.route("/api/recommend")
+def api_recommend():
+    """回傳 {"weights": 三個權重, "candidates": [店家代號、名稱、座標、評價和預算符合度…]}。"""
+    mode, _ = recommend.get_mode(request.args.get("mode"))
+    try:
+        pool, budget = recommend_pool()
+        scored = recommend.partial_scores(pool, review_store.load_reviews(), budget)
+    except Exception:
+        return jsonify(error="暫時讀不到店家資料"), 500
+    response = jsonify(weights=recommend.weights_of(mode), candidates=recommend.candidates(scored))
+    response.headers["Cache-Control"] = "no-store"   # 評論隨時會變，不要讓瀏覽器存舊的結果
+    return response
+
+
+@app.route("/api/recommend/cards")
+def api_recommend_cards():
+    """依 ids（例如 ids=7,2,5）的順序，回傳那幾間店的卡片 HTML：{"html": "..."}。
+    page=dice 只回傳第一間的骰子結果卡片；其他回傳店家資訊頁的卡片。"""
+    mode, _ = recommend.get_mode(request.args.get("mode"))
+    try:
+        ids = [int(x) for x in request.args.get("ids", "").split(",") if x.strip()][:REC_MAX_IDS]
+    except ValueError:
+        return jsonify(error="店家代號格式不正確"), 400   # 400 = 請求內容有問題
+    try:
+        df = load_restaurants()
+        _, budget = recommend_pool()
+        rows = [df[df["shop_id"] == i].iloc[0] for i in ids if (df["shop_id"] == i).any()]
+        if not rows:
+            return jsonify(error="找不到這些店家"), 404
+        cards = [scored_card(row, mode, budget) for row in rows]
+        if request.args.get("page") == "dice":
+            html = render_template("_dice_result.html", shop=cards[0], note=NO_POSITION_NOTE)
+        else:
+            html = render_template("_shop_cards.html", shops=cards)
+    except Exception:
+        return jsonify(error="暫時讀不到店家資料"), 500
+    return jsonify(html=html)
 
 
 # ------------------------------------------------------------------

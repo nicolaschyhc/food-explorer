@@ -1,6 +1,8 @@
 {#
-  店家卡片列表（info.html 的搜尋結果用）。
-  shops 是 app.py 的 shop_card() 整理好的 list。
+  店家卡片列表。兩個地方會用：
+  - info.html 的搜尋結果（放在 #shop-list）
+  - 「✨ 幫我推薦」的結果：app.py 的 api_recommend_cards() 回傳這段 HTML，static/recommend.js 放進 #rec-list
+  shops 是 app.py 的 shop_card()（或 scored_card()，多了 rec：推薦分數）整理好的 list。
 
   給 static/info.js 用的資料（依距離排序在瀏覽器裡做，位置不會傳給伺服器）：
   - data-index：原本的順序（loop.index0 = 0, 1, 2…），選回「預設排序」時照這個排回去
@@ -8,6 +10,7 @@
   - <p class="distance">：一開始藏起來，知道位置後 info.js 才填入「直線約 X m · 步行 Y 分鐘」
 #}
 {% from "_map.html" import shop_map %}
+{% from "_rec_score.html" import rec_block %}
 {% for shop in shops %}
   <article class="card" data-index="{{ loop.index0 }}"
            {%- if shop.lat is not none %} data-lat="{{ shop.lat }}" data-lng="{{ shop.lng }}"{% endif %}>
@@ -16,6 +19,8 @@
       {% if shop.open is true %}<span class="badge">🟢 營業中</span>
       {% elif shop.open is false %}<span class="badge">🔴 休息中</span>{% endif %}
     </h3>
+    {# 推薦分數：只有「幫我推薦」的結果才有 shop.rec，一般搜尋結果不會顯示 #}
+    {% if shop.rec %}{{ rec_block(shop.rec) }}{% endif %}
     <p class="distance" hidden></p>
     <p>類別：{{ shop.tags | join(" / ") }}<br>
        價位：{{ shop.price }}<br>
