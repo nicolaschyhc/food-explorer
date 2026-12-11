@@ -83,8 +83,11 @@ class ReviewStoreTest(unittest.TestCase):
     def test_backup_and_export(self):
         review_store.save_review(3, "丙", 5, "備份我")
         backup_path = review_store.backup(Path(self.tmp.name) / "backups")
-        with sqlite3.connect(backup_path) as conn:
+        conn = sqlite3.connect(backup_path)
+        try:
             self.assertEqual(conn.execute("SELECT comment FROM reviews").fetchall(), [("備份我",)])
+        finally:
+            conn.close()   # Windows 上沒關閉的話，測試結束時暫存檔會刪不掉
         csv_path = Path(self.tmp.name) / "out.csv"
         self.assertEqual(review_store.export_csv(csv_path), 1)
         self.assertEqual(pd.read_csv(csv_path, encoding="utf-8-sig")["comment"].tolist(), ["備份我"])
