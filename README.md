@@ -69,6 +69,7 @@ food-explorer/
 ├── review_store.py     ← 評論存在哪裡：SQLite 資料庫 data/reviews.db
 ├── recommend.py        ← 加權推薦裡不需要位置的部分：評價、預算符合度、四個模式的權重
 ├── places_api.py       ← 查 Google Places 的即時營業狀態、評分
+├── check_cloud.py      ← 舊工具：檢查「評論存試算表」的設定；評論改成 SQLite 後用不到了
 ├── templates/          ← HTML 模板（畫面的「結構」）
 │   ├── base.html           每一頁共用的外框：頁首、底部導覽列
 │   ├── home.html           首頁
@@ -83,6 +84,7 @@ food-explorer/
 │   ├── offline.html        沒有網路時顯示的頁面
 │   ├── _map.html           共用的地圖（底線開頭 = 給別的模板引用的小零件）
 │   ├── _review_card.html   共用的評論卡片
+│   ├── _shop_cards.html    店家卡片（店家資訊頁和「幫我推薦」共用）
 │   ├── _rec_score.html     推薦分數（桃紅大字＋距離、評價、預算符合度三條量尺）
 │   ├── _mode_picker.html   推薦模式四顆按鈕（平衡／趕時間／想吃好的／月底省錢）
 │   ├── _rec_panel.html     店家資訊頁的「幫我推薦」區塊
@@ -272,6 +274,10 @@ render_template("info.html", shops=...) 把資料塞進模板
 資料庫裡有一張 `reviews` 資料表：`id`（評論編號，刪除時用）、`shop_id`、`nickname`、`score`（1～5）、`comment`、`time`。
 第一次有人送出評論時會自動建立；每台電腦的 `reviews.db` 是各自的資料，**不會**放上 GitHub。
 
+> **從試算表搬舊評論（PR #19 之後要做一次）**：以前的評論存在 Google 試算表，改成 SQLite 後新的資料庫是空的。
+> 執行 `python tools/reviews_admin.py import-sheet` 把它們搬進來（需要 `.streamlit/secrets.toml` 裡的服務帳戶設定）。
+> 可以重複執行，已經搬過的會自動略過。部署到伺服器後，在伺服器上也要執行一次（見 DEPLOY.md）。
+
 為什麼評論不放試算表：網站每次讀寫都要連到 Google，比較慢，還有每分鐘的次數上限；
 SQLite 就是伺服器上的一個檔案，讀寫只要幾毫秒。店家資料只讀不寫、又需要組員一起編輯，所以留在試算表。
 
@@ -280,6 +286,7 @@ SQLite 就是伺服器上的一個檔案，讀寫只要幾毫秒。店家資料�
 python tools/reviews_admin.py list          # 看最新評論和編號
 python tools/reviews_admin.py delete 7      # 刪掉不當留言
 python tools/reviews_admin.py backup        # 備份
+python tools/reviews_admin.py import-sheet  # 把舊的 Google 試算表評論搬進資料庫
 python tools/reviews_admin.py import-csv data/reviews.csv   # 在自己電腦上放兩則範例評論
 ```
 
@@ -387,7 +394,7 @@ main（主線：Flask 版）
 | 店家資料讀不到 | 試算表要設成「知道連結的任何人都能檢視」 |
 | 「暫時讀不到評論：…」 | `data/reviews.db` 讀不到：檢查 `data/` 資料夾有沒有寫入權限，或檔案是不是壞了（用備份覆蓋，見 DEPLOY.md） |
 | 自己電腦上看不到網站上的評論 | 正常：每台電腦的 `data/reviews.db` 是各自的，網站上的評論只在伺服器上 |
-| 地圖是空白的 | 地圖要連網路載入（Leaflet、OpenStreetMap），確認網路正常；或那間店還沒填 `lat` / `lon` |
+| 以前在試算表上的評論都不見了 | 評論改存 SQLite 後要搬一次：`python tools/reviews_admin.py import-sheet` || 地圖是空白的 | 地圖要連網路載入（Leaflet、OpenStreetMap），確認網路正常；或那間店還沒填 `lat` / `lon` |
 | 改了試算表，網站沒變 | 有 10 分鐘快取，重開 `python app.py` 就會馬上更新 |
 | 啟動時出現 port 5000 已被使用的錯誤 | 已經有一個 `python app.py` 在跑，先把它關掉 |
 | 改了 `style.css`，畫面沒變 | 瀏覽器快取：按 `Ctrl + Shift + R` 強制重新整理 |
