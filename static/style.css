@@ -352,3 +352,19 @@ input[type="range"] { width: 100%; accent-color: var(--text); }
 .wheel-legend li { display: flex; align-items: center; gap: 8px; }
 .wheel-legend .dot { width: 12px; height: 12px; border-radius: 50%; flex: 0 0 auto; }
 .wheel-legend li.win { font-weight: 900; color: var(--rec-pink); }
+
+/* ---------- 使用者回報（/report/...、評論的「今天有營業嗎」） ---------- */
+.site-footer { text-align: center; font-size: 0.85rem; margin: 24px 0 0; }
+.site-footer a { color: var(--text); }
+.report-form label { display: block; font-weight: 700; margin: 12px 0 4px; }
+.report-form select.search, .report-form textarea.search { border-radius: 12px; }
+.report-hint { background: var(--cream); border-radius: 8px; padding: 6px 10px; margin: 6px 0 0; }
+.report-privacy { margin: 14px 0 4px; }
+.report-status:empty { display: none; }     /* 沒訊息時不佔空間 */
+.report-status { color: #b00020; font-weight: 700; }
+.report-btn { border-radius: 8px; }
+/* honeypot：藏起來的「蜜罐」欄位。不用 display:none，有些機器人會跳過 display:none 的欄位 */
+.hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+.open-today { border: none; padding: 0; margin: 0 0 8px; }
+.open-today legend { padding: 0; margin-bottom: 4px; }
+.open-today label { margin-right: 14px; white-space: nowrap; }

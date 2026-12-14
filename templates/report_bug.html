@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% from "_report_common.html" import hidden_fields, privacy_note, offline_status with context %}
+{# 錯誤回報：頁尾「回報問題」連結會帶 ?page=來源頁 進來。路由是 app.py 的 report_bug() #}
+{% block title %}回報問題｜NTHU EAT{% endblock %}
+{% block head %}<script defer src="{{ url_for('static', filename='report.js') }}"></script>{% endblock %}
+
+{% block content %}
+<div class="sec">回報問題</div>
+<form method="post" action="{{ url_for('report_bug') }}" class="card report-form" data-offline-check>
+  {{ hidden_fields(form_token, page_url, honeypot) }}
+  {% if page_url %}<p class="caption">來源頁：{{ page_url }}</p>{% endif %}
+
+  <label for="bug_type">問題類型</label>
+  <select id="bug_type" name="bug_type" class="search" required>
+    <option value="">請選擇</option>
+    {% for t in bug_types %}
+      <option value="{{ t }}" {% if form.bug_type == t %}selected{% endif %}>{{ t }}</option>
+    {% endfor %}
+  </select>
+
+  <label for="description">描述（{{ len_bug[0] }}～{{ len_bug[1] }} 字）</label>
+  <textarea id="description" name="description" class="search" rows="5" required
+            minlength="{{ len_bug[0] }}" maxlength="{{ len_bug[1] }}"
+            placeholder="例如：在骰子頁按「開始」沒有反應，用的是 iPhone">{{ form.description }}</textarea>
+
+  <label for="contact">聯絡方式（選填，需要時組員會問你細節）</label>
+  <input id="contact" name="contact" class="search" type="text" maxlength="{{ len_contact }}"
+         value="{{ form.contact }}" placeholder="例如：IG 帳號、email">
+
+  {{ privacy_note() }}
+  {{ offline_status() }}
+  <button type="submit" class="btn primary wide">送出</button>
+</form>
+<p class="caption">想推薦還沒列出的店？<a href="{{ url_for('report_new_shop') }}">建議新增店家</a></p>
+{% endblock %}

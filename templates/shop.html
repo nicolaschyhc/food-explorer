@@ -20,6 +20,7 @@
   {{ shop_map("map-shop", shop.points, 220) }}
   <div class="actions">
     <a class="btn dark" href="{{ shop.map_url }}" target="_blank" rel="noopener">在Google地圖開啟</a>
+    <a class="btn outline report-btn" href="{{ url_for('report_shop', shop_id=shop.id) }}">回報資訊有誤</a>
   </div>
 </article>
 

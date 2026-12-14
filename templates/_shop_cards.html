@@ -35,6 +35,8 @@
       <a class="btn dark" href="{{ url_for('shop_detail', shop_id=shop.id) }}">
         {% if shop.has_place_id %}Google 即時資訊與評論{% else %}查看評論{% endif %}</a>
       <a class="btn dark" href="{{ shop.map_url }}" target="_blank" rel="noopener">在Google地圖開啟</a>
+      {# 回報資訊有誤：自動帶入這間店的 shop_id（app.py 的 report_shop） #}
+      <a class="btn outline report-btn" href="{{ url_for('report_shop', shop_id=shop.id) }}">回報資訊有誤</a>
     </div>
   </article>
 {% endfor %}

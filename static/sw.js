@@ -9,7 +9,7 @@
 
   ⚠️ 改了 style.css 等檔案，手機卻沒更新時：把下面的 VERSION 數字加 1。
 */
-const VERSION = "v8";   // v7：合併登入／註冊（v5）和共用定位 geo.js（v6）；v8：合併加權推薦與轉盤
+const VERSION = "v9";   // v7：合併登入／註冊（v5）和共用定位 geo.js（v6）；v8：合併加權推薦與轉盤；v9：使用者回報
 const CACHE = `nthu-eat-${VERSION}`;
 const OFFLINE_URL = "/offline";
 const PRECACHE = [

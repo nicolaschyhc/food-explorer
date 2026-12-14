@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% from "_report_common.html" import hidden_fields, privacy_note, offline_status with context %}
+{# 店家資料回報：店家卡片、店家頁的「回報資訊有誤」按鈕會連到這裡。路由是 app.py 的 report_shop() #}
+{% block title %}回報資訊有誤｜NTHU EAT{% endblock %}
+{% block head %}<script defer src="{{ url_for('static', filename='report.js') }}"></script>{% endblock %}
+
+{% block content %}
+<div class="sec">回報資訊有誤</div>
+<article class="card">
+  <h3>{{ shop.name }}</h3>
+  <p class="caption">目前資料｜價位：{{ shop.price }}　營業時間：{{ shop.hours }}
+    {% if shop.closed %}　公休：{{ shop.closed }}{% endif %}<br>位置：{{ shop.location }}</p>
+</article>
+
+{% set selected = form.field or preset_field %}
+<form method="post" action="{{ url_for('report_shop', shop_id=shop.id) }}" class="card report-form" data-offline-check>
+  {{ hidden_fields(form_token, page_url, honeypot) }}
+
+  <label for="field">哪裡不對</label>
+  <select id="field" name="field" class="search" required data-field-select>
+    <option value="">請選擇</option>
+    {% for f in fields %}
+      <option value="{{ f }}" {% if selected == f %}selected{% endif %}>{{ f }}</option>
+    {% endfor %}
+  </select>
+  {# 選「營業時間」時 static/report.js 會把這段提示顯示出來 #}
+  <p class="caption report-hint" data-hours-hint {% if selected != "營業時間" %}hidden{% endif %}>
+    請照這個格式寫：<strong>一～五 11:00-20:00</strong>，有午休或週末不同就分開寫，
+    例如「一～五 11:00-14:00、17:00-20:00；六 11:00-14:00；日公休」
+  </p>
+
+  <label for="suggestion">正確的應該是（{{ len_suggestion[0] }}～{{ len_suggestion[1] }} 字）</label>
+  <textarea id="suggestion" name="suggestion" class="search" rows="4" required
+            minlength="{{ len_suggestion[0] }}" maxlength="{{ len_suggestion[1] }}"
+            placeholder="例如：已經漲到 120 元、搬到大學路 50 號">{{ form.suggestion }}</textarea>
+
+  <label for="contact">聯絡方式（選填）</label>
+  <input id="contact" name="contact" class="search" type="text" maxlength="{{ len_contact }}" value="{{ form.contact }}">
+
+  {{ privacy_note() }}
+  {{ offline_status() }}
+  <button type="submit" class="btn primary wide">送出</button>
+</form>
+<a class="btn outline back" href="{{ url_for('shop_detail', shop_id=shop.id) }}">← 回店家頁</a>
+{% endblock %}

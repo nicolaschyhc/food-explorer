@@ -43,6 +43,13 @@
     {% endfor %}
 
     {% block content %}{% endblock %}
+
+    {# ---------- 頁尾：回報問題（帶上目前這一頁的網址，組員比較好找問題） ---------- #}
+    <footer class="site-footer">
+      <a href="{{ url_for('report_bug', page=request.full_path.rstrip('?')) }}">回報問題</a>
+      ·
+      <a href="{{ url_for('report_new_shop') }}">建議新增店家</a>
+    </footer>
   </main>
 
   {# ---------- 底部導覽列（取代 ui.py 的 bottom_nav） ---------- #}
