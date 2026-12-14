@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{#
+  回報後台（app.py 的 admin_reports）。只有管理員進得來。
+  - 上面：待處理筆數、依類別／狀態篩選（GET 表單，條件放在網址上）
+  - 下面：每筆回報一張卡片；「多人回報」排最前面
+  - 每張卡片的按鈕是 POST 表單（有 CSRF），送到 admin_update_report 改狀態、寫備註
+  回報內容是使用者打的字，Jinja 會自動把 < > 等符號轉義，所以不會被當成 HTML 執行（不要加 | safe）。
+#}
+{% block title %}回報後台｜NTHU EAT{% endblock %}
+
+{% block content %}
+<div class="sec">回報後台</div>
+<p class="score">待處理 {{ pending }} 筆</p>
+{% if not shops_ok %}<div class="notice">暫時讀不到試算表，店名和「目前的值」無法顯示。</div>{% endif %}
+
+<form method="get" action="{{ url_for('admin_reports') }}" class="admin-filters">
+  <select name="kind" class="search" onchange="this.form.submit()" aria-label="類別">
+    <option value="">全部類別</option>
+    {% for k, text in kind_labels.items() %}
+      <option value="{{ k }}" {% if kind == k %}selected{% endif %}>{{ text }}</option>
+    {% endfor %}
+  </select>
+  <select name="status" class="search" onchange="this.form.submit()" aria-label="狀態">
+    {% for s, text in status_labels.items() %}
+      <option value="{{ s }}" {% if status == s %}selected{% endif %}>{{ text }}</option>
+    {% endfor %}
+    <option value="all" {% if status == "all" %}selected{% endif %}>全部狀態</option>
+  </select>
+  <noscript><button class="btn" type="submit">篩選</button></noscript>
+</form>
+
+{% for r in reports %}
+<article class="card admin-report {% if r.multi %}multi{% endif %}">
+  <h3>
+    #{{ r.id }} {{ kind_labels[r.kind] }}
+    {% if r.multi %}<span class="badge multi-badge">🔥 多人回報</span>{% endif %}
+    <span class="badge">{{ status_labels[r.status] }}</span>
+  </h3>
+
+  {% if r.kind == "shop_fix" %}
+    <p><strong>店家：</strong>
+      {% if r.shop_name %}<a href="{{ url_for('shop_detail', shop_id=r.shop_id) }}">{{ r.shop_name }}</a>
+      {% else %}店家 {{ r.shop_id }}（試算表找不到）{% endif %}
+      　<strong>欄位：</strong>{{ r.field }}</p>
+    <div class="compare">
+      <div><span class="caption">試算表目前</span><p>{{ r.current if r.current is not none else "（讀不到）" }}</p></div>
+      <div><span class="caption">使用者建議</span><p class="pre">{{ r.suggestion }}</p></div>
+    </div>
+  {% elif r.kind == "bug" %}
+    <p><strong>類型：</strong>{{ r.field }}</p>
+    <p class="pre">{{ r.suggestion }}</p>
+  {% else %}
+    <p class="pre">{{ r.suggestion }}</p>
+  {% endif %}
+
+  <p class="caption">
+    {{ r.created_text }}（台北時間）
+    {% if r.page_url %}｜來源頁 {{ r.page_url }}{% endif %}
+    {% if r.contact %}｜聯絡：{{ r.contact }}{% endif %}
+    ｜裝置 {{ r.device_hash[:8] }}{% if r.user_id %}｜帳號 #{{ r.user_id }}{% endif %}
+    {% if r.handled_text %}<br>處理時間：{{ r.handled_text }}{% endif %}
+  </p>
+  {% if r.user_agent %}<details class="caption"><summary>瀏覽器資訊</summary>{{ r.user_agent }}</details>{% endif %}
+
+  <form method="post" action="{{ url_for('admin_update_report', report_id=r.id, kind=kind, status=status) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label class="sr-only" for="note-{{ r.id }}">備註</label>
+    <textarea id="note-{{ r.id }}" name="admin_note" class="search" rows="2" maxlength="300"
+              placeholder="備註（例如：已改試算表、跟 #12 重複）">{{ r.admin_note or "" }}</textarea>
+    {# 三個按鈕送同一個表單，按哪一個，new_status 就是哪個值 #}
+    <div class="actions">
+      <button class="btn dark" name="new_status" value="accepted">已採用</button>
+      <button class="btn dark" name="new_status" value="rejected">不採用</button>
+      <button class="btn dark" name="new_status" value="duplicate">重複</button>
+      {% if r.status != "pending" %}<button class="btn outline" name="new_status" value="pending">改回待處理</button>{% endif %}
+    </div>
+  </form>
+</article>
+{% else %}
+  <p class="caption">沒有符合條件的回報。</p>
+{% endfor %}
+<p class="caption">「已採用」只會記錄狀態，不會改 Google 試算表；請組員自己去試算表修改。</p>
+{% endblock %}

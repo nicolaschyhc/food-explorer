@@ -49,6 +49,8 @@
       <a href="{{ url_for('report_bug', page=request.full_path.rstrip('?')) }}">回報問題</a>
       ·
       <a href="{{ url_for('report_new_shop') }}">建議新增店家</a>
+      {# 只有管理員看得到後台連結（is_admin 來自 app.py 的 inject_globals） #}
+      {% if is_admin %}· <a href="{{ url_for('admin_reports') }}">回報後台</a>{% endif %}
     </footer>
   </main>
 

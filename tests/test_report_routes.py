@@ -129,5 +129,83 @@ class ReportFormTest(ReportRoutesBase):
         self.assertEqual(report_store.list_reports(), [])
 
 
+class AdminReportsTest(ReportRoutesBase):
+    def setUp(self):
+        super().setUp()
+        import auth_service
+        self.auth_db = str(Path(self.tmp.name) / "users.sqlite3")
+        self.auth_patch = patch("app.config.auth_database_path", return_value=self.auth_db)
+        self.auth_patch.start()
+        auth_service.init_db(self.auth_db)
+        auth_service.register_user(self.auth_db, "boss", "組長", "safePass123")
+        auth_service.register_user(self.auth_db, "member", "組員", "safePass123")
+        os.environ["ADMIN_USERNAMES"] = "Boss"   # 大小寫不同也算
+
+    def tearDown(self):
+        self.auth_patch.stop()
+        del os.environ["ADMIN_USERNAMES"]
+        super().tearDown()
+
+    def login(self, username):
+        token = self.token("/login")
+        self.client.post("/login", data={"csrf_token": token, "username": username, "password": "safePass123"})
+
+    def add(self, device, shop_id=1, field="價位", suggestion="漲價了"):
+        return report_store.add_report("shop_fix", suggestion, device, shop_id=shop_id, field=field)
+
+    def test_not_logged_in_gets_404(self):
+        self.assertEqual(self.client.get("/admin/reports").status_code, 404)
+
+    def test_non_admin_gets_404(self):
+        self.login("member")
+        self.assertEqual(self.client.get("/admin/reports").status_code, 404)
+        rid = self.add("d1")
+        r = self.client.post(f"/admin/reports/{rid}", data={"csrf_token": self.token("/"), "new_status": "accepted"})
+        self.assertEqual(r.status_code, 404)
+        self.assertEqual(report_store.list_reports()[0]["status"], "pending")
+
+    def test_admin_sees_pending_with_multi_first(self):
+        self.add("solo", shop_id=2, field="標籤", suggestion="一個人說的")
+        for d in ("a", "b", "c"):
+            self.add(d, suggestion=f"{d} 說漲到 100")
+        self.add("newest", shop_id=2, field="價位", suggestion="最新的一筆")
+        self.login("boss")
+        html = self.client.get("/admin/reports").get_data(as_text=True)
+        self.assertIn("待處理 5 筆", html)
+        self.assertIn("多人回報", html)
+        self.assertLess(html.index("c 說漲到 100"), html.index("最新的一筆"))   # 多人回報排前面
+        self.assertIn("80–120 元", html)        # 試算表目前的值
+        self.assertIn("回報後台", html)          # 管理員頁尾有後台連結
+
+    def test_admin_filter_and_update(self):
+        rid = self.add("d1")
+        report_store.add_report("bug", "按鈕沒有反應的詳細描述", "d2", field="功能壞掉")
+        self.login("boss")
+        html = self.client.get("/admin/reports?kind=bug").get_data(as_text=True)
+        self.assertIn("按鈕沒有反應", html)
+        self.assertNotIn("漲價了", html)
+
+        # 沒有 CSRF：不改
+        self.client.post(f"/admin/reports/{rid}", data={"new_status": "accepted"})
+        self.assertEqual(report_store.list_reports(kind="shop_fix")[0]["status"], "pending")
+
+        r = self.client.post(f"/admin/reports/{rid}?status=pending", data={
+            "csrf_token": self.token("/admin/reports"), "new_status": "accepted", "admin_note": "已改試算表"})
+        self.assertEqual(r.status_code, 302)
+        row = report_store.list_reports(kind="shop_fix")[0]
+        self.assertEqual((row["status"], row["admin_note"]), ("accepted", "已改試算表"))
+        self.assertTrue(row["handled_at"])
+        # 預設只看 pending，處理過的就不見了；選「全部狀態」看得到
+        self.assertNotIn("漲價了", self.client.get("/admin/reports").get_data(as_text=True))
+        self.assertIn("漲價了", self.client.get("/admin/reports?status=all").get_data(as_text=True))
+
+    def test_user_text_is_escaped(self):
+        report_store.add_report("bug", "<script>alert(1)</script> 這段要被轉義", "d1", field="其他")
+        self.login("boss")
+        html = self.client.get("/admin/reports").get_data(as_text=True)
+        self.assertNotIn("<script>alert(1)</script>", html)
+        self.assertIn("&lt;script&gt;", html)
+
+
 if __name__ == "__main__":
     unittest.main()

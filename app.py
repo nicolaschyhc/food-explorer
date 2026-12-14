@@ -806,6 +806,54 @@ def report_new_shop():
     return report_page("report_new_shop.html", **extra)
 
 
+# ------------------------------------------------------------------
+# 回報後台：只有 .env 的 ADMIN_USERNAMES 裡、而且已登入的帳號進得來
+#   其他人（包含沒登入的）一律回 404「找不到這個頁面」，連「這裡有後台」都不讓人知道
+#   「已採用」只是記錄狀態，不會改 Google 試算表；試算表由組員自己去改
+# ------------------------------------------------------------------
+def require_admin():
+    if not report_service.is_admin(g.current_user):
+        abort(404)
+
+
+def read_admin_filters():
+    """後台的篩選條件。狀態預設只看 pending；選「全部」時網址是 status=all。"""
+    kind = request.values.get("kind") or None
+    status = request.values.get("status") or "pending"
+    return (kind if kind in report_store.KINDS else None,
+            status if status in report_store.STATUSES or status == "all" else "pending")
+
+
+@app.route("/admin/reports")
+def admin_reports():
+    require_admin()
+    kind, status = read_admin_filters()
+    try:
+        shops = load_restaurants()          # 用來顯示店名、試算表目前的值
+    except Exception:
+        shops = None                        # 讀不到試算表時，回報清單照樣顯示
+    reports = report_service.admin_reports(kind=kind, status=None if status == "all" else status, shops=shops)
+    return render_template(
+        "admin_reports.html", label="Admin", reports=reports, kind=kind, status=status,
+        pending=report_store.pending_count(), shops_ok=shops is not None,
+        kind_labels=report_service.KIND_LABELS, status_labels=report_service.STATUS_LABELS,
+    )
+
+
+@app.route("/admin/reports/<int:report_id>", methods=["POST"])
+def admin_update_report(report_id):
+    require_admin()
+    kind, status = read_admin_filters()
+    if not valid_csrf_token():
+        flash("表單已過期，請重新整理後再試。")
+    else:
+        ok, message = report_service.update_report(
+            report_id, request.form.get("new_status", ""), request.form.get("admin_note", ""))
+        flash(message)
+    # 回到剛剛的篩選畫面（新觀念：url_for 的參數值是 None 時，不會出現在網址上）
+    return redirect(url_for("admin_reports", kind=kind, status=status))
+
+
 @app.errorhandler(404)
 def not_found(e):
     return render_template("message.html", label=None, message="找不到這個頁面"), 404

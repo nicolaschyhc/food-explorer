@@ -39,6 +39,9 @@ LEN_SHOP_NOTE = 300
 LEN_PAGE_URL = 300
 LEN_USER_AGENT = 300
 CLOSED_TODAY_TEXT = "評論時勾選「今天沒營業」"   # 評論表單自動產生的回報內容
+# 後台顯示用的中文名稱（資料庫裡存英文代號）
+KIND_LABELS = {"shop_fix": "店家資料", "new_shop": "建議新店", "bug": "錯誤回報"}
+STATUS_LABELS = {"pending": "待處理", "accepted": "已採用", "rejected": "不採用", "duplicate": "重複"}
 # =======================================
 
 

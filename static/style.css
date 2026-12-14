@@ -368,3 +368,12 @@ input[type="range"] { width: 100%; accent-color: var(--text); }
 .open-today { border: none; padding: 0; margin: 0 0 8px; }
 .open-today legend { padding: 0; margin-bottom: 4px; }
 .open-today label { margin-right: 14px; white-space: nowrap; }
+
+/* ---------- 回報後台（/admin/reports） ---------- */
+.admin-filters { display: flex; gap: 8px; margin-bottom: 12px; }
+.admin-report.multi { outline: 3px solid var(--rec-pink); }      /* 多人回報：桃紅外框 */
+.multi-badge { color: var(--rec-pink); font-weight: 700; }
+.compare { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.compare > div { background: var(--cream); border-radius: 8px; padding: 6px 10px; }
+.compare p { margin: 4px 0 0; }
+.pre { white-space: pre-wrap; word-break: break-word; }           /* 保留使用者打的換行 */
