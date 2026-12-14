@@ -110,7 +110,10 @@ def csrf_token():
 def valid_csrf_token():
     expected = session.get("_csrf_token", "")
     submitted = request.form.get("csrf_token", "")
-    return bool(expected and submitted and hmac.compare_digest(expected, submitted))
+    # 先 encode 成位元組再比：compare_digest 直接比「含中文的字串」會出錯（網站變成 500 錯誤），
+    # 有人亂送 csrf_token 時應該是「驗證失敗」，不是讓伺服器出錯
+    return bool(expected and submitted
+                and hmac.compare_digest(expected.encode("utf-8"), submitted.encode("utf-8")))
 
 
 def is_auth_ajax():
@@ -602,6 +605,16 @@ def latest_reviews(data, limit):
     return data.head(limit)
 
 
+def parse_score(value):
+    """把表單送來的評分文字轉成 1~5 的整數；空白、不是整數、超出範圍都回傳 None。
+    以前用 request.form.get("score", 4, type=int)，亂填時會默默變成 4 顆星，所以改成自己檢查。"""
+    try:
+        score = int(str(value).strip())
+    except (TypeError, ValueError):   # 例如 "abc"、"4.5"、沒送這個欄位（None → "None"）
+        return None
+    return score if 1 <= score <= 5 else None
+
+
 def review_dicts(rows):
     """把評論表格轉成模板好用的 list of dict，時間順便換成顯示用的格式。"""
     return [dict(r, time=format_review_time(r["time"])) for r in rows.to_dict("records")]
@@ -621,16 +634,26 @@ def review():
     # 表單上次填的內容（送出失敗時要填回去，使用者才不用重打）
     form = {"nickname": "", "score": 4, "comment": ""}
 
+    status = 200   # HTTP 狀態碼：200 = 正常；400 = 送來的請求有問題（例如 CSRF 驗證失敗）
+
     # ---------- 送出評論（POST） ----------
     if request.method == "POST":
+        score = parse_score(request.form.get("score"))            # 不是 1~5 的整數 → None
         form = {
             "nickname": request.form.get("nickname", ""),
-            "score": request.form.get("score", 4, type=int),     # 不是數字時 → 用預設 4
+            "score": score if score is not None else 4,           # 只是把滑桿放回預設位置，不會拿去存
             "comment": request.form.get("comment", ""),
         }
         shop_id = request.form.get("shop_id", type=int)           # 不是數字時 → None
-        if shop_id is None:
+        if not valid_csrf_token():
+            # 表單裡沒有 csrf_token，或跟 session 裡的對不上（可能是別的網站偽造的請求，
+            # 也可能是頁面開太久 session 過期）。不存評論，請使用者重新整理再送一次。
+            ok, message = False, "表單已過期，請重新整理後再試。"
+            status = 400
+        elif shop_id is None:
             ok, message = False, "找不到這家餐廳"
+        elif score is None:
+            ok, message = False, "評分必須是 1~5 的整數"
         else:
             try:
                 # 暱稱照使用者輸入的傳進去（不自動補「匿名」），空白時 add_comment 會回傳錯誤訊息
@@ -659,7 +682,7 @@ def review():
         recent = review_dicts(latest_reviews(reviews, RECENT_LIMIT))
         for r in recent:
             r["shop_name"] = id_to_name.get(r["shop_id"])     # 卡片上顯示是哪間店
-        return render_template("review.html", recent=recent, **page)
+        return render_template("review.html", recent=recent, **page), status
 
     shop_reviews = reviews[reviews["shop_id"] == view]
     avg = pd.to_numeric(shop_reviews["score"], errors="coerce").mean()
@@ -670,7 +693,7 @@ def review():
         avg=None if pd.isna(avg) else round(avg, 1),
         comments=review_dicts(shop_reviews.iloc[::-1]),       # iloc[::-1]：倒過來，新的在上面
         **page,
-    )
+    ), status
 
 
 @app.errorhandler(404)

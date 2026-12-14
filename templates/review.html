@@ -11,6 +11,9 @@
   app.py 的 review() 用 request.form 讀。
 #}
 <form method="post" action="{{ url_for('review') }}" class="card">
+  {# CSRF 防護：隱藏欄位放一個只有我們網站知道的隨機值，app.py 的 valid_csrf_token() 會檢查。
+     別的網站偷偷幫使用者送出這個表單時拿不到這個值，就會被擋下來。（寫法跟 login.html 一樣） #}
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <p>店家<br>
     <select name="shop_id" class="search">
       {% for id, name in shops %}

@@ -11,5 +11,13 @@ data/users.sqlite3-wal
 # 評論資料庫：每台電腦的 reviews.db 是各自的測試資料，網站上的評論只存在伺服器
 data/*.db
 data/backups/
+# 所有 SQLite 資料庫（之後的回報資料庫 reports.db 也包含在 data/*.db 裡）和它們的暫存檔
+data/*.sqlite3
+data/*.db-wal
+data/*.db-shm
+data/*.db-journal
+data/*.sqlite3-wal
+data/*.sqlite3-shm
+data/*.sqlite3-journal
 
 *.zip
