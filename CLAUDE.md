@@ -9,6 +9,8 @@
 - 接下來：部署成 https 網站 → PWA → 用 PWABuilder 打包 Android APK
 - 店家資料：Google 試算表（本機備用：data/restaurants.csv）
 - 評論：SQLite 資料庫 data/reviews.db（review_store.py 負責讀寫；刪留言、備份、搬舊資料用 tools/reviews_admin.py）
+- 使用者回報：錯誤回報、店家資料回報、建議新店存在 data/reports.db（report_store.py 存取、report_service.py 驗證與限頻）；後台 /admin/reports 只給 .env 的 ADMIN_USERNAMES
+- 時間：一律用 time_utils.py（存 UTC、顯示和判斷營業時段用台北時間），不要直接寫 datetime.now()
 - 加權推薦：店家資訊頁「✨ 幫我推薦」、骰子頁「🎡 加權轉盤」（伺服器算評價、預算符合度：recommend.py；瀏覽器算距離、排名、抽籤：static/recommend.js、static/wheel.js；四個模式的權重在 recommend.py 上方）
 
 ## 檔案結構（Flask 版）
@@ -17,6 +19,8 @@
 - utils.py：讀店家資料、營業時間、標籤、價格等共用函式
 - review_service.py：搜尋、評論驗證、防洗版（不含畫面程式）
 - review_store.py：評論的儲存層（SQLite）
+- report_service.py、report_store.py：使用者回報的規則和儲存層（SQLite，data/reports.db）
+- time_utils.py：時區工具（UTC ↔ Asia/Taipei）
 - recommend.py：加權推薦裡不需要位置的部分（評價、預算符合度、模式權重），不含畫面
 - places_api.py：Google Places API 即時資訊
 - templates/：HTML 模板（base.html 共用外框，_map.html 共用地圖，_review_card.html 評論卡片）
@@ -52,5 +56,5 @@
 - 完成後列出：改了哪些檔案、每個檔案改了什麼、要怎麼測試
 - 大功能（會動到資料庫、多個頁面的）先列出計畫，等確認後再寫
 - 資料庫的 SQL 一律用 ? 佔位符傳值，不要用 f-string 把使用者輸入拼進 SQL
-- 不要 commit 或印出 .env、.streamlit/secrets.toml、服務帳戶金鑰等機密檔案的內容，也不要 commit data/reviews.db、data/users.sqlite3
+- 不要 commit 或印出 .env、.streamlit/secrets.toml、服務帳戶金鑰等機密檔案的內容，也不要 commit data/reviews.db、data/reports.db、data/users.sqlite3
 - 不要自己 commit、push 或切換分支，除非被明確要求

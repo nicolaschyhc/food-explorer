@@ -14,6 +14,11 @@
     python tools/reviews_admin.py export 評論.csv  匯出成 CSV（Excel 打得開）
     python tools/reviews_admin.py backup          備份資料庫到 data/backups/
 
+回報資料庫（data/reports.db，使用者回報系統）也在這裡管理：
+    python tools/reviews_admin.py reports-backup  備份 reports.db 到 data/backups/
+    python tools/reviews_admin.py reports-export 回報.csv
+                                                  把還沒處理（pending）的回報匯出成 CSV
+
 匯入可以重複執行：已經在資料庫裡的評論會自動略過，不會變成兩份。
 """
 import sys
@@ -26,6 +31,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import pandas as pd  # noqa: E402（noqa：告訴檢查工具「import 不在檔案最上面是故意的」）
 
 import config  # noqa: E402
+import report_store  # noqa: E402
 import review_store  # noqa: E402
 
 
@@ -109,9 +115,20 @@ def cmd_backup(args):
     print("已備份到", review_store.backup())
 
 
+def cmd_reports_backup(args):
+    print("回報資料庫已備份到", report_store.backup())
+
+
+def cmd_reports_export(args):
+    if not args:
+        raise SystemExit("請給輸出檔名，例如：python tools/reviews_admin.py reports-export 回報.csv")
+    print(f"已匯出 {report_store.export_pending_csv(args[0])} 筆待處理回報到 {args[0]}")
+
+
 COMMANDS = {
     "list": cmd_list, "delete": cmd_delete, "import-csv": cmd_import_csv,
     "import-sheet": cmd_import_sheet, "export": cmd_export, "backup": cmd_backup,
+    "reports-backup": cmd_reports_backup, "reports-export": cmd_reports_export,
 }
 
 if __name__ == "__main__":

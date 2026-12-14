@@ -29,7 +29,7 @@
 
 PythonAnywhere 會從 GitHub 下載程式。用 TortoiseGit 把 `main` **commit 並 push**（`Branch_flask` 已在 PR #15 併進 main，不再使用）。
 
-> ⚠️ commit 前確認 `data/reviews.db`、`data/users.sqlite3`（你電腦上的測試資料）**沒有**被加進去，`.gitignore` 已經擋掉它們。
+> ⚠️ commit 前確認 `data/reviews.db`、`data/reports.db`、`data/users.sqlite3`（你電腦上的測試資料）**沒有**被加進去，`.gitignore` 已經擋掉它們。
 
 ---
 
@@ -68,7 +68,17 @@ pip install --no-cache-dir -r requirements.txt
    ```
    SECRET_KEY=這裡隨便打一串很長的英數亂碼
    SESSION_COOKIE_SECURE=true
+   ADMIN_USERNAMES=組長的帳號,另一個組員的帳號
+   REPORT_HASH_SALT=這裡再打另一串很長的英數亂碼（不要跟 SECRET_KEY 一樣）
    ```
+
+   - `ADMIN_USERNAMES`：能進回報後台 `/admin/reports` 的帳號（先在網站上註冊好），逗號分隔、不分大小寫。其他人打開後台網址只會看到「找不到這個頁面」。
+   - `REPORT_HASH_SALT`：回報的匿名裝置代碼雜湊用的鹽。**設定後不要再改**，改了舊回報的裝置代碼會對不起來。
+   - 回報存在 `data/reports.db`，網站第一次啟動時自動建立；備份和匯出：
+     ```
+     python tools/reviews_admin.py reports-backup
+     python tools/reviews_admin.py reports-export 回報.csv
+     ```
 
 登入帳號存於 `data/users.sqlite3`。PythonAnywhere 的專案目錄會保留此檔，但請勿刪除或覆蓋；建議定期備份。若更改資料庫位置，請在 `.env` 加上 `AUTH_DATABASE_PATH=/home/你的帳號/food-explorer/data/users.sqlite3`。
 
@@ -158,7 +168,8 @@ from app import app as application  # PythonAnywhere 規定變數名稱要叫 ap
    ```
 2. **Web** 分頁 → 按 **Reload**
 
-`git pull` 不會動到 `data/reviews.db` 和 `data/users.sqlite3`（它們被 `.gitignore` 擋掉、不在 GitHub 上），所以更新程式不會弄丟評論和帳號。
+`git pull` 不會動到 `data/reviews.db`、`data/reports.db` 和 `data/users.sqlite3`（它們被 `.gitignore` 擋掉、不在 GitHub 上），所以更新程式不會弄丟評論、回報和帳號。
+**第一次更新到有回報系統的版本時**，記得先在 `.env` 加上 `ADMIN_USERNAMES`、`REPORT_HASH_SALT`（見上面第 4 步），再按 Reload。
 **從舊的試算表版本第一次更新上來時**，pull 完記得做一次上面的「4.5 把舊評論搬進資料庫」。
 
 如果改了 `static/style.css`，手機上卻還是舊樣式：把 `static/sw.js` 最上面的 `VERSION` 改成下一個數字（例如 `"v2"`），再部署一次。
