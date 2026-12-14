@@ -56,3 +56,29 @@ def taipei_time_info(now=None):
         "weekday_char": WEEKDAY_CHARS[now.weekday()],
         "is_weekend": now.weekday() >= 5,         # 5 = 週六、6 = 週日
     }
+
+
+# ---------- 存進資料庫的文字格式（階段 1：回報系統開始使用） ----------
+# SQLite 沒有專門的「時間」型態，所以存成文字。格式固定成 "2026-12-14T11:20:00Z"：
+# - 結尾的 Z 代表 UTC（國際通用的寫法）
+# - 格式固定、位數固定，所以「文字比大小」= 「時間比先後」，SQL 可以直接用 >= 篩選最近一小時
+UTC_TEXT_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
+
+
+def utc_text(dt=None):
+    """把時間轉成存資料庫用的 UTC 文字；不給 dt = 現在。"""
+    dt = dt or now_utc()
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc).strftime(UTC_TEXT_FORMAT)
+
+
+def taipei_text(value, fmt="%Y-%m-%d %H:%M"):
+    """把資料庫裡的 UTC 文字轉成台北時間的顯示文字；空值回傳空字串，格式不對就原樣回傳。"""
+    if not value:
+        return ""
+    try:
+        dt = datetime.strptime(str(value), UTC_TEXT_FORMAT).replace(tzinfo=timezone.utc)
+    except ValueError:
+        return str(value)
+    return to_taipei(dt).strftime(fmt)
