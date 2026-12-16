@@ -19,16 +19,20 @@
   <script defer src="{{ url_for('static', filename='geo.js') }}"></script>
   {% block head %}{% endblock %}
 </head>
-<body>
+<body data-csrf-token="{{ csrf_token() }}" data-authenticated="{{ 'true' if current_user else 'false' }}">
   {# container_class：個別頁面可以多加一個 class（例如地圖頁要比較寬），沒填就是空的 #}
   <main class="container {% block container_class %}{% endblock %}">
     {# ---------- 頁首：左上 Logo、右上回首頁（取代 ui.py 的 header + home_button） ---------- #}
     {% block header %}
     <header class="top">
-      <a class="logo-link" href="{{ url_for('home') }}">
-        {% if asset_url("logo.png") %}<img src="{{ asset_url('logo.png') }}" alt="NTHU EAT" width="70">
-        {% else %}<div class="logo">NTHU<br>EAT</div>{% endif %}
-      </a>
+      <div class="brand-group">
+        <button class="menu-toggle" type="button" aria-controls="site-menu"
+                aria-expanded="false" aria-label="開啟導覽選單">☰</button>
+        <a class="logo-link" href="{{ url_for('home') }}">
+          {% if asset_url("logo.png") %}<img src="{{ asset_url('logo.png') }}" alt="NTHU EAT" width="70">
+          {% else %}<div class="logo">NTHU<br>EAT</div>{% endif %}
+        </a>
+      </div>
       <a class="btn outline home-btn" href="{{ url_for('home') }}">🏠 首頁</a>
     </header>
     {% if label %}<span class="pill">{{ label }}</span>{% endif %}
@@ -45,15 +49,25 @@
     {% block content %}{% endblock %}
   </main>
 
-  {# ---------- 底部導覽列（取代 ui.py 的 bottom_nav） ---------- #}
-  {% block nav %}
-  <nav class="bottom-nav">
-    <a class="btn {% if request.endpoint in ('info', 'shop_detail') %}active{% endif %}" href="{{ url_for('info') }}">餐廳</a>
-    <a class="btn {% if request.endpoint == 'campus_map' %}active{% endif %}" href="{{ url_for('campus_map') }}">地圖</a>
-    <a class="btn {% if request.endpoint == 'review' %}active{% endif %}" href="{{ url_for('review') }}">評分</a>
-    <a class="btn {% if request.endpoint == 'dice' %}active{% endif %}" href="{{ url_for('dice') }}">骰子</a>
+  {# 左側滑出導覽選單，取代原本的底部按鈕列 #}
+  <div class="menu-backdrop" id="menu-backdrop" hidden></div>
+  <nav class="side-menu" id="site-menu" aria-label="主要導覽" hidden>
+    <div class="side-menu-head">
+      <strong>功能選單</strong>
+      <button class="menu-close" type="button" aria-label="關閉導覽選單">×</button>
+    </div>
+    <a class="{% if request.endpoint in ('info', 'shop_detail') %}active{% endif %}"
+       href="{{ url_for('info') }}">🍽️ 餐廳資訊</a>
+    <a class="{% if request.endpoint == 'campus_map' %}active{% endif %}"
+       href="{{ url_for('campus_map') }}">🗺️ 地圖</a>
+    <a class="{% if request.endpoint == 'review' %}active{% endif %}"
+       href="{{ url_for('review') }}">⭐ 評分留言</a>
+    <a class="{% if request.endpoint == 'dice' %}active{% endif %}"
+       href="{{ url_for('dice') }}">🎲 吃什麼骰子</a>
+    <a class="{% if request.endpoint == 'friends' %}active{% endif %}"
+       href="{{ url_for('friends') }}">👥 找朋友</a>
   </nav>
-  {% endblock %}
+  <script defer src="{{ url_for('static', filename='navigation.js') }}"></script>
   {# 註冊 service worker（static/sw.js）。瀏覽器不支援就略過，網站照常運作 #}
   <script>
     if ("serviceWorker" in navigator) {
