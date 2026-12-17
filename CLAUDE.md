@@ -9,7 +9,7 @@
 - 接下來：部署成 https 網站 → PWA → 用 PWABuilder 打包 Android APK
 - 店家資料：Google 試算表（本機備用：data/restaurants.csv）
 - 評論：SQLite 資料庫 data/reviews.db（review_store.py 負責讀寫；刪留言、備份、搬舊資料用 tools/reviews_admin.py）
-- 加權推薦：店家資訊頁「✨ 幫我推薦」、骰子頁「🎡 加權轉盤」（伺服器算評價、預算符合度：recommend.py；瀏覽器算距離、排名、抽籤：static/recommend.js、static/wheel.js；四個模式的權重在 recommend.py 上方）
+- 加權推薦：店家資訊頁「✨ 幫我推薦」、骰子頁「🎡 轉盤」（伺服器算評價、預算符合度：recommend.py；瀏覽器算距離、排名、抽籤：static/recommend.js、static/wheel.js；四個模式的權重在 recommend.py 上方）
 
 ## 檔案結構（Flask 版）
 - app.py：路由（網址 → 函式 → 模板）
@@ -24,7 +24,7 @@
 - static/geo.js：定位與距離的共用工具（window.FoodGeo），base.html 每頁都會載入
 - static/info.js：/info 的定位按鈕和「離我最近」排序
 - static/recommend.js：推薦分數的瀏覽器計算（window.FoodRec：距離符合度、加總、排名、轉盤權重）和「幫我推薦」按鈕
-- static/wheel.js：/dice 的加權轉盤（畫轉盤、動畫、抽籤）
+- static/wheel.js：/dice 的轉盤（畫轉盤、動畫、抽籤）
 - static/map3d.js：/map 的 3D 地圖（MapLibre）；static/map.js 是其他頁面的 Leaflet 小地圖，兩者無關
 - static/sw.js：service worker（快取、離線頁面）
 - tools/：工具腳本（reviews_admin.py 管理評論資料庫，其他是一次性工具）
