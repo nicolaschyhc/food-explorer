@@ -3,9 +3,13 @@
 
 {% block header %}
 <header class="top">
-  <div class="logo-link">
-    {% if asset_url("logo.png") %}<img src="{{ asset_url('logo.png') }}" alt="NTHU EAT" width="70">
-    {% else %}<div class="logo">NTHU<br>EAT</div>{% endif %}
+  <div class="brand-group">
+    <button class="menu-toggle" type="button" aria-controls="site-menu"
+            aria-expanded="false" aria-label="開啟導覽選單">☰</button>
+    <div class="logo-link">
+      {% if asset_url("logo.png") %}<img src="{{ asset_url('logo.png') }}" alt="NTHU EAT" width="70">
+      {% else %}<div class="logo">NTHU<br>EAT</div>{% endif %}
+    </div>
   </div>
   {% if current_user %}
     <form action="{{ url_for('logout') }}" method="post">
@@ -33,7 +37,6 @@
   <a class="btn big" href="{{ url_for('info') }}">餐廳資訊</a>
   <a class="btn big" href="{{ url_for('review') }}">評分留言</a>
   <a class="btn big" href="{{ url_for('dice') }}">吃什麼骰子</a>
+  <a class="btn big" href="{{ url_for('friends') }}">找朋友</a>
 </div>
 {% endblock %}
-
-{% block nav %}{% endblock %}

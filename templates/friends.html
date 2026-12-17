@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+
+{% block title %}找朋友｜NTHU EAT{% endblock %}
+
+{% block content %}
+{% if unauthenticated %}
+  <section class="friend-login">
+    <h2>請先註冊</h2>
+    <p>登入後才能搜尋、邀請好友，並查看好友狀態。</p>
+    <a class="btn wide" href="{{ url_for('register') }}">註冊</a>
+    <a class="btn wide" href="{{ url_for('login') }}">登入</a>
+  </section>
+{% else %}
+  <section class="friends-panel" aria-label="好友功能">
+    <nav class="friend-tabs" aria-label="好友功能分頁">
+      <a class="{% if tab == 'requests' %}active{% endif %}"
+         href="{{ url_for('friends', tab='requests') }}">好友邀請</a>
+      <a class="{% if tab == 'list' %}active{% endif %}"
+         href="{{ url_for('friends', tab='list') }}">好友列表</a>
+      <a class="{% if tab == 'add' %}active{% endif %}"
+         href="{{ url_for('friends', tab='add') }}">新增好友</a>
+    </nav>
+
+    <div class="friend-content">
+      {% if tab == 'add' %}
+        <form class="friend-search" action="{{ url_for('friends') }}" method="get">
+          <input type="hidden" name="tab" value="add">
+          <label class="sr-only" for="friend-query">好友代碼或顯示名稱</label>
+          <input id="friend-query" name="q" value="{{ query }}"
+                 placeholder="輸入好友代碼或顯示名稱" autocomplete="off">
+          <button class="btn" type="submit">搜尋</button>
+        </form>
+        {% if query and not search_results %}
+          <p class="friend-empty">找不到符合的使用者。</p>
+        {% elif not query %}
+          <p class="friend-empty">可搜尋好友代碼或顯示名稱的一部分。</p>
+        {% endif %}
+        <div class="friend-rows">
+          {% for person in search_results %}
+            <div class="friend-row">
+              <span class="friend-name">{{ person.display_name }} <span>(ID:{{ person.friend_code }})</span></span>
+              <form action="{{ url_for('friends', tab='add') }}" method="post">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="action" value="send">
+                <input type="hidden" name="friend_code" value="{{ person.friend_code }}">
+                <button class="friend-action add-friend" type="submit" aria-label="邀請 {{ person.display_name }} 加好友">＋</button>
+              </form>
+            </div>
+          {% endfor %}
+        </div>
+      {% elif tab == 'list' %}
+        <div class="friend-rows">
+          {% for person in friends_list %}
+            <div class="friend-row">
+              <span class="friend-name">{{ person.display_name }} <span>(ID:{{ person.friend_code }})</span></span>
+              {% if person.is_online %}
+                <span class="friend-presence online" role="img" aria-label="在線">✓</span>
+              {% else %}
+                <span class="friend-presence offline" role="img" aria-label="不在線">×</span>
+              {% endif %}
+            </div>
+          {% else %}
+            <p class="friend-empty">目前還沒有好友。</p>
+          {% endfor %}
+        </div>
+      {% else %}
+        <div class="friend-rows">
+          {% for invite in requests_list %}
+            <div class="friend-row">
+              <span class="friend-name">{{ invite.display_name }} <span>(ID:{{ invite.friend_code }})</span></span>
+              <div class="friend-actions">
+                <form action="{{ url_for('friends', tab='requests') }}" method="post">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <input type="hidden" name="action" value="accept">
+                  <input type="hidden" name="request_id" value="{{ invite.id }}">
+                  <button class="friend-action accept" type="submit" aria-label="接受 {{ invite.display_name }} 的好友邀請">✓</button>
+                </form>
+                <form action="{{ url_for('friends', tab='requests') }}" method="post">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <input type="hidden" name="action" value="decline">
+                  <input type="hidden" name="request_id" value="{{ invite.id }}">
+                  <button class="friend-action decline" type="submit" aria-label="拒絕 {{ invite.display_name }} 的好友邀請">×</button>
+                </form>
+              </div>
+            </div>
+          {% else %}
+            <p class="friend-empty">目前沒有好友邀請。</p>
+          {% endfor %}
+        </div>
+      {% endif %}
+    </div>
+  </section>
+{% endif %}
+{% endblock %}

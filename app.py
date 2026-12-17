@@ -283,6 +283,92 @@ def logout():
     return redirect(url_for("home"))
 
 
+@app.route("/friends", methods=["GET", "POST"])
+def friends():
+    tab = request.args.get("tab", "requests")
+    if tab not in ("requests", "list", "add"):
+        tab = "requests"
+
+    if not g.current_user:
+        response = app.make_response(render_template(
+            "friends.html", unauthenticated=True, tab=tab, requests_list=[],
+            friends_list=[], search_results=[], query="",
+        ))
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    user_id = g.current_user["id"]
+    if request.method == "POST":
+        if not valid_csrf_token():
+            flash("表單已過期，請重新整理後再試。")
+            return redirect(url_for("friends", tab=tab))
+        action = request.form.get("action", "")
+        try:
+            if action == "send":
+                auth_service.send_friend_request(
+                    config.auth_database_path(), user_id, request.form.get("friend_code", "")
+                )
+                flash("已送出好友邀請。")
+                tab = "add"
+            elif action in ("accept", "decline"):
+                request_id = request.form.get("request_id", type=int)
+                if request_id is None:
+                    raise auth_service.FriendActionError("找不到這筆好友邀請。")
+                auth_service.respond_to_friend_request(
+                    config.auth_database_path(), request_id, user_id, action == "accept"
+                )
+                flash("已成為好友。" if action == "accept" else "已拒絕好友邀請。")
+                tab = "requests"
+            else:
+                flash("無法辨識這個好友操作。")
+        except auth_service.FriendActionError as error:
+            flash(str(error))
+        except sqlite3.Error:
+            app.logger.exception("處理好友邀請時無法存取使用者資料庫")
+            flash("伺服器暫時無法處理好友操作，請稍後再試。")
+        return redirect(url_for("friends", tab=tab))
+
+    query = request.args.get("q", "").strip()[:40] if tab == "add" else ""
+    try:
+        requests_list = auth_service.get_friend_requests(
+            config.auth_database_path(), user_id
+        ) if tab == "requests" else []
+        friends_list = auth_service.get_friends(
+            config.auth_database_path(), user_id
+        ) if tab == "list" else []
+        search_results = auth_service.search_users(
+            config.auth_database_path(), user_id, query
+        ) if query else []
+    except sqlite3.Error:
+        app.logger.exception("讀取好友資料時無法存取使用者資料庫")
+        flash("暫時讀不到好友資料，請稍後再試。")
+        requests_list, friends_list, search_results = [], [], []
+
+    response = app.make_response(render_template(
+        "friends.html", unauthenticated=False, tab=tab,
+        requests_list=requests_list, friends_list=friends_list,
+        search_results=search_results, query=query,
+    ))
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@app.route("/api/presence", methods=["POST"])
+def api_presence():
+    if not g.current_user:
+        return jsonify(success=False, message="請先登入。"), 401
+    if not valid_csrf_token():
+        return jsonify(success=False, message="表單已過期，請重新整理後再試。"), 400
+    try:
+        auth_service.record_presence(config.auth_database_path(), g.current_user["id"])
+    except sqlite3.Error:
+        app.logger.exception("更新在線狀態時無法存取使用者資料庫")
+        return jsonify(success=False, message="暫時無法更新在線狀態。"), 500
+    response = jsonify(success=True)
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 # ------------------------------------------------------------------
 # 店家資訊頁（對應 app_pages/info.py）
 # ------------------------------------------------------------------
