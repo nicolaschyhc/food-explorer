@@ -15,7 +15,7 @@ Streamlit 版已經全部搬完（舊程式在 main 分支和 git 歷史裡）�
     ui.py 的樣式        → static/style.css、templates/base.html
 
 12/03 新增加權推薦、12/10 合併進 main（伺服器的計算在 recommend.py）：
-    店家資訊頁「✨ 幫我推薦」、骰子頁「🎡 加權轉盤」都用：
+    店家資訊頁「✨ 幫我推薦」、骰子頁「🎡 轉盤」都用：
       /api/recommend        → 符合條件的店＋不需要位置的分數（JSON）
       /api/recommend/cards  → 指定幾間店的卡片 HTML
     距離、排名、抽籤都在瀏覽器（static/recommend.js、static/wheel.js），使用者位置不會傳給伺服器。
@@ -41,6 +41,7 @@ import recommend
 import report_service
 import report_store
 import review_store
+import room_service
 from places_api import get_place_details
 from review_service import add_comment, comment_data
 from utils import (
@@ -63,6 +64,7 @@ app.config.update(
 )
 auth_service.init_db(config.auth_database_path())
 report_store.init_db()   # 回報資料庫 data/reports.db：資料表不存在就自動建立
+room_service.init_db(config.auth_database_path())
 
 ASSET_DIR = Path(__file__).parent / "assets"   # 吉祥物、logo 等圖片（跟 Streamlit 版共用）
 
@@ -291,6 +293,438 @@ def logout():
     return redirect(url_for("home"))
 
 
+@app.route("/profile", methods=["GET", "POST"])
+def profile():
+    if not g.current_user:
+        return redirect(url_for("login"))
+    if request.method == "POST":
+        if not valid_csrf_token():
+            flash("表單已過期，請重新整理後再試。")
+            return redirect(url_for("profile"))
+        action = request.form.get("action", "")
+        try:
+            if action == "display_name":
+                g.current_user = auth_service.update_display_name(
+                    config.auth_database_path(),
+                    g.current_user["id"],
+                    request.form.get("display_name", ""),
+                )
+                flash("顯示名稱已更新。")
+            elif action == "password":
+                new_password = request.form.get("new_password", "")
+                if new_password != request.form.get("confirm_password", ""):
+                    raise auth_service.AuthValidationError("兩次輸入的新密碼不一致。")
+                auth_service.update_password(
+                    config.auth_database_path(),
+                    g.current_user["id"],
+                    request.form.get("current_password", ""),
+                    new_password,
+                )
+                flash("密碼已更新。")
+            else:
+                flash("無法辨識個人資料操作。")
+        except auth_service.AuthValidationError as error:
+            flash(str(error))
+        except sqlite3.Error:
+            app.logger.exception("更新個人資料時無法存取使用者資料庫")
+            flash("伺服器暫時無法更新個人資料，請稍後再試。")
+        return redirect(url_for("profile"))
+
+    try:
+        friends_list = auth_service.get_friends(
+            config.auth_database_path(), g.current_user["id"]
+        )
+        friend_count = len(friends_list)
+    except sqlite3.Error:
+        app.logger.exception("讀取個人資料時無法存取好友資料")
+        friend_count = 0
+
+    response = app.make_response(render_template(
+        "profile.html",
+        friend_count=friend_count,
+    ))
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+# ------------------------------------------------------------------
+# 房間投票
+# ------------------------------------------------------------------
+def room_error_redirect(message, endpoint="rooms", **values):
+    flash(message)
+    return redirect(url_for(endpoint, **values))
+
+
+@app.route("/rooms", methods=["GET", "POST"])
+def rooms():
+    if not g.current_user:
+        response = app.make_response(render_template(
+            "rooms.html", unauthenticated=True, rooms_list=[], invites=[],
+        ))
+        response.headers["Cache-Control"] = "no-store"
+        return response
+    if request.method == "POST":
+        if not valid_csrf_token():
+            return room_error_redirect("表單已過期，請重新整理後再試。")
+        action = request.form.get("action", "")
+        try:
+            if action == "create":
+                room_id = room_service.create_room(
+                    config.auth_database_path(),
+                    g.current_user["id"],
+                    request.form.get("name", ""),
+                )
+                flash("房間已建立。")
+                return redirect(url_for("room_detail", room_id=room_id))
+            if action == "accept_invite":
+                room_service.respond_room_invite(
+                    config.auth_database_path(),
+                    request.form.get("invite_id", type=int),
+                    g.current_user["id"],
+                    True,
+                )
+                flash("已接受房間邀請。")
+            elif action == "decline_invite":
+                room_service.respond_room_invite(
+                    config.auth_database_path(),
+                    request.form.get("invite_id", type=int),
+                    g.current_user["id"],
+                    False,
+                )
+                flash("已婉拒房間邀請。")
+            else:
+                flash("無法辨識房間操作。")
+        except room_service.RoomError as error:
+            flash(str(error))
+        except sqlite3.Error:
+            app.logger.exception("處理房間時無法存取資料庫")
+            flash("伺服器暫時無法處理房間，請稍後再試。")
+        return redirect(url_for("rooms"))
+
+    try:
+        rooms_list, invites = room_service.get_rooms(
+            config.auth_database_path(), g.current_user["id"]
+        )
+    except sqlite3.Error:
+        app.logger.exception("讀取房間資料時無法存取資料庫")
+        rooms_list, invites = [], []
+        flash("暫時讀不到房間資料，請稍後再試。")
+    response = app.make_response(render_template(
+        "rooms.html", unauthenticated=False,
+        rooms_list=rooms_list, invites=invites,
+    ))
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@app.route("/rooms/<int:room_id>", methods=["GET", "POST"])
+def room_detail(room_id):
+    if not g.current_user:
+        return redirect(url_for("login"))
+    if request.method == "POST":
+        if not valid_csrf_token():
+            return room_error_redirect("表單已過期，請重新整理後再試。", "room_detail", room_id=room_id)
+        action = request.form.get("action", "")
+        try:
+            if action == "invite":
+                room_service.invite_friend(
+                    config.auth_database_path(), room_id, g.current_user["id"],
+                    request.form.get("friend_code", ""),
+                )
+                flash("已送出房間邀請。")
+            elif action == "leave":
+                room_service.leave_room(
+                    config.auth_database_path(), room_id, g.current_user["id"]
+                )
+                flash("已離開房間。")
+                return redirect(url_for("rooms"))
+            elif action == "dissolve":
+                room_service.dissolve_room(
+                    config.auth_database_path(), room_id, g.current_user["id"]
+                )
+                flash("房間已解散。")
+                return redirect(url_for("rooms"))
+            else:
+                flash("無法辨識房間操作。")
+        except room_service.RoomError as error:
+            flash(str(error))
+        except sqlite3.Error:
+            app.logger.exception("處理房間成員時無法存取資料庫")
+            flash("伺服器暫時無法處理房間成員，請稍後再試。")
+        return redirect(url_for("room_detail", room_id=room_id))
+
+    try:
+        data = room_service.get_room(
+            config.auth_database_path(), room_id, g.current_user["id"]
+        )
+        polls = room_service.get_room_polls(
+            config.auth_database_path(), room_id, g.current_user["id"]
+        )
+    except room_service.RoomError as error:
+        flash(str(error))
+        return redirect(url_for("rooms"))
+    except sqlite3.Error:
+        app.logger.exception("讀取房間內頁時無法存取資料庫")
+        flash("暫時讀不到房間內容，請稍後再試。")
+        return redirect(url_for("rooms"))
+
+    room = data["room"]
+    try:
+        df = load_restaurants()
+        shop_by_id = {
+            int(row["shop_id"]): shop_card(row)
+            for _, row in df.iterrows()
+        }
+    except Exception:
+        shop_by_id = {}
+    for poll in polls:
+        for option in poll["options"]:
+            option["shop"] = shop_by_id.get(option["store_id"])
+    friends = auth_service.get_friends(
+        config.auth_database_path(), g.current_user["id"]
+    ) if room["host_id"] == g.current_user["id"] else []
+    response = app.make_response(render_template(
+        "room_detail.html",
+        room=room, members=data["members"], invites=data["invites"],
+        polls=polls, friends=friends,
+    ))
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@app.route("/rooms/<int:room_id>/poll/create", methods=["GET", "POST"])
+def create_room_poll(room_id):
+    if not g.current_user:
+        return redirect(url_for("login"))
+    if request.method == "POST":
+        if not valid_csrf_token():
+            return room_error_redirect("表單已過期，請重新整理後再試。", "create_room_poll", room_id=room_id)
+        store_ids = request.form.getlist("store_id")
+        try:
+            df = load_restaurants()
+            existing_store_ids = {
+                int(value) for value in df["shop_id"].dropna().tolist()
+            }
+            invalid_store_ids = []
+            for value in store_ids:
+                try:
+                    if int(value) not in existing_store_ids:
+                        invalid_store_ids.append(value)
+                except (TypeError, ValueError):
+                    invalid_store_ids.append(value)
+            if invalid_store_ids:
+                raise room_service.RoomError("候選店家必須來自現有店家資料。")
+            poll_id = room_service.create_poll(
+                config.auth_database_path(), room_id, g.current_user["id"],
+                request.form.get("title", ""),
+                request.form.get("meal_time", ""),
+                request.form.get("note", ""),
+                store_ids,
+            )
+            flash("投票已發起。")
+            return redirect(url_for("room_detail", room_id=room_id))
+        except room_service.RoomError as error:
+            flash(str(error))
+        except sqlite3.Error:
+            app.logger.exception("建立投票時無法存取資料庫")
+            flash("伺服器暫時無法建立投票，請稍後再試。")
+        return redirect(url_for("create_room_poll", room_id=room_id))
+
+    try:
+        data = room_service.get_room(
+            config.auth_database_path(), room_id, g.current_user["id"]
+        )
+        if data["room"]["host_id"] != g.current_user["id"]:
+            flash("只有主辦人可以建立投票。")
+            return redirect(url_for("room_detail", room_id=room_id))
+    except room_service.RoomError as error:
+        flash(str(error))
+        return redirect(url_for("rooms"))
+    keyword = request.args.get("q", "").strip()[:40]
+    try:
+        df = load_restaurants()
+        if keyword:
+            df = df[df["name"].astype(str).str.contains(keyword, case=False, regex=False)]
+        shops = [shop_card(row) for _, row in df.head(MAX_CARDS).iterrows()]
+    except Exception:
+        shops = []
+    return render_template(
+        "poll_create.html", room=data["room"], shops=shops, keyword=keyword,
+    )
+
+
+@app.route("/rooms/<int:room_id>/poll/<int:poll_id>/vote", methods=["POST"])
+def cast_room_vote(room_id, poll_id):
+    if not g.current_user:
+        return jsonify(success=False, message="請先登入。"), 401
+    if not valid_csrf_token():
+        return jsonify(success=False, message="表單已過期，請重新整理後再試。"), 400
+    try:
+        room_service.cast_vote(
+            config.auth_database_path(), room_id, poll_id,
+            request.form.get("option_id", type=int),
+            g.current_user["id"], request.form.get("choice", ""),
+        )
+        return jsonify(success=True, message="投票已更新。")
+    except room_service.RoomError as error:
+        return jsonify(success=False, message=str(error)), 403
+    except sqlite3.Error:
+        app.logger.exception("寫入房間投票時無法存取資料庫")
+        return jsonify(success=False, message="暫時無法寫入投票。"), 500
+
+
+@app.route("/rooms/<int:room_id>/poll/<int:poll_id>/close", methods=["POST"])
+def close_room_poll(room_id, poll_id):
+    if not g.current_user:
+        return redirect(url_for("login"))
+    if not valid_csrf_token():
+        return room_error_redirect("表單已過期，請重新整理後再試。", "room_detail", room_id=room_id)
+    try:
+        room_service.close_poll(
+            config.auth_database_path(), room_id, poll_id, g.current_user["id"]
+        )
+        flash("投票已終止。")
+    except room_service.RoomError as error:
+        flash(str(error))
+    except sqlite3.Error:
+        app.logger.exception("終止投票時無法存取資料庫")
+        flash("伺服器暫時無法終止投票，請稍後再試。")
+    return redirect(url_for("room_detail", room_id=room_id))
+
+
+@app.route("/rooms/<int:room_id>/poll/<int:poll_id>/tie", methods=["POST"])
+def set_room_poll_tie(room_id, poll_id):
+    if not g.current_user:
+        return redirect(url_for("login"))
+    if not valid_csrf_token():
+        return room_error_redirect("表單已過期，請重新整理後再試。", "room_detail", room_id=room_id)
+    try:
+        room_service.set_tie_winner(
+            config.auth_database_path(), room_id, poll_id, g.current_user["id"],
+            request.form.get("store_id", type=int),
+        )
+        flash("已指定勝出店家。")
+    except room_service.RoomError as error:
+        flash(str(error))
+    return redirect(url_for("room_detail", room_id=room_id))
+
+
+@app.route("/api/notifications")
+def api_notifications():
+    if not g.current_user:
+        return jsonify(success=False, message="請先登入。"), 401
+    try:
+        notifications, unread = room_service.get_notifications(
+            config.auth_database_path(), g.current_user["id"]
+        )
+        return jsonify(success=True, unread=unread, notifications=notifications)
+    except sqlite3.Error:
+        app.logger.exception("讀取通知時無法存取資料庫")
+        return jsonify(success=False, message="暫時無法讀取通知。"), 500
+
+
+@app.route("/api/notifications/read", methods=["POST"])
+def mark_notifications_read():
+    if not g.current_user:
+        return jsonify(success=False, message="請先登入。"), 401
+    if not valid_csrf_token():
+        return jsonify(success=False, message="表單已過期，請重新整理後再試。"), 400
+    try:
+        room_service.mark_notifications_read(
+            config.auth_database_path(), g.current_user["id"]
+        )
+        return jsonify(success=True, unread=0)
+    except sqlite3.Error:
+        app.logger.exception("更新通知已讀時無法存取資料庫")
+        return jsonify(success=False, message="暫時無法更新通知。"), 500
+
+
+@app.route("/friends", methods=["GET", "POST"])
+def friends():
+    tab = request.args.get("tab", "requests")
+    if tab not in ("requests", "list", "add"):
+        tab = "requests"
+
+    if not g.current_user:
+        response = app.make_response(render_template(
+            "friends.html", unauthenticated=True, tab=tab, requests_list=[],
+            friends_list=[], search_results=[], query="",
+        ))
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    user_id = g.current_user["id"]
+    if request.method == "POST":
+        if not valid_csrf_token():
+            flash("表單已過期，請重新整理後再試。")
+            return redirect(url_for("friends", tab=tab))
+        action = request.form.get("action", "")
+        try:
+            if action == "send":
+                auth_service.send_friend_request(
+                    config.auth_database_path(), user_id, request.form.get("friend_code", "")
+                )
+                flash("已送出好友邀請。")
+                tab = "add"
+            elif action in ("accept", "decline"):
+                request_id = request.form.get("request_id", type=int)
+                if request_id is None:
+                    raise auth_service.FriendActionError("找不到這筆好友邀請。")
+                auth_service.respond_to_friend_request(
+                    config.auth_database_path(), request_id, user_id, action == "accept"
+                )
+                flash("已成為好友。" if action == "accept" else "已拒絕好友邀請。")
+                tab = "requests"
+            else:
+                flash("無法辨識這個好友操作。")
+        except auth_service.FriendActionError as error:
+            flash(str(error))
+        except sqlite3.Error:
+            app.logger.exception("處理好友邀請時無法存取使用者資料庫")
+            flash("伺服器暫時無法處理好友操作，請稍後再試。")
+        return redirect(url_for("friends", tab=tab))
+
+    query = request.args.get("q", "").strip()[:40] if tab == "add" else ""
+    try:
+        requests_list = auth_service.get_friend_requests(
+            config.auth_database_path(), user_id
+        ) if tab == "requests" else []
+        friends_list = auth_service.get_friends(
+            config.auth_database_path(), user_id
+        ) if tab == "list" else []
+        search_results = auth_service.search_users(
+            config.auth_database_path(), user_id, query
+        ) if query else []
+    except sqlite3.Error:
+        app.logger.exception("讀取好友資料時無法存取使用者資料庫")
+        flash("暫時讀不到好友資料，請稍後再試。")
+        requests_list, friends_list, search_results = [], [], []
+
+    response = app.make_response(render_template(
+        "friends.html", unauthenticated=False, tab=tab,
+        requests_list=requests_list, friends_list=friends_list,
+        search_results=search_results, query=query,
+    ))
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@app.route("/api/presence", methods=["POST"])
+def api_presence():
+    if not g.current_user:
+        return jsonify(success=False, message="請先登入。"), 401
+    if not valid_csrf_token():
+        return jsonify(success=False, message="表單已過期，請重新整理後再試。"), 400
+    try:
+        auth_service.record_presence(config.auth_database_path(), g.current_user["id"])
+    except sqlite3.Error:
+        app.logger.exception("更新在線狀態時無法存取使用者資料庫")
+        return jsonify(success=False, message="暫時無法更新在線狀態。"), 500
+    response = jsonify(success=True)
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 # ------------------------------------------------------------------
 # 店家資訊頁（對應 app_pages/info.py）
 # ------------------------------------------------------------------
@@ -420,7 +854,7 @@ DICE_BUDGET_DEFAULT = 150  #                預設值（跟 Streamlit 版一樣�
 
 
 def dice_pool(df, tags, max_price, only_open, include_unknown):
-    """依骰子頁的條件篩選店家，回傳「可以被抽到的店」。Roll 和加權轉盤共用這一套條件。"""
+    """依骰子頁的條件篩選店家，回傳「可以被抽到的店」。Roll 和轉盤共用這一套條件。"""
     price_min = pd.to_numeric(df["price_min"], errors="coerce")
     in_budget = price_min <= max_price
     if include_unknown:
@@ -502,7 +936,7 @@ def dice():
 
 
 # ------------------------------------------------------------------
-# 加權推薦（店家資訊頁「✨ 幫我推薦」、骰子頁「🎡 加權轉盤」共用）
+# 加權推薦（店家資訊頁「✨ 幫我推薦」、骰子頁「🎡 轉盤」共用）
 #
 # 照 CLAUDE.md 的規則，使用者位置只能留在瀏覽器，所以這兩個網址都「不收位置」：
 #   1. 瀏覽器先跟 /api/recommend 要「符合條件的店」和不需要位置的分數（評價、預算符合度）

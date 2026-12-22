@@ -141,7 +141,7 @@ from app import app as application  # PythonAnywhere 規定變數名稱要叫 ap
 - [ ] 看得到地圖
 - [ ] 評分留言頁看得到搬過來的舊評論
 - [ ] 送出一則測試評論，在 Bash console 用 `python tools/reviews_admin.py list` 看得到它，再用 `python tools/reviews_admin.py delete 編號` 刪掉
-- [ ] 骰子頁的「🎡 加權轉盤」會轉、停下後顯示店家；店家資訊頁的「✨ 幫我推薦」會列出依分數排序的店
+- [ ] 骰子頁的「🎡 轉盤」會轉、停下後顯示店家；店家資訊頁的「✨ 幫我推薦」會列出依分數排序的店
 - [ ] 管理員能進回報後台（步驟見下面「設定管理員帳號」）
 
 ### 設定管理員帳號

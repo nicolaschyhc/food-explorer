@@ -3,18 +3,19 @@
 幫清大（與交大光復校區）的同學決定「今天吃什麼」的網站。
 **Google Maps 告訴你附近有哪些店，我們幫你決定吃哪一間。**
 
-目前有四個功能：
+目前有五個功能：
 
 | 功能 | 網址 | 做什麼 |
 |---|---|---|
 | 店家資訊 | `/info` | 搜尋、標籤篩選、預算、只看營業中、依距離排序（離我最近）、Hot 熱門店家、地圖、✨ 幫我推薦（依距離、評價、預算加權排名） |
 | 3D 校園地圖 | `/map` | 可旋轉、傾斜的地圖；店家圓點顯示營業狀態、有店家的建築標色；營業中／類別篩選、店家抽屜（電腦版是左側欄）、我的位置與距離排序 |
-| 吃什麼骰子 | `/dice` | 選類別和預算，隨機抽一間（Roll），或轉 🎡 加權轉盤（推薦分數最高的 8 家，分數越高越容易中） |
+| 吃什麼骰子 | `/dice` | 選類別和預算，隨機抽一間（Roll），或轉 🎡 轉盤（推薦分數最高的 8 家，分數越高越容易中） |
 | 評分留言 | `/review` | 幫店家打分數、留言，看最新評論 |
+| 找朋友 | `/friends` | 登入後用好友代碼或顯示名稱搜尋、送出好友邀請、管理邀請和查看好友在線狀態 |
 
-使用者可透過 `/register` 註冊、`/login` 登入；未登入也能瀏覽既有美食功能。
+使用者可透過 `/register` 註冊、`/login` 登入；未登入也能瀏覽既有美食功能。好友搜尋只顯示顯示名稱和好友代碼，不會公開登入用的 username。好友在線狀態依最近兩分鐘內的活動心跳判斷。
 
-技術：**Python + Flask**（後端）、**HTML / CSS / JavaScript**（畫面）、**Google 試算表**（店家資料）、**SQLite**（評論、帳號）。
+技術：**Python + Flask**（後端）、**HTML / CSS / JavaScript**（畫面）、**Google 試算表**（店家資料）、**SQLite**（評論、帳號、好友關係）。
 
 ---
 
@@ -50,6 +51,7 @@ python app.py
 ### 帳號登入設定
 
 - 使用者資料預設存於 `data/users.sqlite3`，此檔案不會提交到 Git。
+- 好友邀請與關係也存在帳號資料庫；程式啟動時會為舊資料庫補上好友功能所需欄位與資料表，不會清除既有帳號。
 - 複製 `.env.example` 為 `.env`，設定一組專用且隨機的 `SECRET_KEY`；不可在正式網站使用預設開發密鑰。
 - HTTPS 部署時設定 `SESSION_COOKIE_SECURE=true`。登入狀態以 Flask 簽章 Cookie 保存 30 天，Cookie 有 HttpOnly 和 SameSite 保護。
 - 若部署環境會清除應用程式資料夾，請將 `AUTH_DATABASE_PATH` 指向持久化磁碟，並定期備份 SQLite 資料庫。
@@ -62,7 +64,7 @@ python app.py
 ```
 food-explorer/
 ├── app.py              ← 主程式：「哪個網址 → 執行哪個函式 → 用哪個模板顯示」
-├── auth_service.py     ← 帳號資料庫、密碼雜湊、註冊與登入驗證
+├── auth_service.py     ← 帳號、好友資料庫；密碼雜湊、註冊登入與好友邀請邏輯
 ├── config.py           ← 讀設定和金鑰（先找 .env，再找 .streamlit/secrets.toml）
 ├── utils.py            ← 共用函式：讀店家資料、判斷營業中、標籤、價格、地圖座標
 ├── review_service.py   ← 評論的規則：檢查格式、防洗版、搜尋
@@ -73,10 +75,11 @@ food-explorer/
 ├── time_utils.py       ← 時間工具：存資料庫用 UTC、顯示和判斷營業時段用台北時間
 ├── places_api.py       ← 查 Google Places 的即時營業狀態、評分
 ├── templates/          ← HTML 模板（畫面的「結構」）
-│   ├── base.html           每一頁共用的外框：頁首、底部導覽列
+│   ├── base.html           每一頁共用的外框與左側滑出導覽選單
 │   ├── home.html           首頁
 │   ├── login.html          登入
 │   ├── register.html       註冊
+│   ├── friends.html        好友邀請、好友列表、新增好友
 │   ├── info.html           店家資訊
 │   ├── shop.html           單一店家頁（Google 即時資訊＋評論）
 │   ├── dice.html           骰子
@@ -102,9 +105,10 @@ food-explorer/
 │   ├── geo.js          ← GPS 定位與距離的共用工具（window.FoodGeo），店家頁（info.js）和 3D 地圖都用它
 │   ├── info.js         ← 店家頁的「📍 定位」按鈕和「離我最近」排序
 │   ├── recommend.js    ← 推薦分數的瀏覽器計算（window.FoodRec：距離符合度、排名、轉盤權重）＋「幫我推薦」按鈕
-│   ├── wheel.js        ← 骰子頁的加權轉盤：畫轉盤、轉動動畫、抽籤
+│   ├── wheel.js        ← 骰子頁的轉盤：畫轉盤、轉動動畫、抽籤
 │   ├── auth.js         ← 登入註冊表單互動（顯示密碼、送出狀態）
 │   ├── report.js       ← 回報和評論表單：離線時擋下送出、營業時間格式提示
+│   ├── navigation.js   ← 左側滑出選單與好友在線狀態心跳
 │   ├── manifest.webmanifest  ← PWA：app 名稱、圖示、顏色
 │   ├── sw.js           ← PWA：service worker（快取、離線頁面）
 │   └── icons/          ← app 圖示
@@ -114,7 +118,7 @@ food-explorer/
 ├── data/               ← 離線測試用的範例資料；reviews.db、reports.db、users.sqlite3（資料庫，不在 GitHub 上）
 ├── docs/report-testing.md ← 回報系統的本機測試步驟
 ├── requirements.txt    ← 需要安裝的套件清單
-├── tests/              ← 自動測試（python -m unittest discover -s tests）：登入註冊、評論資料庫、推薦分數
+├── tests/              ← 自動測試（python -m unittest discover -s tests）：登入註冊、好友、評論資料庫、推薦分數
 ├── CLAUDE.md           ← 給 Claude Code 看的專案說明與規則
 ├── DEPLOY.md           ← 部署到 PythonAnywhere、安裝到手機的步驟
 └── .streamlit/secrets.toml  ← 金鑰（不在 GitHub 上，跟組員拿）
@@ -345,7 +349,7 @@ python tools/reviews_admin.py import-csv data/reviews.csv   # 在自己電腦上
    ```
 3. 打開 http://127.0.0.1:5000/vote 確認
 
-`{% extends "base.html" %}` 會自動套上頁首、底部導覽列和樣式，所以只要寫這一頁自己的內容。
+`{% extends "base.html" %}` 會自動套上頁首、左側滑出導覽選單和樣式，所以只要寫這一頁自己的內容。
 
 ### 模板語法速查（Jinja）
 | 寫法 | 意思 |
@@ -415,7 +419,7 @@ main（主線：Flask 版）
 
 1. **部署 + PWA**：放上 https 網址，手機可以「加到主畫面」。步驟寫在 [DEPLOY.md](DEPLOY.md)
 2. **視覺打磨**：照 Figma 統一手機版樣式
-3. **特殊功能**：~~骰子小遊戲＋加權推薦~~（已完成：加權轉盤、幫我推薦）、人潮回報＋時段統計、投票房間
+3. **特殊功能**：~~骰子小遊戲＋加權推薦~~（已完成：轉盤、幫我推薦）、人潮回報＋時段統計、投票房間
 4. **打包 APK**：用 PWABuilder
 
 詳細的優先順序與分工在團隊的規劃試算表裡。

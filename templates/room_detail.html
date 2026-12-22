@@ -1,0 +1,166 @@
+{% extends "base.html" %}
+
+{% block title %}{{ room.name }}｜NTHU EAT{% endblock %}
+{% block header %}
+<header class="top room-top">
+  <button class="menu-toggle" type="button" aria-controls="site-menu"
+          aria-expanded="false" aria-label="開啟導覽選單">☰</button>
+  <a class="btn outline home-btn" href="{{ url_for('rooms') }}">🗳️ 房間</a>
+</header>
+{% endblock %}
+
+{% block content %}
+<section class="room-detail-page" aria-labelledby="room-title">
+  <div class="room-detail-head">
+    <div>
+      <p class="caption">投票房間</p>
+      <h1 id="room-title">{{ room.name }}</h1>
+    </div>
+    <span class="room-member-count">{{ members|length }}/20 人</span>
+  </div>
+
+  <div class="room-avatar-row" aria-label="房間成員">
+    {% for member in members %}
+      <div class="room-avatar" title="{{ member.display_name }}">
+        🐼<span>{{ member.display_name[:1] }}</span>
+      </div>
+    {% endfor %}
+  </div>
+
+  {% if room.host_id == current_user.id %}
+    <div class="room-host-actions">
+      <a class="btn room-primary" href="{{ url_for('create_room_poll', room_id=room.id) }}">＋ 建立投票</a>
+      <button class="btn room-secondary" type="button" data-open-invite>邀請好友</button>
+    </div>
+
+    <dialog class="room-dialog" data-invite-dialog>
+      <form method="post" action="{{ url_for('room_detail', room_id=room.id) }}">
+        <div class="room-dialog-head">
+          <h2>邀請好友</h2>
+          <button type="button" class="room-dialog-close" data-close-invite aria-label="關閉">×</button>
+        </div>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="action" value="invite">
+        {% if friends %}
+          <div class="room-friend-picker">
+            {% for friend in friends %}
+              <label>
+                <input type="radio" name="friend_code" value="{{ friend.friend_code }}" required>
+                <span>{{ friend.display_name }}（ID:{{ friend.friend_code }}）</span>
+              </label>
+            {% endfor %}
+          </div>
+        {% else %}
+          <p class="caption">目前沒有好友，請先到「找朋友」新增好友。</p>
+        {% endif %}
+        <button class="btn room-primary" type="submit" {% if not friends %}disabled{% endif %}>送出邀請</button>
+      </form>
+    </dialog>
+  {% endif %}
+
+  <div class="room-polls">
+    {% for poll in polls %}
+      <article class="poll-card">
+        <div class="poll-head">
+          <div>
+            <span class="poll-status {{ poll.status }}">
+              {{ "進行中" if poll.status == "active" else ("已結束" if poll.status == "closed" else "草稿") }}
+            </span>
+            <h2>{{ poll.title }}</h2>
+          </div>
+          {% if poll.meal_time %}<time>{{ poll.meal_time }}</time>{% endif %}
+        </div>
+        {% if poll.note %}<p class="poll-note">{{ poll.note }}</p>{% endif %}
+        <p class="poll-voted">已投票：{{ poll.voted_count }}/{{ members|length }} 人</p>
+
+        {% if poll.status == "closed" %}
+          {% set ns = namespace(winner=None) %}
+          {% for option in poll.options %}
+            {% if option.store_id == poll.winner_store_id %}{% set ns.winner = option.shop %}{% endif %}
+          {% endfor %}
+          {% if ns.winner %}
+            <div class="poll-winner">
+              <span>🏆 勝出店家</span>
+              <strong>{{ ns.winner.name }}</strong>
+            </div>
+          {% else %}
+            <div class="poll-winner no-consensus">本次沒有共識</div>
+          {% endif %}
+          {% if room.host_id == current_user.id %}
+            <details class="poll-tie">
+              <summary>指定並列勝出店家</summary>
+              <form method="post" action="{{ url_for('set_room_poll_tie', room_id=room.id, poll_id=poll.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                {% for option in poll.options %}
+                  <label><input type="radio" name="store_id" value="{{ option.store_id }}" required>
+                    {{ option.shop.name if option.shop else option.store_id }}</label>
+                {% endfor %}
+                <button class="btn room-secondary" type="submit">指定勝出</button>
+              </form>
+            </details>
+          {% endif %}
+        {% endif %}
+
+        <div class="poll-options">
+          {% for option in poll.options %}
+            <article class="poll-option">
+              {% if option.shop %}
+                <a class="poll-shop-name" href="{{ url_for('shop_detail', shop_id=option.store_id) }}">
+                  {{ option.shop.name }}
+                </a>
+                <p>{{ option.shop.tags | join(" / ") }}　{{ option.shop.location }}</p>
+              {% else %}
+                <strong>店家 ID：{{ option.store_id }}</strong>
+              {% endif %}
+              <div class="poll-counts">
+                <span class="approve-count">✓ 覆議 {{ option.approve }}</span>
+                <span class="reject-count">× 拒絕 {{ option.reject }}</span>
+              </div>
+              {% if poll.status == "active" %}
+                <div class="poll-vote-actions">
+                  <button type="button" class="poll-vote approve"
+                          data-vote-url="{{ url_for('cast_room_vote', room_id=room.id, poll_id=poll.id) }}"
+                          data-option-id="{{ option.id }}" data-choice="approve"
+                          {% if option.my_choice == "approve" %}aria-pressed="true"{% endif %}>✓ 覆議</button>
+                  <button type="button" class="poll-vote reject"
+                          data-vote-url="{{ url_for('cast_room_vote', room_id=room.id, poll_id=poll.id) }}"
+                          data-option-id="{{ option.id }}" data-choice="reject"
+                          {% if option.my_choice == "reject" %}aria-pressed="true"{% endif %}>× 拒絕</button>
+                </div>
+              {% endif %}
+            </article>
+          {% endfor %}
+        </div>
+
+        {% if poll.status == "active" and room.host_id == current_user.id %}
+          <form method="post" action="{{ url_for('close_room_poll', room_id=room.id, poll_id=poll.id) }}"
+                data-confirm-close>
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="btn poll-close" type="submit">終止投票</button>
+          </form>
+        {% endif %}
+      </article>
+    {% else %}
+      <div class="room-empty">
+        <div aria-hidden="true">🗳️</div>
+        <p>還沒有投票。{{ "主辦人可以建立第一個投票。" if room.host_id == current_user.id else "等待主辦人建立投票。" }}</p>
+      </div>
+    {% endfor %}
+  </div>
+
+  {% if room.host_id != current_user.id %}
+    <form method="post" action="{{ url_for('room_detail', room_id=room.id) }}" data-confirm-leave>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="action" value="leave">
+      <button class="btn room-leave" type="submit">離開房間</button>
+    </form>
+  {% else %}
+    <form method="post" action="{{ url_for('room_detail', room_id=room.id) }}" data-confirm-dissolve>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="action" value="dissolve">
+      <button class="btn room-leave" type="submit">解散房間</button>
+    </form>
+  {% endif %}
+</section>
+<script defer src="{{ url_for('static', filename='rooms.js') }}"></script>
+{% endblock %}

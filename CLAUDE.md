@@ -11,7 +11,7 @@
 - 評論：SQLite 資料庫 data/reviews.db（review_store.py 負責讀寫；刪留言、備份、搬舊資料用 tools/reviews_admin.py）
 - 使用者回報：錯誤回報、店家資料回報、建議新店存在 data/reports.db（report_store.py 存取、report_service.py 驗證與限頻）；後台 /admin/reports 只給 .env 的 ADMIN_USERNAMES
 - 時間：一律用 time_utils.py（存 UTC、顯示和判斷營業時段用台北時間），不要直接寫 datetime.now()
-- 加權推薦：店家資訊頁「✨ 幫我推薦」、骰子頁「🎡 加權轉盤」（伺服器算評價、預算符合度：recommend.py；瀏覽器算距離、排名、抽籤：static/recommend.js、static/wheel.js；四個模式的權重在 recommend.py 上方）
+- 加權推薦：店家資訊頁「✨ 幫我推薦」、骰子頁「🎡 轉盤」（伺服器算評價、預算符合度：recommend.py；瀏覽器算距離、排名、抽籤：static/recommend.js、static/wheel.js；四個模式的權重在 recommend.py 上方）
 
 ## 檔案結構（Flask 版）
 - app.py：路由（網址 → 函式 → 模板）
@@ -28,7 +28,7 @@
 - static/geo.js：定位與距離的共用工具（window.FoodGeo），base.html 每頁都會載入
 - static/info.js：/info 的定位按鈕和「離我最近」排序
 - static/recommend.js：推薦分數的瀏覽器計算（window.FoodRec：距離符合度、加總、排名、轉盤權重）和「幫我推薦」按鈕
-- static/wheel.js：/dice 的加權轉盤（畫轉盤、動畫、抽籤）
+- static/wheel.js：/dice 的轉盤（畫轉盤、動畫、抽籤）
 - static/map3d.js：/map 的 3D 地圖（MapLibre）；static/map.js 是其他頁面的 Leaflet 小地圖，兩者無關
 - static/sw.js：service worker（快取、離線頁面）
 - tools/：工具腳本（reviews_admin.py 管理評論資料庫，其他是一次性工具）
@@ -58,3 +58,11 @@
 - 資料庫的 SQL 一律用 ? 佔位符傳值，不要用 f-string 把使用者輸入拼進 SQL
 - 不要 commit 或印出 .env、.streamlit/secrets.toml、服務帳戶金鑰等機密檔案的內容，也不要 commit data/reviews.db、data/reports.db、data/users.sqlite3
 - 不要自己 commit、push 或切換分支，除非被明確要求
+
+## 帳號與好友（改到登入、註冊、好友功能前先看）
+- 帳號邏輯都在 auth_service.py，資料存在 users 資料表（不含畫面和路由）
+- username（使用者名稱）：登入用的帳號，全站唯一、不分大小寫，2 到 20 字、不可有空白。不要公開顯示給其他使用者
+- display_name（顯示名稱）：給別人看的名字，可以重複，不可空白。評論、好友列表都顯示這個
+- friend_code：6 碼英數字，每人唯一，註冊時自動產生。加好友一律用這個代碼，不要用顯示名稱（會重名）
+- 登入用 username + 密碼驗證，不會用到 display_name
+- 密碼至少 8 碼，須包含英文字母與數字
