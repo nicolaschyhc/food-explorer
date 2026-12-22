@@ -1,4 +1,4 @@
-"""回報的儲存層：使用者回報（錯誤、店家資料有誤、建議新店）存在 SQLite 資料庫（預設 data/reports.db）。
+"""回報的儲存層：使用者回報（錯誤、店家資料有誤、建議新店）和人潮回報都存在 SQLite 資料庫（預設 data/reports.db）。
 
 跟評論的 review_store.py 寫法一樣（打開 → 做事 → 存檔 → 關閉），但是：
 - 存在另一個檔案 reports.db，回報壞掉不會影響評論
@@ -8,7 +8,10 @@
 對外的函式：
 - 網站用：init_db()、add_report()、count_since()、exists_since()、list_reports()、
           multi_report_keys()、pending_count()、update_status()
-- 管理工具用（tools/reviews_admin.py）：export_pending_csv()、backup()
+- 人潮回報（階段 2）：add_crowd()、get_crowd()、set_crowd_wait()、crowd_count_since()、
+          crowd_exists_since()、crowd_since()
+- 管理工具用（tools/reviews_admin.py）：export_pending_csv()、backup()、
+          count_crowd_between()、delete_crowd_between()、delete_crowd_by_prefix()
 """
 import csv
 import sqlite3
@@ -45,7 +48,26 @@ CREATE TABLE IF NOT EXISTS feedback_reports (
 CREATE INDEX IF NOT EXISTS idx_reports_status ON feedback_reports (status);
 CREATE INDEX IF NOT EXISTS idx_reports_shop_field ON feedback_reports (shop_id, field);
 CREATE INDEX IF NOT EXISTS idx_reports_device_time ON feedback_reports (device_hash, created_at);
+
+-- 人潮回報（階段 2）：不用審核，送出就納入計算，所以沒有 status 欄位
+CREATE TABLE IF NOT EXISTS crowd_reports (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    shop_id      INTEGER NOT NULL,
+    level        INTEGER NOT NULL CHECK (level IN (1, 2, 3)),
+    wait_minutes INTEGER CHECK (wait_minutes IS NULL OR (wait_minutes BETWEEN 0 AND 120)),
+    created_at   TEXT    NOT NULL,
+    device_hash  TEXT    NOT NULL,
+    user_id      INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_crowd_shop_time ON crowd_reports (shop_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_crowd_device_time ON crowd_reports (device_hash, created_at);
 """
+# crowd_reports 欄位說明：
+#   level：1 = 空、2 = 普通、3 = 擠
+#   wait_minutes：排隊大約幾分鐘（選填，0～120），送出後才補填，所以一開始常常是空的
+#   不存任何位置資訊（位置只留在使用者的手機，見 CLAUDE.md）
+# 索引（INDEX）像書的目錄：(shop_id, created_at) 讓「某幾間店最近 45 分鐘」查得快，
+#   (device_hash, created_at) 讓限頻「這個裝置最近送了幾筆」查得快。
 # 欄位說明（field 的意思依 kind 而不同）：
 #   shop_fix：field = 哪裡不對（營業時間、已歇業…），suggestion = 使用者建議的內容
 #   bug     ：field = 問題類型（畫面跑版、功能壞掉…），suggestion = 問題描述
@@ -172,6 +194,81 @@ def update_status(report_id, status, admin_note):
 
 
 # ------------------------------------------------------------------
+# 人潮回報（階段 2）：規則（限頻、營業判斷、標籤計算）在 report_service.py
+# ------------------------------------------------------------------
+def add_crowd(shop_id, level, device_hash, user_id=None, wait_minutes=None, created_at=None):
+    """新增一筆人潮回報，回傳編號。created_at 不給 = 現在的 UTC；
+    測試和 demo 工具可以傳一個「以前的」UTC 文字，模擬不同時間的回報。"""
+    with _connect() as conn:
+        cursor = conn.execute(
+            "INSERT INTO crowd_reports (shop_id, level, wait_minutes, created_at, device_hash, user_id) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (shop_id, level, wait_minutes, created_at or utc_text(), device_hash, user_id),
+        )
+        return cursor.lastrowid
+
+
+def get_crowd(report_id):
+    """用編號拿一筆人潮回報（dict），找不到回傳 None。"""
+    with _connect() as conn:
+        row = conn.execute("SELECT * FROM crowd_reports WHERE id = ?", (report_id,)).fetchone()
+        return dict(row) if row else None
+
+
+def set_crowd_wait(report_id, wait_minutes):
+    """補填排隊分鐘數。只有「還沒填過」的才會更新（WHERE wait_minutes IS NULL），
+    所以不能一直改來改去。有更新到回傳 True。"""
+    with _connect() as conn:
+        cursor = conn.execute(
+            "UPDATE crowd_reports SET wait_minutes = ? WHERE id = ? AND wait_minutes IS NULL",
+            (wait_minutes, report_id),
+        )
+        return cursor.rowcount > 0
+
+
+def crowd_count_since(device_hash, user_id, since_text):
+    """這個裝置（或登入帳號）從 since_text 之後送了幾筆人潮回報（寫法同 count_since）。"""
+    with _connect() as conn:
+        row = conn.execute(
+            "SELECT COUNT(*) FROM crowd_reports "
+            "WHERE (device_hash = ? OR user_id = ?) AND created_at >= ?",
+            (device_hash, user_id, since_text),
+        ).fetchone()
+        return row[0]
+
+
+def crowd_exists_since(device_hash, user_id, shop_id, since_text):
+    """這個裝置（或帳號）從 since_text 之後，是不是已經回報過這間店的人潮。"""
+    with _connect() as conn:
+        row = conn.execute(
+            "SELECT 1 FROM crowd_reports "
+            "WHERE (device_hash = ? OR user_id = ?) AND shop_id = ? AND created_at >= ? LIMIT 1",
+            (device_hash, user_id, shop_id, since_text),
+        ).fetchone()
+        return row is not None
+
+
+def crowd_since(shop_ids, since_text):
+    """一次查詢抓出「這些店」從 since_text 之後的所有人潮回報，回傳 list of dict。
+    店家卡片一次要顯示很多間店，用這個函式查一次就好，不要每間店各查一次。
+
+    新觀念：SQL 的 IN (?, ?, ?) = 「shop_id 是清單裡的任何一個」。
+    清單有幾個值就要幾個 ?，所以用程式產生「?, ?, ?」這串文字；
+    f-string 只拼進問號（程式自己產生的），店家代號本身還是用 ? 傳給資料庫。"""
+    shop_ids = list(shop_ids)
+    if not shop_ids:
+        return []
+    marks = ", ".join("?" * len(shop_ids))   # 3 間店 → "?, ?, ?"
+    with _connect() as conn:
+        rows = conn.execute(
+            f"SELECT shop_id, level, wait_minutes, created_at, device_hash FROM crowd_reports "
+            f"WHERE shop_id IN ({marks}) AND created_at >= ?",
+            [*shop_ids, since_text],
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+
+# ------------------------------------------------------------------
 # 管理工具用（tools/reviews_admin.py）
 # ------------------------------------------------------------------
 def export_pending_csv(path):
@@ -198,3 +295,34 @@ def backup(dest_dir=None):
         finally:
             target.close()
     return dest
+
+
+def count_crowd_between(shop_id, start_text, end_text):
+    """某間店在 [start_text, end_text) 這段時間（UTC 文字）有幾筆人潮回報。刪除前先給管理員確認用。"""
+    with _connect() as conn:
+        return conn.execute(
+            "SELECT COUNT(*) FROM crowd_reports WHERE shop_id = ? AND created_at >= ? AND created_at < ?",
+            (shop_id, start_text, end_text),
+        ).fetchone()[0]
+
+
+def delete_crowd_between(shop_id, start_text, end_text):
+    """刪除某間店在 [start_text, end_text) 的人潮回報（處理惡意灌資料），回傳刪了幾筆。"""
+    with _connect() as conn:
+        cursor = conn.execute(
+            "DELETE FROM crowd_reports WHERE shop_id = ? AND created_at >= ? AND created_at < ?",
+            (shop_id, start_text, end_text),
+        )
+        return cursor.rowcount
+
+
+def delete_crowd_by_prefix(prefix):
+    """刪除 device_hash 以 prefix 開頭的人潮回報（demo 假資料都用 "demo-" 開頭），回傳刪了幾筆。
+
+    新觀念：LIKE 'demo-%' 的 % 代表「後面接什麼都可以」。
+    prefix 裡如果有 % 或 _ 會被當成萬用字元，所以用 ESCAPE 把它們變回普通字元。"""
+    pattern = prefix.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+    with _connect() as conn:
+        cursor = conn.execute(
+            "DELETE FROM crowd_reports WHERE device_hash LIKE ? ESCAPE '\\'", (pattern,))
+        return cursor.rowcount

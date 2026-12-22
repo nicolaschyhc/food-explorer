@@ -129,3 +129,9 @@ def report_hash_salt():
     新觀念：鹽（salt）是一段只有伺服器知道的秘密文字。雜湊前先混進去，
     就算資料庫外流，別人也沒辦法用「猜代碼 → 算雜湊 → 比對」的方式反推出原本的裝置代碼。"""
     return os.environ.get("REPORT_HASH_SALT", "dev-only-report-salt")
+
+
+def crowd_skip_open_check():
+    """本機測試用：.env 設 CROWD_SKIP_OPEN_CHECK=1 時，人潮回報不檢查店家有沒有營業。
+    方便在半夜或公休日測試回報功能。正式站不要設！"""
+    return os.environ.get("CROWD_SKIP_OPEN_CHECK", "").strip().lower() in ("1", "true", "yes", "on")

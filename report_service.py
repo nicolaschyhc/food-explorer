@@ -7,18 +7,25 @@
     驗證欄位            → 不通過：回傳錯誤訊息，讓使用者修改
     check_limits()      → 每小時 5 筆、同店同欄位 24 小時 1 筆：回傳友善說明
     report_store.add_report() 存起來
+
+人潮回報（階段 2）另外一套流程，在檔案下半部：
+    submit_crowd()       → 驗證 level → 店家有營業嗎 → 限頻 → 存起來
+    submit_crowd_wait()  → 送出後補填排隊分鐘數
+    crowd_summary()      → 用最近 45 分鐘的回報算出「人少／普通／人多」標籤（純計算，可以直接測試）
+    crowd_labels()       → 一次幫很多間店算標籤，結果快取 1 分鐘
 """
 import hashlib
 import hmac
+import statistics
 import time
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 
 import pandas as pd
 
 import config
 import report_store
-from time_utils import now_utc, taipei_text, utc_text
-from utils import format_closed_days, format_hours, location_text, price_text, split_tags
+from time_utils import UTC_TEXT_FORMAT, now_utc, taipei_text, utc_text
+from utils import format_closed_days, format_hours, is_open_now, location_text, price_text, split_tags
 
 # ============ 可以調整的規則 ============
 SHOP_FIELDS = ["營業時間", "已歇業", "價位", "地址或位置", "標籤", "其他"]   # 店家資料回報：哪裡不對
@@ -42,6 +49,22 @@ CLOSED_TODAY_TEXT = "評論時勾選「今天沒營業」"   # 評論表單自�
 # 後台顯示用的中文名稱（資料庫裡存英文代號）
 KIND_LABELS = {"shop_fix": "店家資料", "new_shop": "建議新店", "bug": "錯誤回報"}
 STATUS_LABELS = {"pending": "待處理", "accepted": "已採用", "rejected": "不採用", "duplicate": "重複"}
+
+# ---- 人潮回報（階段 2）----
+CROWD_LEVELS = {1: "空", 2: "普通", 3: "擠"}   # 按鈕上的字；資料庫存數字
+CROWD_SAME_SHOP_MINUTES = 20   # 同一裝置對同一間店，幾分鐘內只能回報一筆
+CROWD_HOURLY_LIMIT = 10        # 同一裝置（或帳號）每小時最多幾筆人潮回報
+CROWD_WAIT_MAX = 120           # 排隊分鐘數最多填多少
+CROWD_WAIT_EDIT_MINUTES = 20   # 送出後幾分鐘內還能補填排隊分鐘數
+# 即時標籤
+CROWD_WINDOW_MINUTES = 45      # 只看最近幾分鐘的回報
+CROWD_HALF_LIFE_MINUTES = 15   # 半衰期：每過幾分鐘，一筆回報的權重就變成一半
+CROWD_MIN_DEVICES = 2          # 至少幾個不同裝置回報才顯示標籤
+CROWD_MIN_WAIT_REPORTS = 2     # 至少幾筆有填排隊分鐘數，才顯示「排隊約 X 分鐘」
+CROWD_LOW_BELOW = 1.67         # 加權平均 < 這個值 → 人少
+CROWD_HIGH_ABOVE = 2.33        # 加權平均 > 這個值 → 人多（中間是普通）
+CROWD_CACHE_SECONDS = 60       # 標籤算好後快取幾秒
+CROWD_NO_DATA_TEXT = "尚無即時回報"
 # =======================================
 
 
@@ -254,3 +277,213 @@ def update_report(report_id, status, note):
     if not report_store.update_status(report_id, status, note):
         return False, "找不到這筆回報"
     return True, f"第 {report_id} 筆已更新"
+
+
+
+# ------------------------------------------------------------------
+# 人潮回報（階段 2）
+#   不用審核、允許匿名；不收座標（位置不離開手機），所以也不做「到店才能回報」的檢查
+# ------------------------------------------------------------------
+def _parse_int(value):
+    """把表單送來的文字轉成「0 以上的整數」，轉不了回傳 None。
+    只接受純數字（"5" 可以；"5.5"、"-1"、"abc" 都不行）。"""
+    text = str(value if value is not None else "").strip()
+    return int(text) if text.isdigit() else None
+
+
+def parse_level(value):
+    """level 只接受 1、2、3，其他回傳 None。"""
+    level = _parse_int(value)
+    return level if level in CROWD_LEVELS else None
+
+
+def parse_wait(value):
+    """排隊分鐘數：空白 → (True, None)；0～120 的整數 → (True, 數字)；其他 → (False, None)。
+    回傳兩個值，是因為「沒填」和「填錯」要分開處理：沒填可以，填錯要提醒。"""
+    if value is None or str(value).strip() == "":
+        return True, None
+    minutes = _parse_int(value)
+    if minutes is None or minutes > CROWD_WAIT_MAX:
+        return False, None
+    return True, minutes
+
+
+def _parse_utc(text):
+    """把資料庫的 UTC 文字（"2026-12-14T11:20:00Z"）變回帶時區的時間；格式不對回傳 None。"""
+    try:
+        return datetime.strptime(str(text), UTC_TEXT_FORMAT).replace(tzinfo=timezone.utc)
+    except ValueError:
+        return None
+
+
+def check_crowd_limits(dev_hash, user_id, shop_id, now=None):
+    """人潮回報的限頻。沒超過回傳 None；超過回傳要給使用者看的說明。"""
+    now = now or now_utc()
+    since = utc_text(now - timedelta(minutes=CROWD_SAME_SHOP_MINUTES))
+    if report_store.crowd_exists_since(dev_hash, user_id, shop_id, since):
+        return (f"你在 {CROWD_SAME_SHOP_MINUTES} 分鐘內已經回報過這間店的人潮了，"
+                "過一陣子再來更新吧！")
+    hour_ago = utc_text(now - timedelta(hours=1))
+    if report_store.crowd_count_since(dev_hash, user_id, hour_ago) >= CROWD_HOURLY_LIMIT:
+        return (f"你這一小時已經送出 {CROWD_HOURLY_LIMIT} 筆人潮回報了，謝謝你這麼熱心！"
+                "為了避免洗版，請過一陣子再送。")
+    return None
+
+
+def submit_crowd(shop, form, ctx, now=None):
+    """送出一筆人潮回報。回傳 (是否成功, 訊息, 新回報的編號)；失敗時編號是 None。
+
+    shop：這間店的資料（pandas 的一列），app.py 要先確認店家存在；營業判斷要用它的 hours、closed_days。
+    form：{"level": "1"～"3", "wait_minutes": 選填}；ctx：app.py 的 report_context()。
+    now：測試時可以傳一個固定的時間進來；不給 = 現在。"""
+    now = now or now_utc()
+    level = parse_level(form.get("level"))
+    if level is None:
+        return False, "請選擇「空」、「普通」或「擠」", None
+    ok, wait = parse_wait(form.get("wait_minutes"))
+    if not ok:
+        return False, f"排隊分鐘數請填 0～{CROWD_WAIT_MAX} 的整數", None
+
+    # 營業判斷：is_open_now 回傳 False 才拒收；None（試算表沒填營業時間、無法判斷）照收
+    if not config.crowd_skip_open_check() and is_open_now(shop, now) is False:
+        return False, "這間店目前沒營業", None
+
+    shop_id = int(shop["shop_id"])
+    dev_hash = device_hash(ctx["device_id"])
+    limited = check_crowd_limits(dev_hash, ctx.get("user_id"), shop_id, now)
+    if limited:
+        return False, limited, None
+    try:
+        report_id = report_store.add_crowd(shop_id, level, dev_hash, user_id=ctx.get("user_id"),
+                                           wait_minutes=wait, created_at=utc_text(now))
+    except Exception:
+        return False, "目前無法儲存回報，請稍後再試", None
+    clear_crowd_cache(shop_id)   # 這間店有新回報了，下次重新計算（不用等快取過期）
+    return True, "感謝回報！", report_id
+
+
+def submit_crowd_wait(report_id, form, ctx, now=None):
+    """送出人潮回報之後，補填「排隊大約幾分鐘」。回傳 (是否成功, 訊息)。
+    只有「同一個裝置、送出不到 CROWD_WAIT_EDIT_MINUTES 分鐘、還沒填過」的回報可以補填。"""
+    now = now or now_utc()
+    text = str(form.get("wait_minutes") or "").strip()
+    ok, wait = parse_wait(text)
+    if not text or not ok:
+        return False, f"排隊分鐘數請填 0～{CROWD_WAIT_MAX} 的整數"
+
+    report = report_store.get_crowd(report_id)
+    # 不是你的回報時，也回答「找不到」：不讓人知道別人的回報編號存不存在
+    if report is None or report["device_hash"] != device_hash(ctx["device_id"]):
+        return False, "找不到這筆回報"
+    created = _parse_utc(report["created_at"])
+    if created is None or now - created > timedelta(minutes=CROWD_WAIT_EDIT_MINUTES):
+        return False, f"送出超過 {CROWD_WAIT_EDIT_MINUTES} 分鐘的回報不能再補填"
+    if report["wait_minutes"] is not None or not report_store.set_crowd_wait(report_id, wait):
+        return False, "這筆回報已經填過排隊時間了"
+    clear_crowd_cache(report["shop_id"])
+    return True, "感謝回報！"
+
+
+def crowd_summary(reports, now=None):
+    """用一間店的人潮回報，算出即時人潮標籤。之後的時段統計、推薦也可以重用這個函式。
+
+    reports：list of dict，每筆至少要有 level、wait_minutes、created_at（UTC 文字）、device_hash。
+             可以直接傳 report_store.crowd_since() 的結果；超過 CROWD_WINDOW_MINUTES 分鐘的會自動略過。
+    now：測試時可以傳固定的時間，例如「回報後 30 分鐘」，就能檢查權重有沒有變小。
+
+    計算方式：
+    1. 只看最近 45 分鐘的回報
+    2. 每筆的權重 = 0.5 ^ (經過分鐘數 / 15)：剛送出 = 1，15 分鐘前 = 0.5，30 分鐘前 = 0.25
+    3. 不同裝置少於 2 個 → 「尚無即時回報」
+    4. 加權平均 = (每筆 level × 權重 的總和) ÷ (權重總和)
+       < 1.67 人少、1.67～2.33 普通、> 2.33 人多
+    5. 有填排隊分鐘數的回報 >= 2 筆 → 取中位數，顯示「排隊約 X 分鐘」
+
+    回傳 dict：
+      status：none／low／normal／high（給 CSS 上顏色用）
+      text：要顯示的字（「人少」「普通」「人多」或「尚無即時回報」）
+      average：加權平均（四捨五入到小數第 2 位），沒有標籤時是 None
+      devices：幾個不同裝置回報（即使不到門檻也會算）
+      wait_minutes：排隊分鐘數的中位數，不夠筆數時是 None
+      latest_minutes：最近一筆是幾分鐘前（無條件捨去），沒有回報時是 None
+      meta：「N 人回報 · 最近一筆 X 分鐘前」，沒有標籤時是 None
+    """
+    now = now or now_utc()
+    recent = []   # [(經過分鐘數, 那筆回報), ...]
+    for r in reports:
+        created = _parse_utc(r.get("created_at"))
+        if created is None:
+            continue
+        # max(..., 0)：伺服器時間些微誤差可能算出負的分鐘數，當作「剛剛」
+        minutes = max((now - created).total_seconds() / 60, 0)
+        if minutes <= CROWD_WINDOW_MINUTES:
+            recent.append((minutes, r))
+
+    devices = len({r["device_hash"] for _, r in recent})
+    latest = int(min(m for m, _ in recent)) if recent else None
+    result = {"status": "none", "text": CROWD_NO_DATA_TEXT, "average": None, "devices": devices,
+              "wait_minutes": None, "latest_minutes": latest, "meta": None}
+    if devices < CROWD_MIN_DEVICES:
+        return result
+
+    # 加權平均：越新的回報權重越大（** 是次方，0.5 ** 2 = 0.25）
+    weights = [0.5 ** (m / CROWD_HALF_LIFE_MINUTES) for m, _ in recent]
+    average = sum(w * int(r["level"]) for w, (_, r) in zip(weights, recent)) / sum(weights)
+    if average < CROWD_LOW_BELOW:
+        result.update(status="low", text="人少")
+    elif average > CROWD_HIGH_ABOVE:
+        result.update(status="high", text="人多")
+    else:
+        result.update(status="normal", text="普通")
+    result["average"] = round(average, 2)
+
+    # 排隊時間取「中位數」：排序後最中間的值，不會被一個亂填 120 分鐘的人拉得太高
+    waits = [int(r["wait_minutes"]) for _, r in recent if r.get("wait_minutes") is not None]
+    if len(waits) >= CROWD_MIN_WAIT_REPORTS:
+        # int(x + 0.5)：一般的四捨五入（Python 的 round(7.5) 會變 8、round(6.5) 會變 6，容易搞混）
+        result["wait_minutes"] = int(statistics.median(waits) + 0.5)
+
+    when = "不到 1 分鐘前" if latest == 0 else f"{latest} 分鐘前"
+    result["meta"] = f"{devices} 人回報 · 最近一筆 {when}"
+    return result
+
+
+# 快取：{shop_id: (算好的時間, 標籤 dict)}。存在記憶體裡，伺服器重開就清空（反正 1 分鐘就過期）。
+# 注意：正式站如果開了好幾個程式（worker），每個程式有自己的快取；
+#       某個程式收到新回報只會清掉自己的，其他程式最多晚 1 分鐘才更新。
+_crowd_cache = {}
+
+
+def clear_crowd_cache(shop_id=None):
+    """清掉某間店的快取；不給 shop_id = 全部清掉（測試用）。"""
+    if shop_id is None:
+        _crowd_cache.clear()
+    else:
+        _crowd_cache.pop(int(shop_id), None)
+
+
+def crowd_labels(shop_ids):
+    """一次幫很多間店算即時人潮標籤，回傳 {shop_id: crowd_summary 的結果}。
+
+    做法：快取裡還沒過期的直接用；其他的店「合起來查一次資料庫」（report_store.crowd_since），
+    再分組、各自算 crowd_summary。這樣 20 張卡片只要查 1 次，不是 20 次。"""
+    ids = list(dict.fromkeys(int(i) for i in shop_ids))   # 去掉重複、保留順序
+    clock = time.time()
+    result, missing = {}, []
+    for shop_id in ids:
+        cached = _crowd_cache.get(shop_id)
+        if cached and clock - cached[0] < CROWD_CACHE_SECONDS:
+            result[shop_id] = cached[1]
+        else:
+            missing.append(shop_id)
+    if missing:
+        now = now_utc()
+        since = utc_text(now - timedelta(minutes=CROWD_WINDOW_MINUTES))
+        grouped = {shop_id: [] for shop_id in missing}
+        for row in report_store.crowd_since(missing, since):
+            grouped[row["shop_id"]].append(row)
+        for shop_id in missing:
+            summary = crowd_summary(grouped[shop_id], now)
+            _crowd_cache[shop_id] = (clock, summary)
+            result[shop_id] = summary
+    return result
