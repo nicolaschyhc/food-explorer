@@ -35,6 +35,7 @@ from flask import (
 )
 
 import auth_service
+import chat_service
 import config
 import recommend
 import review_store
@@ -61,6 +62,7 @@ app.config.update(
 )
 auth_service.init_db(config.auth_database_path())
 room_service.init_db(config.auth_database_path())
+chat_service.init_db(config.auth_database_path())   # 好友對話（要在 users 資料表之後建立）
 
 ASSET_DIR = Path(__file__).parent / "assets"   # 吉祥物、logo 等圖片（跟 Streamlit 版共用）
 
@@ -609,7 +611,13 @@ def api_notifications():
         notifications, unread = room_service.get_notifications(
             config.auth_database_path(), g.current_user["id"]
         )
-        return jsonify(success=True, unread=unread, notifications=notifications)
+        # 好友對話的未讀訊息也放進 🔔：每位好友一項。
+        # 這些不會被「全部標成已讀」清掉，要打開那位好友的對話框才算讀過
+        chats = chat_service.get_unread_summary(
+            config.auth_database_path(), g.current_user["id"]
+        )
+        unread += sum(item["count"] for item in chats)
+        return jsonify(success=True, unread=unread, notifications=notifications, chats=chats)
     except sqlite3.Error:
         app.logger.exception("讀取通知時無法存取資料庫")
         return jsonify(success=False, message="暫時無法讀取通知。"), 500
@@ -691,11 +699,26 @@ def friends():
         app.logger.exception("讀取好友資料時無法存取使用者資料庫")
         flash("暫時讀不到好友資料，請稍後再試。")
         requests_list, friends_list, search_results = [], [], []
+    # 好友對話的未讀數：{好友代碼: 幾則}，好友列表每一列的 💬 旁邊會顯示。
+    # 分開 try：就算讀不到未讀數，好友列表也照常顯示
+    try:
+        unread_by_code = {
+            item["friend_code"]: item["count"]
+            for item in chat_service.get_unread_summary(config.auth_database_path(), user_id)
+        }
+    except sqlite3.Error:
+        app.logger.exception("讀取好友未讀訊息數時無法存取使用者資料庫")
+        unread_by_code = {}
 
     response = app.make_response(render_template(
         "friends.html", unauthenticated=False, tab=tab,
         requests_list=requests_list, friends_list=friends_list,
         search_results=search_results, query=query,
+        unread_by_code=unread_by_code,
+        unread_total=sum(unread_by_code.values()),
+        chat_groups=chat_service.QUICK_MESSAGE_GROUPS,
+        chat_emojis=chat_service.EMOJI_MESSAGES,
+        recommend_shop_key=chat_service.RECOMMEND_SHOP_KEY,
     ))
     response.headers["Cache-Control"] = "no-store"
     return response
@@ -715,6 +738,80 @@ def api_presence():
     response = jsonify(success=True)
     response.headers["Cache-Control"] = "no-store"
     return response
+
+
+# ------------------------------------------------------------------
+# 好友對話（點選式訊息）：邏輯在 chat_service.py，畫面在 static/chat.js
+#   GET  /api/chat/<好友代碼>?after=N → 讀訊息（N = 瀏覽器已有的最後一則 id，只拿更新的）
+#   POST /api/chat/<好友代碼>          → 送出一個選項（message_key），推薦店家時再加 shop_id
+#   GET  /api/chat/shops              → 「推薦一間店」的店家清單（只有 id 和店名）
+# 回傳 JSON，並加上 no-store，避免瀏覽器或手機拿到舊的對話
+# ------------------------------------------------------------------
+def no_store_json(status=200, **data):
+    response = jsonify(**data)
+    response.headers["Cache-Control"] = "no-store"
+    return response, status
+
+
+@app.route("/api/chat/shops")
+def api_chat_shops():
+    if not g.current_user:
+        return no_store_json(401, success=False, message="請先登入。")
+    try:
+        df = load_restaurants()
+        shops = [
+            {"id": int(row["shop_id"]), "name": str(row["name"])}
+            for _, row in df.dropna(subset=["shop_id"]).iterrows()
+        ]
+    except Exception:
+        app.logger.exception("讀取推薦店家清單失敗")
+        return no_store_json(500, success=False, message="暫時讀不到店家資料。")
+    return no_store_json(success=True, shops=shops)
+
+
+def chat_shop_name(shop_id):
+    """確認 shop_id 是現有店家，回傳店名；找不到回傳 None。"""
+    try:
+        df = load_restaurants()
+    except Exception:
+        app.logger.exception("推薦店家時讀不到店家資料")
+        raise chat_service.ChatError("暫時讀不到店家資料，請稍後再試。")
+    row = df[pd.to_numeric(df["shop_id"], errors="coerce") == shop_id]
+    return None if row.empty else str(row.iloc[0]["name"])
+
+
+@app.route("/api/chat/<friend_code>", methods=["GET", "POST"])
+def api_chat(friend_code):
+    if not g.current_user:
+        return no_store_json(401, success=False, message="請先登入。")
+    user_id = g.current_user["id"]
+    try:
+        if request.method == "POST":
+            if not valid_csrf_token():
+                return no_store_json(400, success=False, message="表單已過期，請重新整理後再試。")
+            message_key = request.form.get("message_key", "")
+            shop_id, shop_name = None, None
+            if message_key == chat_service.RECOMMEND_SHOP_KEY:
+                shop_id = request.form.get("shop_id", type=int)
+                shop_name = chat_shop_name(shop_id) if shop_id is not None else None
+                if shop_name is None:
+                    raise chat_service.ChatError("找不到這間店，請重新選擇。")
+            sent = chat_service.send_message(
+                config.auth_database_path(), user_id, friend_code,
+                message_key, shop_id, shop_name,
+            )
+            return no_store_json(success=True, sent=sent)   # sent：剛送出的那則訊息
+
+        friend, messages = chat_service.get_conversation(
+            config.auth_database_path(), user_id, friend_code,
+            request.args.get("after", 0, type=int),
+        )
+        return no_store_json(success=True, friend=friend, messages=messages)
+    except chat_service.ChatError as error:
+        return no_store_json(400, success=False, message=str(error))
+    except sqlite3.Error:
+        app.logger.exception("好友對話無法存取使用者資料庫")
+        return no_store_json(500, success=False, message="伺服器暫時無法處理訊息，請稍後再試。")
 
 
 # ------------------------------------------------------------------

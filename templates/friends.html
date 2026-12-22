@@ -16,7 +16,8 @@
       <a class="{% if tab == 'requests' %}active{% endif %}"
          href="{{ url_for('friends', tab='requests') }}">好友邀請</a>
       <a class="{% if tab == 'list' %}active{% endif %}"
-         href="{{ url_for('friends', tab='list') }}">好友列表</a>
+         href="{{ url_for('friends', tab='list') }}">好友列表{% if unread_total %}
+        <span class="chat-unread" aria-label="{{ unread_total }} 則未讀訊息">{{ unread_total }}</span>{% endif %}</a>
       <a class="{% if tab == 'add' %}active{% endif %}"
          href="{{ url_for('friends', tab='add') }}">新增好友</a>
     </nav>
@@ -53,11 +54,19 @@
           {% for person in friends_list %}
             <div class="friend-row">
               <span class="friend-name">{{ person.display_name }} <span>(ID:{{ person.friend_code }})</span></span>
-              {% if person.is_online %}
-                <span class="friend-presence online" role="img" aria-label="在線">✓</span>
-              {% else %}
-                <span class="friend-presence offline" role="img" aria-label="不在線">×</span>
-              {% endif %}
+              <div class="friend-actions">
+                {% if person.is_online %}
+                  <span class="friend-presence online" role="img" aria-label="在線">✓</span>
+                {% else %}
+                  <span class="friend-presence offline" role="img" aria-label="不在線">×</span>
+                {% endif %}
+                {# 💬：打開和這位好友的對話框（static/chat.js）。data-* 屬性把好友代碼、名字交給 JS #}
+                {% set unread = unread_by_code.get(person.friend_code, 0) %}
+                <button class="friend-action chat-open" type="button" data-chat-open
+                        data-friend-code="{{ person.friend_code }}"
+                        data-friend-name="{{ person.display_name }}"
+                        aria-label="和 {{ person.display_name }} 對話{% if unread %}，{{ unread }} 則未讀{% endif %}">💬{% if unread %}<span class="chat-unread" data-chat-unread>{{ unread }}</span>{% endif %}</button>
+              </div>
             </div>
           {% else %}
             <p class="friend-empty">目前還沒有好友。</p>
@@ -90,5 +99,9 @@
       {% endif %}
     </div>
   </section>
+  {% if tab == 'list' %}
+    {% include "_chat_dialog.html" %}
+    <script defer src="{{ url_for('static', filename='chat.js') }}"></script>
+  {% endif %}
 {% endif %}
 {% endblock %}
