@@ -205,6 +205,20 @@ python tools/reviews_admin.py export reviews.csv   # 匯出成 CSV，用 Files �
 - `data/backups/` 裡的舊備份記得偶爾刪掉，免費帳號只有 512 MB
 - 要還原：把備份檔改名成 `reviews.db`，覆蓋 `data/reviews.db`，再到 Web 分頁按 Reload
 
+## 管理人潮回報（處理惡意灌資料）
+
+人潮回報存在 `data/reports.db`，`reports-backup` 會一起備份。發現有人灌假資料時：
+
+```bash
+cd ~/food-explorer && workon nthu-eat
+python tools/reviews_admin.py reports-backup
+python tools/reviews_admin.py crowd-delete 12 "2026-12-22 11:00" "2026-12-22 13:00"   # 台北時間，會先問確定嗎
+```
+
+- ⚠️ `crowd-demo`（插入假資料）**只能在自己電腦用**，正式站不要執行（程式偵測到 PythonAnywhere 也會拒絕）
+- ⚠️ 正式站的 `.env` **不要**加 `CROWD_SKIP_OPEN_CHECK`（那是本機測試用，會讓沒營業的店也能回報）
+- 刪完後網站最多 1 分鐘才會更新標籤（快取）
+
 ## 每個月續期
 
 免費方案的網站大約一個月沒續期就會停止。到 **Web** 分頁，按 **Run until 1 month from today** 就好。可以在行事曆設每月提醒。

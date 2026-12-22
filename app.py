@@ -202,6 +202,20 @@ def shop_card(shop):
     }
 
 
+def attach_crowd(cards):
+    """幫一批店家卡片加上即時人潮標籤（card["crowd"]），回傳同一個 list。
+    report_service.crowd_labels 會「一次查詢」抓出這些店最近 45 分鐘的回報，不是每間店查一次。
+    資料庫讀不到時，標籤就不顯示（card["crowd"] = None），頁面照常能用。"""
+    try:
+        labels = report_service.crowd_labels([c["id"] for c in cards])
+    except Exception:
+        app.logger.exception("讀取人潮標籤失敗")
+        labels = {}
+    for card in cards:
+        card["crowd"] = labels.get(card["id"])
+    return cards
+
+
 def hot_shops(shops, reviews):
     """Hot：評論數 >= HOT_MIN_REVIEWS，先比平均分數、再比評論數，最多 HOT_MAX_SHOPS 間。
     沒有任何店符合時，退回顯示清單最前面的幾間店。（邏輯跟 Streamlit 版相同）"""
@@ -799,7 +813,7 @@ def info():
     unknown_price = int(pd.to_numeric(result["price_min"], errors="coerce").isna().sum())
     return render_template(
         "info.html",
-        shops=[shop_card(s) for _, s in result.head(MAX_CARDS).iterrows()],
+        shops=attach_crowd([shop_card(s) for _, s in result.head(MAX_CARDS).iterrows()]),
         total=len(result), unknown_price=unknown_price,
         **page,
     )
@@ -824,7 +838,7 @@ def shop_detail(shop_id):
     return render_template(
         "shop.html",
         label="Search",
-        shop=shop_card(shop),
+        shop=attach_crowd([shop_card(shop)])[0],
         google=get_place_details(shop.get("place_id")),
         avg=avg, count=count, comments=comments,
         review_error=review_store.last_error(),
@@ -1006,7 +1020,7 @@ def api_recommend_cards():
         rows = [df[df["shop_id"] == i].iloc[0] for i in ids if (df["shop_id"] == i).any()]
         if not rows:
             return jsonify(error="找不到這些店家"), 404
-        cards = [scored_card(row, mode, budget) for row in rows]
+        cards = attach_crowd([scored_card(row, mode, budget) for row in rows])
         if request.args.get("page") == "dice":
             html = render_template("_dice_result.html", shop=cards[0], note=NO_POSITION_NOTE)
         else:

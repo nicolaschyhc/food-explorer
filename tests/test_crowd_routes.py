@@ -104,6 +104,28 @@ class CrowdRoutesTest(unittest.TestCase):
         self.client = food_app.app.test_client()
         self.assertTrue(self.send(level="2").get_json()["success"])
 
+    def test_label_needs_two_devices(self):
+        # 1 個裝置回報：還是「尚無即時回報」
+        self.send(level="3", wait_minutes="10")
+        html = self.client.get("/shop/2").get_data(as_text=True)
+        self.assertIn("尚無即時回報", html)
+        self.assertNotIn("👥 人多", html)   # 只比對「人多」的話，「現在人多嗎？」也會中
+        # 第 2 個裝置（新瀏覽器）回報後，重新整理就出現標籤（送出時會清掉這間店的快取，不用等 1 分鐘）
+        self.client = food_app.app.test_client()
+        self.send(level="3", wait_minutes="20")
+        html = self.client.get("/shop/2").get_data(as_text=True)
+        self.assertIn("👥 人多", html)
+        self.assertIn("排隊約 15 分鐘", html)
+        self.assertIn("2 人回報 · 最近一筆 不到 1 分鐘前", html)
+        # 店家卡片（/info）也看得到同一個標籤
+        self.assertIn("👥 人多", self.client.get("/info?all=1").get_data(as_text=True))
+
+    def test_page_still_works_when_labels_fail(self):
+        with patch("report_service.crowd_labels", side_effect=RuntimeError("資料庫壞了")):
+            response = self.client.get("/shop/2")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("現在人多嗎？", response.get_data(as_text=True))   # 按鈕還在，只是沒有標籤
+
 
 if __name__ == "__main__":
     unittest.main()

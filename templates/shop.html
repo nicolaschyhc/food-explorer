@@ -23,7 +23,7 @@
      {% if shop.closed %}<br>公休：{{ shop.closed }}{% endif %}
      {% if shop.note %}<br>備註：{{ shop.note }}{% endif %}</p>
   {{ shop_map("map-shop", shop.points, 220) }}
-  {{ crowd_box(shop.id) }}
+  {{ crowd_box(shop.id, shop.crowd) }}
   <div class="actions">
     <a class="btn dark" href="{{ shop.map_url }}" target="_blank" rel="noopener">在Google地圖開啟</a>
     <a class="btn outline report-btn" href="{{ url_for('report_shop', shop_id=shop.id) }}">回報資訊有誤</a>

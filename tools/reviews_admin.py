@@ -16,8 +16,21 @@
 
 回報資料庫（data/reports.db，使用者回報系統）也在這裡管理：
     python tools/reviews_admin.py reports-backup  備份 reports.db 到 data/backups/
+                                                  （整個檔案複製，人潮回報也包含在裡面）
     python tools/reviews_admin.py reports-export 回報.csv
                                                   把還沒處理（pending）的回報匯出成 CSV
+
+人潮回報（data/reports.db 的 crowd_reports 資料表）：
+    python tools/reviews_admin.py crowd-delete 12 "2026-12-22 11:00" "2026-12-22 13:00"
+                                                  刪除店家 12 在這段時間（台北時間，含開始、不含結束）的人潮回報
+                                                  （處理惡意灌資料；會先顯示筆數、問你確定嗎）
+    python tools/reviews_admin.py crowd-demo 12 --local
+                                                  ⚠️ 只在自己電腦用：對店家 12 插入 4 筆假的人潮回報（4 個假裝置）
+    python tools/reviews_admin.py crowd-demo 12 --local 6 --level 3
+                                                  插入 6 筆、全部是「擠」（level 1 = 空、2 = 普通、3 = 擠）
+    python tools/reviews_admin.py crowd-clear-demo
+                                                  刪除所有 demo 假資料（device_hash 是 demo- 開頭的）
+    注意：網站會把人潮標籤快取 1 分鐘，用這些指令改完資料後，最多等 1 分鐘重新整理才會看到變化。
 
 匯入可以重複執行：已經在資料庫裡的評論會自動略過，不會變成兩份。
 """
@@ -28,11 +41,16 @@ from pathlib import Path
 # 把上一層（專案根目錄）加進搜尋路徑，才 import 得到 review_store.py、config.py。
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+import os  # noqa: E402
+import random  # noqa: E402
+from datetime import datetime, timedelta  # noqa: E402
+
 import pandas as pd  # noqa: E402（noqa：告訴檢查工具「import 不在檔案最上面是故意的」）
 
 import config  # noqa: E402
 import report_store  # noqa: E402
 import review_store  # noqa: E402
+from time_utils import TAIPEI, now_utc, utc_text  # noqa: E402
 
 
 def show(df):
@@ -125,10 +143,90 @@ def cmd_reports_export(args):
     print(f"已匯出 {report_store.export_pending_csv(args[0])} 筆待處理回報到 {args[0]}")
 
 
+# ------------------------------------------------------------------
+# 人潮回報
+# ------------------------------------------------------------------
+DEMO_PREFIX = "demo-"            # demo 假資料的 device_hash 開頭，crowd-clear-demo 靠它一次清掉
+TIME_INPUT_FORMAT = "%Y-%m-%d %H:%M"
+
+
+def taipei_input_to_utc_text(text):
+    """把管理員打的台北時間（"2026-12-22 11:00"）轉成資料庫用的 UTC 文字；格式不對就結束程式。"""
+    try:
+        dt = datetime.strptime(text, TIME_INPUT_FORMAT).replace(tzinfo=TAIPEI)
+    except ValueError:
+        raise SystemExit(f"時間格式要像 \"2026-12-22 11:00\"（台北時間），你打的是：{text}")
+    return utc_text(dt)
+
+
+def cmd_crowd_delete(args):
+    if len(args) != 3 or not args[0].isdigit():
+        raise SystemExit('用法：python tools/reviews_admin.py crowd-delete 店家代號 "開始時間" "結束時間"\n'
+                         '例如：python tools/reviews_admin.py crowd-delete 12 "2026-12-22 11:00" "2026-12-22 13:00"')
+    shop_id = int(args[0])
+    start, end = taipei_input_to_utc_text(args[1]), taipei_input_to_utc_text(args[2])
+    if start >= end:
+        raise SystemExit("開始時間要比結束時間早")
+    count = report_store.count_crowd_between(shop_id, start, end)
+    if count == 0:
+        print("這段時間沒有這間店的人潮回報")
+        return
+    print(f"店家 {shop_id} 在 {args[1]} ～ {args[2]}（台北時間）共有 {count} 筆人潮回報")
+    if input("確定要全部刪除嗎？建議先跑 reports-backup 備份。刪除後無法復原（y/N）：").strip().lower() != "y":
+        print("已取消")
+        return
+    print(f"已刪除 {report_store.delete_crowd_between(shop_id, start, end)} 筆")
+
+
+def running_on_server():
+    """看起來是不是在 PythonAnywhere 上執行（它會設定這些環境變數）。"""
+    return any(os.environ.get(name) for name in ("PYTHONANYWHERE_DOMAIN", "PYTHONANYWHERE_SITE"))
+
+
+def cmd_crowd_demo(args):
+    """插入假的人潮回報，練習 demo 用。只能在自己電腦用：正式站的標籤會被假資料影響。"""
+    usage = "用法：python tools/reviews_admin.py crowd-demo 店家代號 --local [筆數] [--level 1~3]"
+    if "--local" not in args:
+        raise SystemExit("這個指令會插入假資料，只能在自己電腦上用。確定是本機的話，加上 --local。\n" + usage)
+    if running_on_server():
+        raise SystemExit("偵測到正在 PythonAnywhere 上執行，正式站不能插入假資料。")
+    args = [a for a in args if a != "--local"]
+    level = None
+    if "--level" in args:
+        i = args.index("--level")
+        if i + 1 >= len(args) or args[i + 1] not in ("1", "2", "3"):
+            raise SystemExit("--level 後面要接 1、2 或 3")
+        level = int(args[i + 1])
+        del args[i:i + 2]
+    if not args or not args[0].isdigit():
+        raise SystemExit(usage)
+    shop_id = int(args[0])
+    count = int(args[1]) if len(args) > 1 and args[1].isdigit() else 4
+    count = max(1, min(count, 20))
+
+    # 每筆用不同的假裝置，時間分散在最近 2～40 分鐘（都在 45 分鐘內，標籤算得到），大約一半有填排隊分鐘
+    now = now_utc()
+    tag = now.strftime("%H%M%S")   # 每次執行的假裝置名稱不一樣，重複執行也算不同人
+    for n in range(count):
+        minutes_ago = random.randint(2, 40)
+        report_store.add_crowd(
+            shop_id, level or random.randint(1, 3), f"{DEMO_PREFIX}{tag}-{n + 1}",
+            wait_minutes=random.choice([None, 5, 10, 15, 20]),
+            created_at=utc_text(now - timedelta(minutes=minutes_ago)),
+        )
+    print(f"已對店家 {shop_id} 插入 {count} 筆假的人潮回報。打開 /shop/{shop_id}，最多等 1 分鐘重新整理就會看到標籤。")
+    print("練習完記得清掉：python tools/reviews_admin.py crowd-clear-demo")
+
+
+def cmd_crowd_clear_demo(args):
+    print(f"已刪除 {report_store.delete_crowd_by_prefix(DEMO_PREFIX)} 筆 demo 假資料")
+
+
 COMMANDS = {
     "list": cmd_list, "delete": cmd_delete, "import-csv": cmd_import_csv,
     "import-sheet": cmd_import_sheet, "export": cmd_export, "backup": cmd_backup,
     "reports-backup": cmd_reports_backup, "reports-export": cmd_reports_export,
+    "crowd-delete": cmd_crowd_delete, "crowd-demo": cmd_crowd_demo, "crowd-clear-demo": cmd_crowd_clear_demo,
 }
 
 if __name__ == "__main__":

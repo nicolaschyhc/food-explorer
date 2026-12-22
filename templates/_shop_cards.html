@@ -32,8 +32,8 @@
 
     {{ shop_map("map-" ~ shop.id, shop.points, 200) }}
 
-    {# 人潮回報：「現在人多嗎？」（static/crowd.js） #}
-    {{ crowd_box(shop.id) }}
+    {# 即時人潮標籤 + 人潮回報按鈕（_crowd.html、static/crowd.js） #}
+    {{ crowd_box(shop.id, shop.crowd) }}
 
     <div class="actions">
       <a class="btn dark" href="{{ url_for('shop_detail', shop_id=shop.id) }}">
