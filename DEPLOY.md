@@ -142,6 +142,21 @@ from app import app as application  # PythonAnywhere 規定變數名稱要叫 ap
 - [ ] 評分留言頁看得到搬過來的舊評論
 - [ ] 送出一則測試評論，在 Bash console 用 `python tools/reviews_admin.py list` 看得到它，再用 `python tools/reviews_admin.py delete 編號` 刪掉
 - [ ] 骰子頁的「🎡 加權轉盤」會轉、停下後顯示店家；店家資訊頁的「✨ 幫我推薦」會列出依分數排序的店
+- [ ] 管理員能進回報後台（步驟見下面「設定管理員帳號」）
+
+### 設定管理員帳號
+
+本機電腦註冊的帳號存在自己電腦的 `data/users.sqlite3`，**不會跟著上傳**，所以網站上要重新註冊一次：
+
+1. 打開 `https://你的帳號.pythonanywhere.com/register`，用 `.env` 裡 `ADMIN_USERNAMES` 寫的**使用者名稱**註冊（不是顯示名稱；不分大小寫），密碼自己設
+2. 登入後，每頁最下面會出現「**回報後台**」，點進去就是 `/admin/reports`
+3. 沒看到的話檢查：
+   - `.env` 的 `ADMIN_USERNAMES` 有沒有拼對
+   - 改完 `.env` 有沒有到 Web 分頁按 **Reload**（程式只在啟動時讀一次 `.env`）
+   - 登入的是不是那個使用者名稱
+4. 之後要新增管理員：在 `.env` 改成 `ADMIN_USERNAMES=帳號1,帳號2` → 按 **Reload** → 請那位組員用該帳號註冊、登入
+
+> `SECRET_KEY` 一定要在 `.env` 填自己的亂碼。沒填時程式會改用開發用的預設值 `dev-only-change-me`，網站能開，但這串字大家都看得到，別人可以偽造登入狀態。
 
 **出現錯誤（Something went wrong）時**：Web 分頁的 **Log files** → 打開 **Error log**，看最下面幾行，把錯誤訊息貼給 Claude 問。
 

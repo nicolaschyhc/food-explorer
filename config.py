@@ -92,7 +92,9 @@ def service_account():
 
 def secret_key():
     """Flask 用來保護 session 的密鑰。部署時一定要在 .env 設 SECRET_KEY。"""
-    return os.environ.get("SECRET_KEY", "dev-only-change-me")
+    # 用 or 而不是 get 的預設值：.env 裡寫了「SECRET_KEY=」但沒填時，讀到的是空字串 ""，
+    # get 的預設值不會生效，Flask 會因為沒有密鑰而每頁都出錯；用 or 才會把空字串也當成「沒設定」。
+    return os.environ.get("SECRET_KEY") or "dev-only-change-me"
 
 
 def auth_database_path():
