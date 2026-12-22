@@ -19,13 +19,15 @@
 - review_store.py：評論的儲存層（SQLite）
 - recommend.py：加權推薦裡不需要位置的部分（評價、預算符合度、模式權重），不含畫面
 - places_api.py：Google Places API 即時資訊
-- templates/：HTML 模板（base.html 共用外框，_map.html 共用地圖，_review_card.html 評論卡片）
+- chat_service.py：好友對話（點選式訊息）的邏輯；訊息選項、表情列表在檔案上方，資料存 users.sqlite3 的 friend_messages，只保留 30 天
+- templates/：HTML 模板（base.html 共用外框，_map.html 共用地圖，_review_card.html 評論卡片，_chat_dialog.html 好友對話框）
 - static/style.css：全站樣式
 - static/geo.js：定位與距離的共用工具（window.FoodGeo），base.html 每頁都會載入
 - static/info.js：/info 的定位按鈕和「離我最近」排序
 - static/recommend.js：推薦分數的瀏覽器計算（window.FoodRec：距離符合度、加總、排名、轉盤權重）和「幫我推薦」按鈕
 - static/wheel.js：/dice 的轉盤（畫轉盤、動畫、抽籤）
 - static/map3d.js：/map 的 3D 地圖（MapLibre）；static/map.js 是其他頁面的 Leaflet 小地圖，兩者無關
+- static/chat.js：好友列表的對話框（上拉選單送訊息、每 5 秒抓新訊息）；訊息一律用 textContent 顯示
 - static/sw.js：service worker（快取、離線頁面）
 - tools/：工具腳本（reviews_admin.py 管理評論資料庫，其他是一次性工具）
 - tests/：自動測試（`python -m unittest discover -s tests`）
