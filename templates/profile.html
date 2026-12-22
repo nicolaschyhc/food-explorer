@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+
+{% block title %}個人資料｜NTHU EAT{% endblock %}
+{% block header %}
+<header class="top profile-top">
+  <button class="menu-toggle" type="button" aria-controls="site-menu"
+          aria-expanded="false" aria-label="開啟導覽選單">☰</button>
+  <a class="btn outline home-btn" href="{{ url_for('home') }}">🏠 首頁</a>
+</header>
+{% endblock %}
+
+{% block content %}
+<section class="profile-page" aria-labelledby="profile-title">
+  <h1 class="profile-heading" id="profile-title">個人資料</h1>
+
+  <div class="profile-card">
+    <div class="profile-avatar" aria-hidden="true">🐼</div>
+    <p class="profile-name">{{ current_user.display_name }}</p>
+    <dl class="profile-details">
+      <div>
+        <dt>ID</dt>
+        <dd>{{ current_user.friend_code }}</dd>
+      </div>
+      <div>
+        <dt>好友數量</dt>
+        <dd>{{ friend_count }}</dd>
+      </div>
+    </dl>
+
+    <details class="profile-setting">
+      <summary>變更顯示名稱</summary>
+      <form method="post" action="{{ url_for('profile') }}" class="profile-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="action" value="display_name">
+        <label for="profile-display-name">顯示名稱</label>
+        <input id="profile-display-name" name="display_name" type="text"
+               value="{{ current_user.display_name }}" required>
+        <button class="btn profile-save" type="submit">儲存名稱</button>
+      </form>
+    </details>
+
+    <details class="profile-setting">
+      <summary>變更密碼</summary>
+      <form method="post" action="{{ url_for('profile') }}" class="profile-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="action" value="password">
+        <label for="current-password">目前密碼</label>
+        <div class="password-field">
+          <input id="current-password" name="current_password" type="password"
+                 autocomplete="current-password" required>
+          <button class="password-toggle" type="button" data-password-toggle="current-password"
+                  aria-label="顯示目前密碼" aria-pressed="false">顯示</button>
+        </div>
+        <label for="new-password">新密碼</label>
+        <div class="password-field">
+          <input id="new-password" name="new_password" type="password"
+                 minlength="8" autocomplete="new-password" required>
+          <button class="password-toggle" type="button" data-password-toggle="new-password"
+                  aria-label="顯示新密碼" aria-pressed="false">顯示</button>
+        </div>
+        <label for="confirm-new-password">確認新密碼</label>
+        <div class="password-field">
+          <input id="confirm-new-password" name="confirm_password" type="password"
+                 minlength="8" autocomplete="new-password" required>
+          <button class="password-toggle" type="button" data-password-toggle="confirm-new-password"
+                  aria-label="顯示確認新密碼" aria-pressed="false">顯示</button>
+        </div>
+        <button class="btn profile-save" type="submit">儲存密碼</button>
+      </form>
+    </details>
+
+    <form method="post" action="{{ url_for('logout') }}" class="profile-logout">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn profile-logout-button" type="submit">登出</button>
+    </form>
+  </div>
+</section>
+<script defer src="{{ url_for('static', filename='auth.js') }}"></script>
+{% endblock %}

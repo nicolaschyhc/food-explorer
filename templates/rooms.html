@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+
+{% block title %}房間投票｜NTHU EAT{% endblock %}
+{% block header %}
+<header class="top room-top">
+  <div class="brand-group">
+    <button class="menu-toggle" type="button" aria-controls="site-menu"
+            aria-expanded="false" aria-label="開啟導覽選單">☰</button>
+  </div>
+  {% if current_user %}
+    <div class="room-header-actions">
+      <a class="room-friend-link" href="{{ url_for('friends') }}" aria-label="加好友">＋</a>
+      <button class="room-bell" type="button" data-notification-bell aria-label="通知">
+        🔔<span class="notification-badge" data-notification-count hidden>0</span>
+      </button>
+      <a class="btn outline home-btn" href="{{ url_for('home') }}">🏠 首頁</a>
+    </div>
+  {% endif %}
+</header>
+{% endblock %}
+
+{% block content %}
+{% if unauthenticated %}
+  <section class="room-empty-auth">
+    <div class="room-empty-icon">🗳️</div>
+    <h1>尚未登入，請先登入帳號</h1>
+    <a class="btn room-primary" href="{{ url_for('register') }}">創建帳號</a>
+  </section>
+{% else %}
+  <section class="rooms-page" aria-labelledby="rooms-title">
+    <div class="rooms-title-row">
+      <h1 id="rooms-title">我的房間</h1>
+      <button class="room-create-button" type="button"
+              data-open-create aria-label="建立房間">＋</button>
+    </div>
+
+    {% if invites %}
+      <div class="room-invites">
+        <h2>房間邀請</h2>
+        {% for invite in invites %}
+          <article class="room-invite-card">
+            <div>
+              <strong>{{ invite.room_name }}</strong>
+              <p>{{ invite.host_name }} 邀請你加入</p>
+            </div>
+            <div class="room-invite-actions">
+              <form method="post" action="{{ url_for('rooms') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="action" value="accept_invite">
+                <input type="hidden" name="invite_id" value="{{ invite.id }}">
+                <button class="room-accept" type="submit" aria-label="接受邀請">✓ 接受</button>
+              </form>
+              <form method="post" action="{{ url_for('rooms') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="action" value="decline_invite">
+                <input type="hidden" name="invite_id" value="{{ invite.id }}">
+                <button class="room-decline" type="submit" aria-label="婉拒邀請">× 婉拒</button>
+              </form>
+            </div>
+          </article>
+        {% endfor %}
+      </div>
+    {% endif %}
+
+    <div class="room-list">
+      {% for room in rooms_list %}
+        <a class="room-card" href="{{ url_for('room_detail', room_id=room.id) }}">
+          <div>
+            <h2>{{ room.name }}</h2>
+            <p>{{ room.member_count }}/20 位成員</p>
+          </div>
+          <span class="room-status {% if room.has_active_poll %}active{% endif %}">
+            {{ "投票中" if room.has_active_poll else "等待投票" }}
+          </span>
+        </a>
+      {% else %}
+        <div class="room-empty">
+          <div aria-hidden="true">🍽️</div>
+          <p>還沒有房間，按右上角 ＋ 建立第一個房間。</p>
+        </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  <dialog class="room-dialog" data-create-dialog>
+    <form method="post" action="{{ url_for('rooms') }}">
+      <div class="room-dialog-head">
+        <h2>建立房間</h2>
+        <button type="button" class="room-dialog-close" data-close-create aria-label="關閉">×</button>
+      </div>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="action" value="create">
+      <label for="room-name">房間名稱</label>
+      <input id="room-name" name="name" maxlength="30" required placeholder="例如：週三午餐">
+      <button class="btn room-primary" type="submit">建立房間</button>
+    </form>
+  </dialog>
+
+  <aside class="notification-panel" data-notification-panel hidden>
+    <div class="notification-head">
+      <strong>通知</strong>
+      <button type="button" data-close-notifications aria-label="關閉">×</button>
+    </div>
+    <div data-notification-list>
+      <p class="room-loading">載入中…</p>
+    </div>
+  </aside>
+  <script defer src="{{ url_for('static', filename='rooms.js') }}"></script>
+{% endif %}
+{% endblock %}

@@ -72,6 +72,14 @@ p { margin: 4px 0; }
 }
 .btn.dark:hover { background: #444; }
 .home-btn { min-height: 2.4rem; }
+.profile-button {
+  display: grid; place-items: center; width: 58px; min-height: 58px;
+  padding: 4px 3px 3px; border: 2px solid var(--text); border-radius: 18px;
+  background: #fff; color: var(--text); text-decoration: none;
+  font-size: .72rem; font-weight: 900; line-height: 1;
+  box-shadow: 3px 3px 0 var(--text);
+}
+.profile-panda { font-size: 1.55rem; line-height: 1; }
 .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 
 /* ---------- 首頁 ---------- */
@@ -106,6 +114,218 @@ p { margin: 4px 0; }
 .auth-status:empty { display: none; }
 .auth-submit { width: 100%; background: #1769e0; color: #fff; }
 .auth-submit:hover { background: #0e57c2; }
+
+/* ---------- 個人資料頁 ---------- */
+.profile-top { margin-bottom: 18px; }
+.profile-page { width: min(100%, 390px); margin: 0 auto; }
+.profile-heading {
+  margin: 8px 0 12px; text-align: center; font-family: serif;
+  font-size: 1.35rem; letter-spacing: 1px;
+}
+.profile-card {
+  min-height: 520px; padding: 28px 24px 24px; border-radius: 4px;
+  background: #fff; box-shadow: 0 8px 24px rgb(0 0 0 / 8%);
+}
+.profile-avatar {
+  display: grid; place-items: center; width: 112px; height: 112px;
+  margin: 0 auto 10px; border-radius: 50%; background: #e0e5ff;
+  font-size: 4.2rem; line-height: 1;
+}
+.profile-name { margin: 8px 0 16px; text-align: center; font-size: 1.15rem; font-weight: 900; }
+.profile-details { display: grid; gap: 8px; margin: 0 0 18px; }
+.profile-details div {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 10px 12px; border-radius: 12px; background: #f4f1dd;
+}
+.profile-details dt { font-weight: 800; }
+.profile-details dd { margin: 0; font-weight: 700; }
+.profile-setting {
+  margin-top: 10px; border: 2px solid var(--text); border-radius: 999px;
+  overflow: hidden; background: #fff;
+}
+.profile-setting summary {
+  min-height: 44px; padding: 9px 14px; text-align: center;
+  font-weight: 800; cursor: pointer; list-style: none;
+}
+.profile-setting summary::-webkit-details-marker { display: none; }
+.profile-setting[open] { border-radius: 18px; }
+.profile-setting[open] summary { border-bottom: 1px solid #bbb; }
+.profile-form { display: grid; gap: 8px; padding: 14px; }
+.profile-form label { font-size: .88rem; font-weight: 800; }
+.profile-form input {
+  min-height: 42px; width: 100%; border: 1px solid #777; border-radius: 12px;
+  padding: 0 12px; background: #fff !important; color: #111 !important;
+  -webkit-text-fill-color: #111 !important; caret-color: #111;
+  font: inherit;
+}
+.profile-form .password-field input {
+  padding-right: 58px; background: #fff !important; color: #111 !important;
+  -webkit-text-fill-color: #111 !important; caret-color: #111;
+  -webkit-text-security: disc;
+}
+.profile-form .password-field input[type="text"] {
+  -webkit-text-security: none;
+}
+.profile-form .password-toggle { color: #111; }
+.profile-save { margin-top: 4px; background: #1769e0; color: #fff; }
+.profile-save:hover { background: #0e57c2; }
+.profile-logout { display: flex; justify-content: center; margin-top: 24px; }
+.profile-logout-button {
+  min-width: 150px; border: 2px solid var(--text); background: #fff;
+}
+
+/* ---------- 房間投票 ---------- */
+.room-top { align-items: center; margin-bottom: 10px; }
+.room-header-actions { display: flex; align-items: center; gap: 8px; }
+.room-friend-link, .room-bell {
+  display: inline-grid; place-items: center; position: relative;
+  width: 44px; height: 44px; border: 2px solid var(--text); border-radius: 50%;
+  background: #fff; color: var(--text); font: inherit; font-size: 1.2rem;
+  font-weight: 900; text-decoration: none; cursor: pointer;
+}
+.notification-badge {
+  position: absolute; top: -6px; right: -6px; display: grid; place-items: center;
+  min-width: 20px; height: 20px; padding: 0 4px; border-radius: 999px;
+  background: #c84747; color: #fff; font-size: .72rem;
+}
+.room-empty-auth { max-width: 390px; margin: 90px auto 0; text-align: center; }
+.room-empty-icon { font-size: 4rem; }
+.rooms-page, .room-detail-page, .poll-create-page { max-width: 720px; margin: 0 auto; }
+.rooms-title-row, .room-detail-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+}
+.rooms-title-row h1, .room-detail-head h1, .poll-create-page h1 { margin: 0; }
+.room-create-button {
+  width: 52px; height: 52px; border: 2px solid var(--text); border-radius: 50%;
+  background: var(--cream); color: var(--text); font: inherit; font-size: 1.8rem; cursor: pointer;
+  box-shadow: 3px 3px 0 var(--text);
+}
+.room-invites { display: grid; gap: 8px; margin: 18px 0; }
+.room-invite-card {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 12px; border-radius: 14px; background: #fff; box-shadow: 0 4px 14px rgb(0 0 0 / 8%);
+}
+.room-invite-card p { color: #666; }
+.room-invite-actions { display: flex; gap: 6px; }
+.room-invite-actions form { margin: 0; }
+.room-invite-actions button {
+  min-height: 44px; border: 2px solid var(--text); border-radius: 999px;
+  background: #fff; font: inherit; font-weight: 800; cursor: pointer;
+}
+.room-accept { color: #16873a; }
+.room-decline { color: #b52b2b; }
+.room-list { display: grid; gap: 12px; margin-top: 18px; }
+.room-card {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  min-height: 92px; padding: 16px; border: 2px solid var(--text); border-radius: 18px;
+  background: #fff; text-decoration: none; box-shadow: 0 5px 0 rgb(43 43 43 / 12%);
+}
+.room-card h2 { margin: 0; }
+.room-card p { color: #666; }
+.room-status { flex: 0 0 auto; padding: 6px 10px; border-radius: 999px; background: #eee; font-weight: 800; }
+.room-status.active { background: #dff3df; color: #16873a; }
+.room-empty {
+  padding: 28px 14px; border-radius: 16px; background: rgb(255 255 255 / 75%);
+  text-align: center; color: #666;
+}
+.room-empty div { font-size: 2.5rem; }
+.room-primary { background: #1769e0; color: #fff; }
+.room-primary:hover { background: #0e57c2; }
+.room-secondary { border: 2px solid var(--text); background: #fff; color: var(--text); }
+.room-dialog {
+  width: min(390px, calc(100vw - 32px)); border: 2px solid var(--text); border-radius: 18px;
+  background: #fff; color: var(--text); box-shadow: 0 14px 40px rgb(0 0 0 / 22%);
+}
+.room-dialog::backdrop { background: rgb(43 43 43 / 45%); }
+.room-dialog form { display: grid; gap: 10px; }
+.room-dialog-head { display: flex; justify-content: space-between; align-items: center; }
+.room-dialog-head h2 { margin: 0; }
+.room-dialog-close {
+  width: 44px; height: 44px; border: 0; border-radius: 50%; background: var(--cream);
+  font: inherit; font-size: 1.4rem; cursor: pointer;
+}
+.room-dialog input[type="text"], .room-dialog input[name="name"] {
+  min-height: 44px; border: 1px solid #777; border-radius: 12px; padding: 0 12px; font: inherit;
+}
+.room-friend-picker { display: grid; gap: 8px; max-height: 260px; overflow-y: auto; }
+.room-friend-picker label {
+  display: flex; align-items: center; gap: 8px; min-height: 44px;
+  padding: 8px 10px; border-radius: 10px; background: #f4f1dd;
+}
+.notification-panel {
+  position: fixed; z-index: 1002; top: 68px; right: max(12px, calc((100vw - 430px) / 2));
+  width: min(360px, calc(100vw - 24px)); max-height: 60dvh; overflow-y: auto;
+  border: 2px solid var(--text); border-radius: 16px; background: #fff;
+  box-shadow: 0 10px 30px rgb(0 0 0 / 20%);
+}
+.notification-head { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; border-bottom: 1px solid #ddd; }
+.notification-head button { width: 44px; height: 44px; border: 0; border-radius: 50%; background: var(--cream); font: inherit; }
+.notification-item { display: block; padding: 12px; border-bottom: 1px solid #eee; text-decoration: none; }
+.room-member-count { flex: 0 0 auto; padding: 6px 10px; border-radius: 999px; background: #fff; font-weight: 800; }
+.room-avatar-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; }
+.room-avatar {
+  display: grid; place-items: center; position: relative; width: 52px; height: 52px;
+  border: 2px solid var(--text); border-radius: 50%; background: #e0e5ff; font-size: 1.7rem;
+}
+.room-avatar span {
+  position: absolute; right: -2px; bottom: -5px; display: grid; place-items: center;
+  width: 20px; height: 20px; border: 1px solid var(--text); border-radius: 50%;
+  background: #fff; font-size: .7rem;
+}
+.room-host-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
+.room-polls { display: grid; gap: 14px; }
+.poll-card { padding: 16px; border-radius: 18px; background: #fff; box-shadow: 0 5px 18px rgb(0 0 0 / 8%); }
+.poll-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.poll-head h2 { margin: 6px 0 0; }
+.poll-status { display: inline-block; padding: 4px 8px; border-radius: 999px; background: #eee; font-size: .8rem; font-weight: 800; }
+.poll-status.active { background: #dff3df; color: #16873a; }
+.poll-status.closed { background: #f2e2cf; color: #7a4e13; }
+.poll-voted { margin: 10px 0; color: #666; }
+.poll-winner { margin: 12px 0; padding: 14px; border-radius: 14px; background: #fff4c8; text-align: center; }
+.poll-winner span, .poll-winner strong { display: block; }
+.no-consensus { color: #7a4e13; font-weight: 900; }
+.poll-options { display: grid; gap: 10px; }
+.poll-option { padding: 12px; border: 1px solid #ddd; border-radius: 14px; }
+.poll-shop-name { font-weight: 900; color: var(--text); }
+.poll-option p { color: #666; }
+.poll-counts { display: flex; gap: 8px; margin: 8px 0; }
+.approve-count, .reject-count { min-height: 34px; display: inline-flex; align-items: center; padding: 4px 8px; border-radius: 999px; font-weight: 800; }
+.approve-count { background: #daf3df; color: #167638; }
+.reject-count { background: #f7dede; color: #ad2929; }
+.poll-vote-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.poll-vote {
+  min-height: 44px; border: 2px solid var(--text); border-radius: 999px;
+  background: #fff; font: inherit; font-weight: 900; cursor: pointer;
+}
+.poll-vote.approve { color: #167638; }
+.poll-vote.reject { color: #ad2929; }
+.poll-vote[aria-pressed="true"].approve { background: #daf3df; }
+.poll-vote[aria-pressed="true"].reject { background: #f7dede; }
+.poll-vote-loading { opacity: .55; }
+.poll-close { width: 100%; margin-top: 12px; background: #c84747; color: #fff; }
+.room-leave { display: flex; width: 100%; margin-top: 16px; border: 2px solid var(--text); background: #fff; }
+.poll-tie { margin: 10px 0; }
+.poll-tie form { display: grid; gap: 8px; margin-top: 8px; }
+.poll-create-page form:not(.poll-shop-search) { display: grid; gap: 10px; margin-top: 14px; }
+.poll-create-page input[name="title"], .poll-create-page input[name="meal_time"],
+.poll-create-page textarea, .poll-shop-search input {
+  width: 100%; min-height: 44px; border: 1px solid #777; border-radius: 12px;
+  padding: 8px 12px; background: #fff; color: #111; font: inherit;
+}
+.poll-shop-search { display: flex; gap: 8px; margin: 14px 0; }
+.poll-shop-options { display: grid; gap: 8px; max-height: 360px; overflow-y: auto; }
+.poll-shop-option {
+  display: grid; grid-template-columns: 24px 1fr auto; align-items: center; gap: 8px;
+  min-height: 64px; padding: 8px 10px; border: 1px solid #ddd; border-radius: 12px; background: #fff;
+}
+.poll-shop-option small { display: block; color: #666; }
+.poll-shop-option a { color: #1769e0; font-weight: 800; }
+.poll-start { width: 100%; margin-top: 8px; }
+
+@media (min-width: 768px) {
+  .room-detail-page { max-width: 820px; }
+  .room-polls { grid-template-columns: 1fr; }
+}
 
 /* ---------- 搜尋框、標籤列 ---------- */
 .search {

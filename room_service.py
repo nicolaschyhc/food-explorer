@@ -1,0 +1,605 @@
+"""房間投票的資料與權限邏輯；不處理 Flask 畫面。"""
+import sqlite3
+from pathlib import Path
+
+
+class RoomError(ValueError):
+    """房間操作不符合權限或資料規則。"""
+
+
+def _connect(database_path):
+    connection = sqlite3.connect(str(database_path), timeout=10)
+    connection.row_factory = sqlite3.Row
+    connection.execute("PRAGMA foreign_keys = ON")
+    connection.execute("PRAGMA busy_timeout = 10000")
+    return connection
+
+
+def init_db(database_path):
+    """建立房間投票資料表；已存在的資料不會被刪除。"""
+    path = Path(database_path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    connection = _connect(path)
+    try:
+        connection.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS rooms (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                host_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+            );
+            CREATE TABLE IF NOT EXISTS room_members (
+                room_id INTEGER NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                joined_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+                PRIMARY KEY (room_id, user_id)
+            );
+            CREATE TABLE IF NOT EXISTS room_invites (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                room_id INTEGER NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+                invitee_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                status TEXT NOT NULL DEFAULT 'pending'
+                    CHECK (status IN ('pending', 'accepted', 'declined')),
+                created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+                responded_at TEXT,
+                UNIQUE (room_id, invitee_id)
+            );
+            CREATE TABLE IF NOT EXISTS polls (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                room_id INTEGER NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+                title TEXT NOT NULL,
+                meal_time TEXT,
+                note TEXT,
+                status TEXT NOT NULL DEFAULT 'draft'
+                    CHECK (status IN ('draft', 'active', 'closed')),
+                winner_store_id INTEGER,
+                created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+                closed_at TEXT
+            );
+            CREATE TABLE IF NOT EXISTS poll_options (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                poll_id INTEGER NOT NULL REFERENCES polls(id) ON DELETE CASCADE,
+                store_id INTEGER NOT NULL,
+                UNIQUE (poll_id, store_id)
+            );
+            CREATE TABLE IF NOT EXISTS votes (
+                option_id INTEGER NOT NULL REFERENCES poll_options(id) ON DELETE CASCADE,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                choice TEXT NOT NULL CHECK (choice IN ('approve', 'reject')),
+                updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+                PRIMARY KEY (option_id, user_id)
+            );
+            CREATE TABLE IF NOT EXISTS notifications (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                type TEXT NOT NULL CHECK (type IN ('room_invite', 'poll_started', 'poll_closed')),
+                room_id INTEGER REFERENCES rooms(id) ON DELETE CASCADE,
+                poll_id INTEGER REFERENCES polls(id) ON DELETE CASCADE,
+                message TEXT NOT NULL,
+                read_at TEXT,
+                created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+            );
+            CREATE INDEX IF NOT EXISTS idx_room_members_user ON room_members(user_id);
+            CREATE INDEX IF NOT EXISTS idx_room_invites_invitee ON room_invites(invitee_id, status);
+            CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, read_at, created_at);
+            """
+        )
+        connection.commit()
+    finally:
+        connection.close()
+
+
+def _room(connection, room_id):
+    return connection.execute("SELECT * FROM rooms WHERE id = ?", (room_id,)).fetchone()
+
+
+def _is_member(connection, room_id, user_id):
+    return connection.execute(
+        "SELECT 1 FROM room_members WHERE room_id = ? AND user_id = ?",
+        (room_id, user_id),
+    ).fetchone() is not None
+
+
+def _member_count(connection, room_id):
+    row = connection.execute(
+        "SELECT COUNT(*) AS n FROM room_members WHERE room_id = ?", (room_id,)
+    ).fetchone()
+    return row["n"]
+
+
+def create_room(database_path, host_id, name):
+    name = (name or "").strip()
+    if not name:
+        raise RoomError("請輸入房間名稱。")
+    if len(name) > 30:
+        raise RoomError("房間名稱最多 30 字。")
+    connection = _connect(database_path)
+    try:
+        connection.execute("BEGIN IMMEDIATE")
+        cursor = connection.execute(
+            "INSERT INTO rooms (name, host_id) VALUES (?, ?)",
+            (name, host_id),
+        )
+        room_id = cursor.lastrowid
+        connection.execute(
+            "INSERT INTO room_members (room_id, user_id) VALUES (?, ?)",
+            (room_id, host_id),
+        )
+        connection.commit()
+        return room_id
+    except Exception:
+        connection.rollback()
+        raise
+    finally:
+        connection.close()
+
+
+def get_rooms(database_path, user_id):
+    connection = _connect(database_path)
+    try:
+        rows = connection.execute(
+            """
+            SELECT r.id, r.name, r.host_id,
+                   (SELECT COUNT(*) FROM room_members m WHERE m.room_id = r.id) AS member_count,
+                   EXISTS (
+                       SELECT 1 FROM polls p
+                       WHERE p.room_id = r.id AND p.status = 'active'
+                   ) AS has_active_poll
+            FROM rooms r
+            JOIN room_members m ON m.room_id = r.id
+            WHERE m.user_id = ?
+            ORDER BY r.created_at DESC, r.id DESC
+            """,
+            (user_id,),
+        ).fetchall()
+        pending = connection.execute(
+            """
+            SELECT i.id, i.room_id, r.name AS room_name, u.display_name AS host_name
+            FROM room_invites i
+            JOIN rooms r ON r.id = i.room_id
+            JOIN users u ON u.id = r.host_id
+            WHERE i.invitee_id = ? AND i.status = 'pending'
+            ORDER BY i.created_at DESC, i.id DESC
+            """,
+            (user_id,),
+        ).fetchall()
+        return [dict(row) for row in rows], [dict(row) for row in pending]
+    finally:
+        connection.close()
+
+
+def get_room(database_path, room_id, user_id):
+    connection = _connect(database_path)
+    try:
+        room = _room(connection, room_id)
+        if room is None:
+            raise RoomError("找不到這個房間。")
+        if not _is_member(connection, room_id, user_id):
+            raise RoomError("你不是這個房間的成員。")
+        members = connection.execute(
+            """
+            SELECT u.id, u.display_name, u.friend_code
+            FROM room_members m
+            JOIN users u ON u.id = m.user_id
+            WHERE m.room_id = ?
+            ORDER BY (u.id = ?) DESC, u.display_name COLLATE NOCASE
+            """,
+            (room_id, room["host_id"]),
+        ).fetchall()
+        invites = connection.execute(
+            """
+            SELECT i.id, i.status, u.display_name, u.friend_code
+            FROM room_invites i
+            JOIN users u ON u.id = i.invitee_id
+            WHERE i.room_id = ? AND i.status = 'pending'
+            ORDER BY i.created_at DESC
+            """,
+            (room_id,),
+        ).fetchall()
+        return {
+            "room": dict(room),
+            "members": [dict(row) for row in members],
+            "invites": [dict(row) for row in invites],
+        }
+    finally:
+        connection.close()
+
+
+def dissolve_room(database_path, room_id, host_id):
+    connection = _connect(database_path)
+    try:
+        room = _room(connection, room_id)
+        if room is None or room["host_id"] != host_id:
+            raise RoomError("只有主辦人可以解散房間。")
+        connection.execute("DELETE FROM rooms WHERE id = ?", (room_id,))
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
+    finally:
+        connection.close()
+
+
+def leave_room(database_path, room_id, user_id):
+    connection = _connect(database_path)
+    try:
+        room = _room(connection, room_id)
+        if room is None:
+            raise RoomError("找不到這個房間。")
+        if room["host_id"] == user_id:
+            raise RoomError("主辦人只能解散房間，不能離開。")
+        connection.execute(
+            "DELETE FROM room_members WHERE room_id = ? AND user_id = ?",
+            (room_id, user_id),
+        )
+        connection.commit()
+    finally:
+        connection.close()
+
+
+def invite_friend(database_path, room_id, host_id, friend_code):
+    connection = _connect(database_path)
+    try:
+        connection.execute("BEGIN IMMEDIATE")
+        room = _room(connection, room_id)
+        if room is None:
+            raise RoomError("找不到這個房間。")
+        if room["host_id"] != host_id:
+            raise RoomError("只有主辦人可以邀請好友。")
+        invitee = connection.execute(
+            "SELECT id FROM users WHERE friend_code = ? COLLATE NOCASE",
+            ((friend_code or "").strip().upper(),),
+        ).fetchone()
+        if invitee is None:
+            raise RoomError("找不到這個好友代碼。")
+        invitee_id = invitee["id"]
+        user_a_id, user_b_id = sorted((host_id, invitee_id))
+        friendship = connection.execute(
+            "SELECT 1 FROM friendships WHERE user_a_id = ? AND user_b_id = ?",
+            (user_a_id, user_b_id),
+        ).fetchone()
+        if friendship is None:
+            raise RoomError("只能邀請已經是好友的帳號。")
+        if _is_member(connection, room_id, invitee_id):
+            raise RoomError("對方已經是房間成員。")
+        pending = connection.execute(
+            "SELECT 1 FROM room_invites "
+            "WHERE room_id = ? AND invitee_id = ? AND status = 'pending'",
+            (room_id, invitee_id),
+        ).fetchone()
+        if pending:
+            raise RoomError("已經邀請過對方了。")
+        if _member_count(connection, room_id) >= 20:
+            raise RoomError("房間已滿。")
+        cursor = connection.execute(
+            "INSERT INTO room_invites (room_id, invitee_id, status) "
+            "VALUES (?, ?, 'pending')",
+            (room_id, invitee_id),
+        )
+        invite_id = cursor.lastrowid
+        connection.execute(
+            "INSERT INTO notifications "
+            "(user_id, type, room_id, message) VALUES (?, 'room_invite', ?, ?)",
+            (invitee_id, room_id, f"{room['name']} 收到一則房間邀請"),
+        )
+        connection.commit()
+        return invite_id
+    except Exception:
+        connection.rollback()
+        raise
+    finally:
+        connection.close()
+
+
+def respond_room_invite(database_path, invite_id, user_id, accept):
+    connection = _connect(database_path)
+    try:
+        connection.execute("BEGIN IMMEDIATE")
+        invite = connection.execute(
+            "SELECT * FROM room_invites WHERE id = ? AND invitee_id = ? AND status = 'pending'",
+            (invite_id, user_id),
+        ).fetchone()
+        if invite is None:
+            raise RoomError("找不到這筆待處理的房間邀請。")
+        room_id = invite["room_id"]
+        room = _room(connection, room_id)
+        if room is None:
+            raise RoomError("這個房間已不存在。")
+        if accept:
+            if _member_count(connection, room_id) >= 20:
+                connection.execute(
+                    "UPDATE room_invites SET status = 'declined', "
+                    "responded_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') "
+                    "WHERE id = ?",
+                    (invite_id,),
+                )
+                connection.commit()
+                raise RoomError("房間已滿")
+            connection.execute(
+                "INSERT INTO room_members (room_id, user_id) VALUES (?, ?) "
+                "ON CONFLICT(room_id, user_id) DO NOTHING",
+                (room_id, user_id),
+            )
+            status = "accepted"
+        else:
+            status = "declined"
+        connection.execute(
+            "UPDATE room_invites SET status = ?, "
+            "responded_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') "
+            "WHERE id = ?",
+            (status, invite_id),
+        )
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
+    finally:
+        connection.close()
+
+
+def create_poll(database_path, room_id, host_id, title, meal_time, note, store_ids):
+    title = (title or "").strip()
+    if not title:
+        raise RoomError("請輸入投票標題。")
+    unique_ids = []
+    for value in store_ids:
+        try:
+            store_id = int(value)
+        except (TypeError, ValueError):
+            continue
+        if store_id not in unique_ids:
+            unique_ids.append(store_id)
+    if not 1 <= len(unique_ids) <= 10:
+        raise RoomError("候選店家需為 1 到 10 間。")
+    connection = _connect(database_path)
+    try:
+        connection.execute("BEGIN IMMEDIATE")
+        room = _room(connection, room_id)
+        if room is None:
+            raise RoomError("找不到這個房間。")
+        if room["host_id"] != host_id:
+            raise RoomError("只有主辦人可以建立投票。")
+        active = connection.execute(
+            "SELECT 1 FROM polls WHERE room_id = ? AND status = 'active'",
+            (room_id,),
+        ).fetchone()
+        if active:
+            raise RoomError("這個房間已有進行中的投票。")
+        cursor = connection.execute(
+            "INSERT INTO polls (room_id, title, meal_time, note, status) "
+            "VALUES (?, ?, ?, ?, 'active')",
+            (room_id, title[:100], (meal_time or "").strip()[:30], (note or "").strip()[:500]),
+        )
+        poll_id = cursor.lastrowid
+        for store_id in unique_ids:
+            connection.execute(
+                "INSERT INTO poll_options (poll_id, store_id) VALUES (?, ?)",
+                (poll_id, store_id),
+            )
+        members = connection.execute(
+            "SELECT user_id FROM room_members WHERE room_id = ?",
+            (room_id,),
+        ).fetchall()
+        for member in members:
+            connection.execute(
+                "INSERT INTO notifications "
+                "(user_id, type, room_id, poll_id, message) "
+                "VALUES (?, 'poll_started', ?, ?, ?)",
+                (member["user_id"], room_id, poll_id, f"{room['name']} 開啟了一個投票 {title}"),
+            )
+        connection.commit()
+        return poll_id
+    except Exception:
+        connection.rollback()
+        raise
+    finally:
+        connection.close()
+
+
+def get_room_polls(database_path, room_id, user_id):
+    connection = _connect(database_path)
+    try:
+        if not _is_member(connection, room_id, user_id):
+            raise RoomError("你不是這個房間的成員。")
+        polls = connection.execute(
+            "SELECT * FROM polls WHERE room_id = ? ORDER BY created_at DESC, id DESC",
+            (room_id,),
+        ).fetchall()
+        result = []
+        for poll_row in polls:
+            poll = dict(poll_row)
+            options = connection.execute(
+                "SELECT * FROM poll_options WHERE poll_id = ? ORDER BY id",
+                (poll["id"],),
+            ).fetchall()
+            option_result = []
+            for option_row in options:
+                option = dict(option_row)
+                votes = connection.execute(
+                    "SELECT v.choice, COUNT(*) AS n "
+                    "FROM votes v "
+                    "JOIN room_members m ON m.room_id = ? AND m.user_id = v.user_id "
+                    "WHERE v.option_id = ? GROUP BY v.choice",
+                    (room_id, option["id"]),
+                ).fetchall()
+                counts = {row["choice"]: row["n"] for row in votes}
+                approved = counts.get("approve", 0)
+                rejected = counts.get("reject", 0)
+                my_vote = connection.execute(
+                    "SELECT choice FROM votes WHERE option_id = ? AND user_id = ?",
+                    (option["id"], user_id),
+                ).fetchone()
+                option_result.append({
+                    "id": option["id"],
+                    "store_id": option["store_id"],
+                    "approve": approved,
+                    "reject": rejected,
+                    "my_choice": my_vote["choice"] if my_vote else None,
+                })
+            voted_users = connection.execute(
+                "SELECT COUNT(DISTINCT v.user_id) AS n "
+                "FROM poll_options o JOIN votes v ON v.option_id = o.id "
+                "JOIN room_members m ON m.room_id = ? AND m.user_id = v.user_id "
+                "WHERE o.poll_id = ?",
+                (room_id, poll["id"]),
+            ).fetchone()["n"]
+            poll["options"] = option_result
+            poll["voted_count"] = voted_users
+            result.append(poll)
+        return result
+    finally:
+        connection.close()
+
+
+def cast_vote(database_path, room_id, poll_id, option_id, user_id, choice):
+    if choice not in ("approve", "reject"):
+        raise RoomError("請選擇覆議或拒絕。")
+    connection = _connect(database_path)
+    try:
+        connection.execute("BEGIN IMMEDIATE")
+        if not _is_member(connection, room_id, user_id):
+            raise RoomError("你不是這個房間的成員。")
+        poll = connection.execute(
+            "SELECT * FROM polls WHERE id = ? AND room_id = ?",
+            (poll_id, room_id),
+        ).fetchone()
+        if poll is None:
+            raise RoomError("找不到這個投票。")
+        if poll["status"] != "active":
+            raise RoomError("投票已結束，不能再修改。")
+        option = connection.execute(
+            "SELECT id FROM poll_options WHERE id = ? AND poll_id = ?",
+            (option_id, poll_id),
+        ).fetchone()
+        if option is None:
+            raise RoomError("找不到這個候選店家。")
+        connection.execute(
+            "INSERT INTO votes (option_id, user_id, choice) VALUES (?, ?, ?) "
+            "ON CONFLICT(option_id, user_id) "
+            "DO UPDATE SET choice = excluded.choice, "
+            "updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')",
+            (option_id, user_id, choice),
+        )
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
+    finally:
+        connection.close()
+
+
+def close_poll(database_path, room_id, poll_id, host_id):
+    connection = _connect(database_path)
+    try:
+        connection.execute("BEGIN IMMEDIATE")
+        room = _room(connection, room_id)
+        if room is None or room["host_id"] != host_id:
+            raise RoomError("只有主辦人可以終止投票。")
+        poll = connection.execute(
+            "SELECT * FROM polls WHERE id = ? AND room_id = ?",
+            (poll_id, room_id),
+        ).fetchone()
+        if poll is None:
+            raise RoomError("找不到這個投票。")
+        if poll["status"] != "active":
+            raise RoomError("投票已經結束。")
+        options = connection.execute(
+            "SELECT o.id, o.store_id, "
+            "SUM(CASE WHEN m.user_id IS NOT NULL AND v.choice = 'approve' THEN 1 ELSE 0 END) AS approve_count, "
+            "SUM(CASE WHEN m.user_id IS NOT NULL AND v.choice = 'reject' THEN 1 ELSE 0 END) AS reject_count "
+            "FROM poll_options o "
+            "LEFT JOIN votes v ON v.option_id = o.id "
+            "LEFT JOIN room_members m ON m.room_id = ? AND m.user_id = v.user_id "
+            "WHERE o.poll_id = ? "
+            "GROUP BY o.id, o.store_id "
+            "ORDER BY approve_count DESC, reject_count ASC, o.id ASC",
+            (room_id, poll_id),
+        ).fetchall()
+        winner_store_id = options[0]["store_id"] if options else None
+        if options and options[0]["approve_count"] == 0:
+            winner_store_id = None
+        connection.execute(
+            "UPDATE polls SET status = 'closed', winner_store_id = ?, "
+            "closed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') "
+            "WHERE id = ?",
+            (winner_store_id, poll_id),
+        )
+        members = connection.execute(
+            "SELECT user_id FROM room_members WHERE room_id = ?",
+            (room_id,),
+        ).fetchall()
+        for member in members:
+            connection.execute(
+                "INSERT INTO notifications "
+                "(user_id, type, room_id, poll_id, message) "
+                "VALUES (?, 'poll_closed', ?, ?, ?)",
+                (member["user_id"], room_id, poll_id, f"{room['name']} 的投票已結束"),
+            )
+        connection.commit()
+        return winner_store_id
+    except Exception:
+        connection.rollback()
+        raise
+    finally:
+        connection.close()
+
+
+def set_tie_winner(database_path, room_id, poll_id, host_id, store_id):
+    connection = _connect(database_path)
+    try:
+        room = _room(connection, room_id)
+        if room is None or room["host_id"] != host_id:
+            raise RoomError("只有主辦人可以指定並列勝出店家。")
+        poll = connection.execute(
+            "SELECT * FROM polls WHERE id = ? AND room_id = ? AND status = 'closed'",
+            (poll_id, room_id),
+        ).fetchone()
+        if poll is None:
+            raise RoomError("只有已結束的投票可以指定勝出店家。")
+        option = connection.execute(
+            "SELECT 1 FROM poll_options WHERE poll_id = ? AND store_id = ?",
+            (poll_id, store_id),
+        ).fetchone()
+        if option is None:
+            raise RoomError("這間店不是候選店家。")
+        connection.execute(
+            "UPDATE polls SET winner_store_id = ? WHERE id = ?",
+            (store_id, poll_id),
+        )
+        connection.commit()
+    finally:
+        connection.close()
+
+
+def get_notifications(database_path, user_id, limit=50):
+    connection = _connect(database_path)
+    try:
+        rows = connection.execute(
+            "SELECT id, type, room_id, poll_id, message, read_at, created_at "
+            "FROM notifications WHERE user_id = ? "
+            "ORDER BY created_at DESC, id DESC LIMIT ?",
+            (user_id, max(1, min(limit, 100))),
+        ).fetchall()
+        unread = connection.execute(
+            "SELECT COUNT(*) AS n FROM notifications "
+            "WHERE user_id = ? AND read_at IS NULL",
+            (user_id,),
+        ).fetchone()["n"]
+        return [dict(row) for row in rows], unread
+    finally:
+        connection.close()
+
+
+def mark_notifications_read(database_path, user_id):
+    connection = _connect(database_path)
+    try:
+        connection.execute(
+            "UPDATE notifications "
+            "SET read_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') "
+            "WHERE user_id = ? AND read_at IS NULL",
+            (user_id,),
+        )
+        connection.commit()
+    finally:
+        connection.close()

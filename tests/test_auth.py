@@ -168,7 +168,7 @@ class AuthRoutesTestCase(unittest.TestCase):
             data={"csrf_token": token, "username": "tester", "password": "safePass123"},
         )
         home = self.client.get("/")
-        self.assertIn("登出", home.get_data(as_text=True))
+        self.assertIn("Profile", home.get_data(as_text=True))
 
         with self.client.session_transaction() as browser_session:
             logout_token = browser_session["_csrf_token"]
@@ -190,6 +190,47 @@ class AuthRoutesTestCase(unittest.TestCase):
 
         self.assertEqual(self.client.get("/login").status_code, 302)
         self.assertEqual(self.client.get("/register").status_code, 302)
+
+    def test_profile_updates_display_name_and_password(self):
+        self._create_user()
+        login_token = self._csrf_token()
+        self.client.post(
+            "/login",
+            data={"csrf_token": login_token, "username": "tester", "password": "safePass123"},
+        )
+
+        profile_token = self._csrf_token("/profile")
+        name_response = self.client.post(
+            "/profile",
+            data={
+                "csrf_token": profile_token,
+                "action": "display_name",
+                "display_name": "新顯示名稱",
+            },
+        )
+        self.assertEqual(name_response.status_code, 302)
+        profile_page = self.client.get("/profile")
+        self.assertIn("新顯示名稱", profile_page.get_data(as_text=True))
+        self.assertIn('data-password-toggle="current-password"', profile_page.get_data(as_text=True))
+        self.assertIn('data-password-toggle="new-password"', profile_page.get_data(as_text=True))
+        self.assertIn('data-password-toggle="confirm-new-password"', profile_page.get_data(as_text=True))
+
+        password_response = self.client.post(
+            "/profile",
+            data={
+                "csrf_token": profile_token,
+                "action": "password",
+                "current_password": "safePass123",
+                "new_password": "newPass456",
+                "confirm_password": "newPass456",
+            },
+        )
+        self.assertEqual(password_response.status_code, 302)
+        self.assertIsNotNone(
+            auth_service.authenticate_user(
+                self.database_path, "tester", "newPass456"
+            )
+        )
 
 
 class AuthConfigTestCase(unittest.TestCase):

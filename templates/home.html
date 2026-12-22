@@ -12,10 +12,10 @@
     </div>
   </div>
   {% if current_user %}
-    <form action="{{ url_for('logout') }}" method="post">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <button class="btn home-btn" type="submit">登出</button>
-    </form>
+    <a class="profile-button" href="{{ url_for('profile') }}" aria-label="開啟個人資料">
+      <span class="profile-panda" aria-hidden="true">🐼</span>
+      <span>Profile</span>
+    </a>
   {% else %}
     <a class="btn outline home-btn" href="{{ url_for('login') }}">login?</a>
   {% endif %}
