@@ -8,7 +8,7 @@
   --text: #111111;
   --gray: #D9D9D9;
   /* 12/03 加權推薦用的顏色 */
-  --rec-pink: #E4007F;  /* 桃紅：推薦分數、加權轉盤按鈕、轉盤指針 */
+  --rec-pink: #E4007F;  /* 桃紅：推薦分數、轉盤按鈕、轉盤指針 */
   --g-distance: #1a73e8;   /* 距離量尺（藍，跟「📍 距離」文字同色） */
   --g-rating: #E8A600;     /* 評價量尺（金黃，跟評論星星同色系） */
   --g-budget: #2E9E5B;     /* 預算量尺（綠） */
@@ -595,13 +595,13 @@ body.menu-open { overflow: hidden; }
 /* 用鍵盤（Tab、方向鍵）選的時候，要看得到目前停在哪一顆 */
 .mode-option input:focus-visible + .mode-chip { outline: 3px solid var(--rec-pink); outline-offset: 2px; }
 
-/* ---------- 骰子頁：Roll 和加權轉盤兩顆按鈕並排 ---------- */
+/* ---------- 骰子頁：Roll 和轉盤兩顆按鈕並排 ---------- */
 .dice-buttons { display: flex; gap: 8px; margin: 12px 0 8px; }
 .dice-buttons .btn { flex: 1; }
 .btn.wheel { background: var(--rec-pink); color: #fff; }
 .btn.wheel:hover { background: #C2006C; }
 
-/* ---------- 加權轉盤 ---------- */
+/* ---------- 轉盤 ---------- */
 .wheel-area { background: #fff; border-radius: 12px; padding: 16px; margin: 14px 0; }
 /* aspect-ratio: 1 → 永遠是正方形；轉盤最大 320px，小螢幕就跟著縮小 */
 .wheel-box { position: relative; width: min(100%, 320px); aspect-ratio: 1; margin: 18px auto 0; }

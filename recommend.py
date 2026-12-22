@@ -4,7 +4,7 @@
 
 分工（照 CLAUDE.md「使用者位置只能留在瀏覽器」的規則）：
 - 這個檔案（伺服器）：評價符合度、預算符合度、四個模式的權重、給畫面用的資料
-- static/recommend.js（瀏覽器的 window.FoodRec）：距離符合度、加總、排名、加權轉盤抽籤
+- static/recommend.js（瀏覽器的 window.FoodRec）：距離符合度、加總、排名、轉盤抽籤
   距離用 static/geo.js 的 window.FoodGeo 算，位置不會傳給伺服器。
   沒有取得位置時不計距離，評價和預算的權重按比例放大（score_without_distance 就是這個算法）。
 

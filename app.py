@@ -15,7 +15,7 @@ Streamlit 版已經全部搬完（舊程式在 main 分支和 git 歷史裡）�
     ui.py 的樣式        → static/style.css、templates/base.html
 
 12/03 新增加權推薦、12/10 合併進 main（伺服器的計算在 recommend.py）：
-    店家資訊頁「✨ 幫我推薦」、骰子頁「🎡 加權轉盤」都用：
+    店家資訊頁「✨ 幫我推薦」、骰子頁「🎡 轉盤」都用：
       /api/recommend        → 符合條件的店＋不需要位置的分數（JSON）
       /api/recommend/cards  → 指定幾間店的卡片 HTML
     距離、排名、抽籤都在瀏覽器（static/recommend.js、static/wheel.js），使用者位置不會傳給伺服器。
@@ -846,7 +846,7 @@ DICE_BUDGET_DEFAULT = 150  #                預設值（跟 Streamlit 版一樣�
 
 
 def dice_pool(df, tags, max_price, only_open, include_unknown):
-    """依骰子頁的條件篩選店家，回傳「可以被抽到的店」。Roll 和加權轉盤共用這一套條件。"""
+    """依骰子頁的條件篩選店家，回傳「可以被抽到的店」。Roll 和轉盤共用這一套條件。"""
     price_min = pd.to_numeric(df["price_min"], errors="coerce")
     in_budget = price_min <= max_price
     if include_unknown:
@@ -928,7 +928,7 @@ def dice():
 
 
 # ------------------------------------------------------------------
-# 加權推薦（店家資訊頁「✨ 幫我推薦」、骰子頁「🎡 加權轉盤」共用）
+# 加權推薦（店家資訊頁「✨ 幫我推薦」、骰子頁「🎡 轉盤」共用）
 #
 # 照 CLAUDE.md 的規則，使用者位置只能留在瀏覽器，所以這兩個網址都「不收位置」：
 #   1. 瀏覽器先跟 /api/recommend 要「符合條件的店」和不需要位置的分數（評價、預算符合度）
