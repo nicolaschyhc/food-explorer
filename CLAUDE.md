@@ -54,3 +54,11 @@
 - 資料庫的 SQL 一律用 ? 佔位符傳值，不要用 f-string 把使用者輸入拼進 SQL
 - 不要 commit 或印出 .env、.streamlit/secrets.toml、服務帳戶金鑰等機密檔案的內容，也不要 commit data/reviews.db、data/users.sqlite3
 - 不要自己 commit、push 或切換分支，除非被明確要求
+
+## 帳號與好友（改到登入、註冊、好友功能前先看）
+- 帳號邏輯都在 auth_service.py，資料存在 users 資料表（不含畫面和路由）
+- username（使用者名稱）：登入用的帳號，全站唯一、不分大小寫，2 到 20 字、不可有空白。不要公開顯示給其他使用者
+- display_name（顯示名稱）：給別人看的名字，可以重複，不可空白。評論、好友列表都顯示這個
+- friend_code：6 碼英數字，每人唯一，註冊時自動產生。加好友一律用這個代碼，不要用顯示名稱（會重名）
+- 登入用 username + 密碼驗證，不會用到 display_name
+- 密碼至少 8 碼，須包含英文字母與數字

@@ -179,6 +179,59 @@ def authenticate_user(database_path, username, password):
         connection.close()
 
 
+def update_display_name(database_path, user_id, display_name):
+    """修改登入者的顯示名稱；顯示名稱不可空白。"""
+    display_name = (display_name or "").strip()
+    if not display_name:
+        raise AuthValidationError("請輸入顯示名稱。")
+    connection = _connect(database_path)
+    try:
+        connection.execute(
+            "UPDATE users SET display_name = ? WHERE id = ?",
+            (display_name, user_id),
+        )
+        connection.commit()
+        row = connection.execute(
+            "SELECT id, username, display_name, friend_code, is_guest, created_at "
+            "FROM users WHERE id = ?",
+            (user_id,),
+        ).fetchone()
+        return _public_user(row)
+    except Exception:
+        connection.rollback()
+        raise
+    finally:
+        connection.close()
+
+
+def update_password(database_path, user_id, current_password, new_password):
+    """確認舊密碼後再更新密碼，並沿用註冊時的密碼規則。"""
+    new_password = new_password or ""
+    has_english_letter = any(char.isalpha() and char.isascii() for char in new_password)
+    has_ascii_digit = any(char.isdigit() and char.isascii() for char in new_password)
+    if len(new_password) < 8 or not has_english_letter or not has_ascii_digit:
+        raise AuthValidationError("密碼至少 8 碼，並須包含英文字母與數字。")
+
+    connection = _connect(database_path)
+    try:
+        row = connection.execute(
+            "SELECT password_hash FROM users WHERE id = ?",
+            (user_id,),
+        ).fetchone()
+        if row is None or not check_password_hash(row["password_hash"], current_password or ""):
+            raise AuthValidationError("目前密碼不正確。")
+        connection.execute(
+            "UPDATE users SET password_hash = ? WHERE id = ?",
+            (generate_password_hash(new_password), user_id),
+        )
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
+    finally:
+        connection.close()
+
+
 def search_users(database_path, user_id, query, limit=20):
     """用好友代碼精確搜尋，或用顯示名稱片段搜尋；不回傳登入帳號。"""
     query = (query or "").strip()[:40]

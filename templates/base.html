@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>{% block title %}NTHU EAT{% endblock %}</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=17">
   {# ---------- PWA：讓手機可以「加到主畫面」 ---------- #}
   <link rel="manifest" href="{{ url_for('static', filename='manifest.webmanifest') }}">
   <meta name="theme-color" content="#FF896E">
@@ -66,6 +66,8 @@
        href="{{ url_for('dice') }}">🎲 吃什麼骰子</a>
     <a class="{% if request.endpoint == 'friends' %}active{% endif %}"
        href="{{ url_for('friends') }}">👥 找朋友</a>
+    <a class="{% if request.endpoint in ('rooms', 'room_detail', 'create_room_poll') %}active{% endif %}"
+       href="{{ url_for('rooms') }}">🗳️ 房間投票</a>
   </nav>
   <script defer src="{{ url_for('static', filename='navigation.js') }}"></script>
   {# 註冊 service worker（static/sw.js）。瀏覽器不支援就略過，網站照常運作 #}

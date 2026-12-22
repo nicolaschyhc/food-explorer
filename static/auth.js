@@ -5,7 +5,15 @@ document.querySelectorAll("[data-password-toggle]").forEach((button) => {
     input.type = show ? "text" : "password";
     button.textContent = show ? "隱藏" : "顯示";
     button.setAttribute("aria-pressed", String(show));
-    button.setAttribute("aria-label", `${show ? "隱藏" : "顯示"}${input.id === "password" ? "密碼" : "確認密碼"}`);
+    const label = button.dataset.label || (
+      input.id === "password" ? "密碼"
+      : input.id === "confirm-password" ? "確認密碼"
+      : input.id === "current-password" ? "目前密碼"
+      : input.id === "new-password" ? "新密碼"
+      : input.id === "confirm-new-password" ? "確認新密碼"
+      : "密碼"
+    );
+    button.setAttribute("aria-label", `${show ? "隱藏" : "顯示"}${label}`);
   });
 });
 
