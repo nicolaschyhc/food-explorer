@@ -25,7 +25,8 @@
 - time_utils.py：時區工具（UTC ↔ Asia/Taipei）
 - recommend.py：加權推薦裡不需要位置的部分（評價、預算符合度、模式權重），不含畫面
 - places_api.py：Google Places API 即時資訊
-- templates/：HTML 模板（base.html 共用外框，_map.html 共用地圖，_review_card.html 評論卡片，_crowd.html 人潮標籤與回報按鈕）
+- chat_service.py：好友對話（點選式訊息）的邏輯；訊息選項、表情列表在檔案上方，資料存 users.sqlite3 的 friend_messages，只保留 30 天
+- templates/：HTML 模板（base.html 共用外框，_map.html 共用地圖，_review_card.html 評論卡片，_chat_dialog.html 好友對話框，_crowd.html 人潮標籤與回報按鈕）
 - static/style.css：全站樣式
 - static/geo.js：定位與距離的共用工具（window.FoodGeo），base.html 每頁都會載入
 - static/info.js：/info 的定位按鈕和「離我最近」排序
@@ -33,6 +34,7 @@
 - static/wheel.js：/dice 的轉盤（畫轉盤、動畫、抽籤）
 - static/map3d.js：/map 的 3D 地圖（MapLibre）；static/map.js 是其他頁面的 Leaflet 小地圖，兩者無關
 - static/crowd.js：人潮回報按鈕（fetch 送到 /api/crowd/...，用事件委派，「幫我推薦」的卡片也能按）；只有 /info 和 /shop 載入
+- static/chat.js：好友列表的對話框（上拉選單送訊息、每 5 秒抓新訊息）；訊息一律用 textContent 顯示
 - static/sw.js：service worker（快取、離線頁面）
 - tools/：工具腳本（reviews_admin.py 管理評論和回報資料庫，含人潮回報的 crowd-delete、crowd-demo、crowd-clear-demo；其他是一次性工具）
 - docs/：測試步驟文件（report-testing.md 回報系統、crowd-testing.md 人潮回報）

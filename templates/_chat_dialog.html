@@ -1,0 +1,63 @@
+{# 好友對話框（好友列表頁用）。程式在 static/chat.js。
+   使用者不能打字，只能點下方「上拉選單」裡的選項送出：
+   - 💬 訊息：分類好的句子（選項清單在 chat_service.py 的 QUICK_MESSAGE_GROUPS）
+   - 😊 表情：表情符號列表（EMOJI_MESSAGES），跟訊息選單分開
+   - 🍽️ 推薦一間店：搜尋店名、選一間送出
+   新觀念：<dialog> 是瀏覽器內建的「對話框」元素，JS 呼叫 showModal() 就會蓋在頁面上方打開。
+#}
+<dialog class="chat-dialog" data-chat-dialog aria-labelledby="chat-title">
+  <div class="chat-head">
+    <h2 id="chat-title">和 <span data-chat-name></span> 的對話</h2>
+    <button class="room-dialog-close" type="button" data-chat-close aria-label="關閉對話框">×</button>
+  </div>
+
+  {# 訊息列表：chat.js 會把訊息一則一則放進來。aria-live 讓螢幕閱讀器念出新訊息 #}
+  <div class="chat-log" data-chat-log aria-live="polite">
+    <p class="chat-hint" data-chat-empty>還沒有訊息，從下方選一句打招呼吧！</p>
+  </div>
+  <p class="chat-error" data-chat-error role="alert" hidden></p>
+
+  {# 上拉選單：一次只打開一個。按鈕的 aria-controls 指向要打開的那一塊 #}
+  <div class="chat-sheet" id="chat-sheet-messages" data-chat-sheet>
+    {% for group_name, options in chat_groups %}
+      <div class="chat-group">
+        <span class="chat-group-name">{{ group_name }}</span>
+        <div class="chat-options">
+          {% for key, text in options %}
+            <button class="chat-option" type="button" data-message-key="{{ key }}">{{ text }}</button>
+          {% endfor %}
+        </div>
+      </div>
+    {% endfor %}
+    <div class="chat-group">
+      <span class="chat-group-name">推薦</span>
+      <div class="chat-options">
+        <button class="chat-option" type="button" data-open-sheet="chat-sheet-shop">🍽️ 推薦一間店…</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="chat-sheet" id="chat-sheet-emoji" data-chat-sheet>
+    <div class="chat-emojis">
+      {% for key, emoji in chat_emojis %}
+        <button class="chat-emoji" type="button" data-message-key="{{ key }}">{{ emoji }}</button>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="chat-sheet" id="chat-sheet-shop" data-chat-sheet data-shop-key="{{ recommend_shop_key }}">
+    <label class="sr-only" for="chat-shop-search">搜尋店名</label>
+    <input id="chat-shop-search" class="chat-shop-search" type="search"
+           placeholder="🔍 搜尋店名" autocomplete="off" data-chat-shop-search>
+    <div class="chat-shop-list" data-chat-shop-list>
+      <p class="chat-hint">載入中…</p>
+    </div>
+  </div>
+
+  <div class="chat-bar">
+    <button class="chat-bar-btn" type="button" data-open-sheet="chat-sheet-messages"
+            aria-controls="chat-sheet-messages" aria-expanded="false">▲ 選擇訊息</button>
+    <button class="chat-bar-btn" type="button" data-open-sheet="chat-sheet-emoji"
+            aria-controls="chat-sheet-emoji" aria-expanded="false">😊 表情</button>
+  </div>
+</dialog>

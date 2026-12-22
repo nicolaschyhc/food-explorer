@@ -84,13 +84,31 @@ async function loadNotifications() {
       badge.textContent = String(result.unread);
       badge.hidden = result.unread === 0;
     }
-    if (!result.notifications.length) {
+    // 好友對話的未讀訊息（每位好友一項），點了直接打開那位好友的對話框
+    const chats = result.chats || [];
+    if (!result.notifications.length && !chats.length) {
       list.innerHTML = '<p class="room-empty">目前沒有通知。</p>';
       return;
     }
-    list.innerHTML = result.notifications.map((item) => (
-      `<a class="notification-item" href="/rooms/${item.room_id}">${item.message}</a>`
-    )).join("");
+    // ⚠️ 房間名稱、投票標題、好友名字都是使用者自己輸入的，
+    //    一律用 textContent 放進頁面（不用 innerHTML），避免被塞進會執行的程式碼
+    const makeItem = (href, text) => {
+      const link = document.createElement("a");
+      link.className = "notification-item";
+      link.href = href;
+      link.textContent = text;
+      return link;
+    };
+    list.replaceChildren(
+      ...chats.map((chat) => makeItem(
+        `/friends?tab=list&chat=${encodeURIComponent(chat.friend_code)}`,
+        `💬 ${chat.display_name} 傳來 ${chat.count} 則訊息`,
+      )),
+      ...result.notifications.map((item) => makeItem(
+        `/rooms/${encodeURIComponent(item.room_id)}`,
+        item.message,
+      )),
+    );
   } catch (error) {
     list.innerHTML = '<p class="room-empty">暫時無法讀取通知。</p>';
   }
