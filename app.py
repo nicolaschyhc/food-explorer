@@ -138,6 +138,12 @@ def asset_url(filename):
     return f"/assets/{filename}" if (ASSET_DIR / filename).exists() else None
 
 
+# 人潮回報的三顆按鈕（templates/_crowd.html）要用的 {1: "空", 2: "普通", 3: "擠"}。
+# 為什麼不放進下面的 inject_globals？_crowd.html 是用 {% from ... import %} 載入的巨集，
+# 這種寫法拿不到 inject_globals 給的變數，只拿得到 jinja_env.globals 裡的「全域變數」。
+app.jinja_env.globals["crowd_levels"] = report_service.CROWD_LEVELS
+
+
 @app.context_processor
 def inject_globals():
     """讓每個模板都拿得到這些東西，不用每個函式各傳一次。"""
@@ -1238,6 +1244,53 @@ def report_new_shop():
     if request.method == "POST":
         return handle_report("report_new_shop.html", report_service.submit_new_shop, **extra)
     return report_page("report_new_shop.html", **extra)
+
+
+# ------------------------------------------------------------------
+# 人潮回報（階段 2）：店家卡片和 /shop/<id> 的「現在人多嗎？」按鈕，由 static/crowd.js 用 fetch 送來
+#   回傳 JSON：{"success": true/false, "message": "給使用者看的字", ...}
+#   規則（營業判斷、限頻）在 report_service.submit_crowd；這裡不收、也不存任何位置
+# ------------------------------------------------------------------
+def crowd_error(message, status=400):
+    return jsonify(success=False, message=message), status
+
+
+@app.route("/api/crowd/<int:shop_id>", methods=["POST"])
+def api_crowd(shop_id):
+    """送出一筆人潮回報。表單欄位：csrf_token、level（1～3）、wait_minutes（選填）。
+    成功時多回傳 report_id，讓 crowd.js 之後補填排隊分鐘數用。"""
+    if not valid_csrf_token():
+        return crowd_error("頁面已過期，請重新整理後再試。")
+    try:
+        df = load_restaurants()
+    except Exception:
+        return crowd_error("暫時讀不到店家資料，請稍後再試。", 500)
+    row = df[df["shop_id"] == shop_id]
+    if row.empty:
+        return crowd_error("找不到這間店。", 404)
+    try:
+        ok, message, report_id = report_service.submit_crowd(row.iloc[0], request.form, report_context())
+    except Exception:
+        app.logger.exception("儲存人潮回報失敗")
+        return crowd_error("目前無法儲存回報，請稍後再試。", 500)
+    if not ok:
+        return crowd_error(message)
+    return jsonify(success=True, message=message, report_id=report_id)
+
+
+@app.route("/api/crowd/reports/<int:report_id>/wait", methods=["POST"])
+def api_crowd_wait(report_id):
+    """補填剛剛那筆人潮回報的「排隊大約幾分鐘」。表單欄位：csrf_token、wait_minutes。"""
+    if not valid_csrf_token():
+        return crowd_error("頁面已過期，請重新整理後再試。")
+    try:
+        ok, message = report_service.submit_crowd_wait(report_id, request.form, report_context())
+    except Exception:
+        app.logger.exception("補填排隊分鐘數失敗")
+        return crowd_error("目前無法儲存，請稍後再試。", 500)
+    if not ok:
+        return crowd_error(message)
+    return jsonify(success=True, message=message)
 
 
 # ------------------------------------------------------------------

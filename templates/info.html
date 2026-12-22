@@ -4,9 +4,11 @@
 
 {# info.js：定位按鈕和「離我最近」排序。defer 讓它排在 base.html 的 geo.js 後面執行，才叫得到 FoodGeo #}
 {# recommend.js：「✨ 幫我推薦」（12/10 合併）。一樣是 defer，排在 geo.js 後面，才叫得到 FoodGeo #}
+{# crowd.js：店家卡片的「現在人多嗎？」人潮回報按鈕 #}
 {% block head %}
   <script defer src="{{ url_for('static', filename='info.js') }}"></script>
   <script defer src="{{ url_for('static', filename='recommend.js') }}"></script>
+  <script defer src="{{ url_for('static', filename='crowd.js') }}"></script>
 {% endblock %}
 
 {% block content %}

@@ -11,6 +11,7 @@
 #}
 {% from "_map.html" import shop_map %}
 {% from "_rec_score.html" import rec_block %}
+{% from "_crowd.html" import crowd_box %}
 {% for shop in shops %}
   <article class="card" data-index="{{ loop.index0 }}"
            {%- if shop.lat is not none %} data-lat="{{ shop.lat }}" data-lng="{{ shop.lng }}"{% endif %}>
@@ -30,6 +31,9 @@
        {% if shop.note %}<br>備註：{{ shop.note }}{% endif %}</p>
 
     {{ shop_map("map-" ~ shop.id, shop.points, 200) }}
+
+    {# 人潮回報：「現在人多嗎？」（static/crowd.js） #}
+    {{ crowd_box(shop.id) }}
 
     <div class="actions">
       <a class="btn dark" href="{{ url_for('shop_detail', shop_id=shop.id) }}">

@@ -1,0 +1,32 @@
+{#
+  人潮回報區塊：「現在人多嗎？」三顆按鈕 + 選填排隊分鐘。
+  店家卡片（_shop_cards.html）和店家頁（shop.html）共用，用法：
+      {% from "_crowd.html" import crowd_box %}
+      {{ crowd_box(shop.id) }}
+
+  按鈕按下後由 static/crowd.js 用 fetch 送到 /api/crowd/<店家代號>，不會整頁重新載入。
+  用到這個區塊的頁面，要在 {% block head %} 載入 crowd.js。
+
+  為什麼沒有 <form> 包住三顆按鈕？按鈕是 type="button"，按了不會送出表單，
+  全部交給 crowd.js 處理；這樣「幫我推薦」用 JavaScript 塞進來的卡片也能用（crowd.js 用事件委派）。
+  crowd_levels 是 report_service.CROWD_LEVELS（{1: "空", 2: "普通", 3: "擠"}），app.py 用 jinja_env.globals 設定成全域變數。
+#}
+{% macro crowd_box(shop_id) %}
+<div class="crowd" data-crowd-shop="{{ shop_id }}">
+  <p class="crowd-q">現在人多嗎？</p>
+  <div class="crowd-buttons" role="group" aria-label="回報現在的人潮">
+    {% for level, text in crowd_levels.items() %}
+      <button type="button" class="btn outline crowd-btn" data-level="{{ level }}">{{ text }}</button>
+    {% endfor %}
+  </div>
+  {# 送出成功後才出現：選填排隊分鐘數（不填也算回報完成） #}
+  <form class="crowd-wait" hidden>
+    <label>排隊大約幾分鐘？（選填）
+      <input class="search" type="number" name="wait_minutes" min="0" max="120" step="1" inputmode="numeric">
+    </label>
+    <button type="submit" class="btn dark">補填</button>
+  </form>
+  {# 訊息：感謝回報、被擋的原因、離線…；aria-live：螢幕閱讀器會念出新訊息 #}
+  <p class="crowd-msg" role="status" aria-live="polite"></p>
+</div>
+{% endmacro %}

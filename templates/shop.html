@@ -1,6 +1,11 @@
 {% extends "base.html" %}
 {% from "_map.html" import shop_map %}
+{% from "_crowd.html" import crowd_box %}
 {% block title %}{{ shop.name }}｜NTHU EAT{% endblock %}
+
+{% block head %}
+  <script defer src="{{ url_for('static', filename='crowd.js') }}"></script>
+{% endblock %}
 
 {% block content %}
 <a class="btn outline back" href="javascript:history.back()">← 返回</a>
@@ -18,6 +23,7 @@
      {% if shop.closed %}<br>公休：{{ shop.closed }}{% endif %}
      {% if shop.note %}<br>備註：{{ shop.note }}{% endif %}</p>
   {{ shop_map("map-shop", shop.points, 220) }}
+  {{ crowd_box(shop.id) }}
   <div class="actions">
     <a class="btn dark" href="{{ shop.map_url }}" target="_blank" rel="noopener">在Google地圖開啟</a>
     <a class="btn outline report-btn" href="{{ url_for('report_shop', shop_id=shop.id) }}">回報資訊有誤</a>

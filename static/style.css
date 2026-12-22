@@ -654,3 +654,18 @@ body.menu-open { overflow: hidden; }
 .compare > div { background: var(--cream); border-radius: 8px; padding: 6px 10px; }
 .compare p { margin: 4px 0 0; }
 .pre { white-space: pre-wrap; word-break: break-word; }           /* 保留使用者打的換行 */
+
+/* ---------- 人潮回報（_crowd.html、static/crowd.js） ---------- */
+.crowd { border-top: 1px dashed var(--gray); margin-top: 10px; padding-top: 8px; }
+.crowd-q { font-weight: 700; margin: 0 0 6px; }
+/* 三顆按鈕平分一整排：手機很窄時也不會擠成兩行 */
+.crowd-buttons { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.crowd-btn { border-radius: 8px; min-height: 2.6rem; }    /* 至少 2.6rem 高，手指比較好按 */
+.crowd-btn:disabled { cursor: not-allowed; }
+.crowd-btn.chosen { background: var(--dark); color: #fff; opacity: 1; }   /* 剛剛選的那顆 */
+.crowd-wait { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin-top: 8px; }
+.crowd-wait label { flex: 1 1 12rem; font-size: 0.9rem; }
+.crowd-wait input { display: block; width: 100%; margin-top: 4px; }
+.crowd-msg { margin: 6px 0 0; font-size: 0.9rem; }
+.crowd-msg:empty { display: none; }                      /* 沒訊息時不佔空間 */
+.crowd-msg.error { color: #b00020; font-weight: 700; }
