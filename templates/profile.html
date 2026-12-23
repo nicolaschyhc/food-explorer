@@ -4,25 +4,23 @@
 {% block page_title %}個人資料{% endblock %}
 
 {% block content %}
-<section class="profile-page" aria-labelledby="profile-title">
-  <h1 class="profile-heading" id="profile-title">個人資料</h1>
-
-  <div class="profile-card">
-    <div class="profile-avatar" aria-hidden="true">🐼</div>
+{#
+  個人資料頁（介面改版 06）：個人資料卡 → 設定清單 →「我的好友」→ 登出。
+  設定清單的每一列是 <details>：點一下展開原本的表單，再點一下收起（表單內容、欄位名稱都沒變）。
+#}
+<section class="profile-page" aria-label="個人資料">
+  <div class="card profile-card">
+    {# 頭像：顯示名稱的第一個字 #}
+    <div class="avatar profile-avatar" aria-hidden="true">{{ current_user.display_name[:1] }}</div>
     <p class="profile-name">{{ current_user.display_name }}</p>
-    <dl class="profile-details">
-      <div>
-        <dt>ID</dt>
-        <dd>{{ current_user.friend_code }}</dd>
-      </div>
-      <div>
-        <dt>好友數量</dt>
-        <dd>{{ friend_count }}</dd>
-      </div>
-    </dl>
+    <p class="profile-id">ID：{{ current_user.friend_code }}</p>
+    <p class="profile-friends">好友 <strong>{{ friend_count }} 人</strong></p>
+  </div>
 
+  {# ---------- 設定清單 ---------- #}
+  <div class="card setting-list">
     <details class="profile-setting">
-      <summary>變更顯示名稱</summary>
+      <summary>變更顯示名稱 <span class="setting-arrow" aria-hidden="true">›</span></summary>
       <form method="post" action="{{ url_for('profile') }}" class="profile-form">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="action" value="display_name">
@@ -34,7 +32,7 @@
     </details>
 
     <details class="profile-setting">
-      <summary>變更密碼</summary>
+      <summary>變更密碼 <span class="setting-arrow" aria-hidden="true">›</span></summary>
       <form method="post" action="{{ url_for('profile') }}" class="profile-form">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="action" value="password">
@@ -66,11 +64,23 @@
       </form>
     </details>
 
-    <form method="post" action="{{ url_for('logout') }}" class="profile-logout">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <button class="btn profile-logout-button" type="submit">登出</button>
-    </form>
+    {# 語言：多語言還沒做（另開分支），先只有樣式 #}
+    <div class="profile-setting setting-static">
+      <span>語言 Language</span>
+      <span class="setting-value">繁體中文 <span class="setting-arrow" aria-hidden="true">›</span></span>
+    </div>
   </div>
+
+  {# ---------- 我的好友：整張卡片連到好友頁 ---------- #}
+  <a class="card profile-link" href="{{ url_for('friends', tab='list') }}">
+    <strong>我的好友</strong>
+    <span>好友列表、邀請、新增好友</span>
+  </a>
+
+  <form method="post" action="{{ url_for('logout') }}" class="profile-logout">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="btn wide profile-logout-button" type="submit">登出</button>
+  </form>
 </section>
 <script defer src="{{ url_for('static', filename='auth.js') }}"></script>
 {% endblock %}
