@@ -1,38 +1,40 @@
 {% extends "base.html" %}
 
+{% from "_icons.html" import icon %}
 {% block title %}{{ room.name }}｜NTHU EAT{% endblock %}
 {% block page_title %}{{ room.name }}{% endblock %}
 {% block back_url %}{{ url_for('rooms') }}{% endblock %}
 
 {% block content %}
-<section class="room-detail-page" aria-labelledby="room-title">
-  <div class="room-detail-head">
-    <div>
-      <p class="caption">投票房間</p>
-      <h1 id="room-title">{{ room.name }}</h1>
+{#
+  群組對話（介面改版 11）：房間目前以投票為主、沒有聊天訊息，所以只套投票卡片和按鈕樣式（設計圖的訊息泡泡不新增）。
+  房間名稱已經在頁首（base.html 的「‹ 返回」窄版頁首）。
+#}
+<section class="room-detail-page" aria-label="{{ room.name }}">
+  {# 成員：圓形頭像（顯示名稱第一個字）＋人數 #}
+  <div class="card room-members">
+    <div class="room-members-head">
+      <strong>成員</strong>
+      <span class="room-member-count">{{ members|length }}/20 人</span>
     </div>
-    <span class="room-member-count">{{ members|length }}/20 人</span>
-  </div>
-
-  <div class="room-avatar-row" aria-label="房間成員">
-    {% for member in members %}
-      <div class="room-avatar" title="{{ member.display_name }}">
-        🐼<span>{{ member.display_name[:1] }}</span>
-      </div>
-    {% endfor %}
+    <div class="room-avatar-row" aria-label="房間成員">
+      {% for member in members %}
+        <span class="avatar room-avatar" title="{{ member.display_name }}">{{ member.display_name[:1] }}</span>
+      {% endfor %}
+    </div>
   </div>
 
   {% if room.host_id == current_user.id %}
     <div class="room-host-actions">
-      <a class="btn room-primary" href="{{ url_for('create_room_poll', room_id=room.id) }}">＋ 建立投票</a>
-      <button class="btn room-secondary" type="button" data-open-invite>邀請好友</button>
+      <a class="btn wheel" href="{{ url_for('create_room_poll', room_id=room.id) }}">{{ icon("vote") }}&nbsp;發起投票</a>
+      <button class="btn room-secondary" type="button" data-open-invite>{{ icon("user-plus") }}&nbsp;邀請好友</button>
     </div>
 
     <dialog class="room-dialog" data-invite-dialog>
       <form method="post" action="{{ url_for('room_detail', room_id=room.id) }}">
         <div class="room-dialog-head">
           <h2>邀請好友</h2>
-          <button type="button" class="room-dialog-close" data-close-invite aria-label="關閉">×</button>
+          <button type="button" class="room-dialog-close" data-close-invite aria-label="關閉">{{ icon("x") }}</button>
         </div>
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="action" value="invite">
@@ -41,32 +43,31 @@
             {% for friend in friends %}
               <label>
                 <input type="radio" name="friend_code" value="{{ friend.friend_code }}" required>
-                <span>{{ friend.display_name }}（ID:{{ friend.friend_code }}）</span>
+                <span>{{ friend.display_name }} <small>ID：{{ friend.friend_code }}</small></span>
               </label>
             {% endfor %}
           </div>
         {% else %}
           <p class="caption">目前沒有好友，請先到「找朋友」新增好友。</p>
         {% endif %}
-        <button class="btn room-primary" type="submit" {% if not friends %}disabled{% endif %}>送出邀請</button>
+        <button class="btn primary wide" type="submit" {% if not friends %}disabled{% endif %}>送出邀請</button>
       </form>
     </dialog>
   {% endif %}
 
   <div class="room-polls">
     {% for poll in polls %}
-      <article class="poll-card">
+      <article class="card poll-card">
+        {# 卡片最上面：桃紅「投票」小標＋狀態膠囊 #}
         <div class="poll-head">
-          <div>
-            <span class="poll-status {{ poll.status }}">
-              {{ "進行中" if poll.status == "active" else ("已結束" if poll.status == "closed" else "草稿") }}
-            </span>
-            <h2>{{ poll.title }}</h2>
-          </div>
-          {% if poll.meal_time %}<time>{{ poll.meal_time }}</time>{% endif %}
+          <span class="poll-kicker">{{ icon("vote", 18) }} 投票</span>
+          <span class="poll-status {{ poll.status }}">
+            {{ "進行中" if poll.status == "active" else ("已結束" if poll.status == "closed" else "草稿") }}
+          </span>
         </div>
+        <h2 class="poll-title">{{ poll.title }}</h2>
+        <p class="poll-meta">{% if poll.meal_time %}用餐 {{ poll.meal_time }} · {% endif %}已投票 {{ poll.voted_count }}/{{ members|length }} 人</p>
         {% if poll.note %}<p class="poll-note">{{ poll.note }}</p>{% endif %}
-        <p class="poll-voted">已投票：{{ poll.voted_count }}/{{ members|length }} 人</p>
 
         {% if poll.status == "closed" %}
           {% set ns = namespace(winner=None) %}
@@ -75,7 +76,7 @@
           {% endfor %}
           {% if ns.winner %}
             <div class="poll-winner">
-              <span>🏆 勝出店家</span>
+              <span>勝出店家</span>
               <strong>{{ ns.winner.name }}</strong>
             </div>
           {% else %}
@@ -108,19 +109,19 @@
                 <strong>店家 ID：{{ option.store_id }}</strong>
               {% endif %}
               <div class="poll-counts">
-                <span class="approve-count">✓ 覆議 {{ option.approve }}</span>
-                <span class="reject-count">× 拒絕 {{ option.reject }}</span>
+                <span class="approve-count">覆議 {{ option.approve }}</span>
+                <span class="reject-count">拒絕 {{ option.reject }}</span>
               </div>
               {% if poll.status == "active" %}
                 <div class="poll-vote-actions">
                   <button type="button" class="poll-vote approve"
                           data-vote-url="{{ url_for('cast_room_vote', room_id=room.id, poll_id=poll.id) }}"
                           data-option-id="{{ option.id }}" data-choice="approve"
-                          {% if option.my_choice == "approve" %}aria-pressed="true"{% endif %}>✓ 覆議</button>
+                          {% if option.my_choice == "approve" %}aria-pressed="true"{% endif %}>覆議</button>
                   <button type="button" class="poll-vote reject"
                           data-vote-url="{{ url_for('cast_room_vote', room_id=room.id, poll_id=poll.id) }}"
                           data-option-id="{{ option.id }}" data-choice="reject"
-                          {% if option.my_choice == "reject" %}aria-pressed="true"{% endif %}>× 拒絕</button>
+                          {% if option.my_choice == "reject" %}aria-pressed="true"{% endif %}>拒絕</button>
                 </div>
               {% endif %}
             </article>
@@ -137,7 +138,6 @@
       </article>
     {% else %}
       <div class="room-empty">
-        <div aria-hidden="true">🗳️</div>
         <p>還沒有投票。{{ "主辦人可以建立第一個投票。" if room.host_id == current_user.id else "等待主辦人建立投票。" }}</p>
       </div>
     {% endfor %}

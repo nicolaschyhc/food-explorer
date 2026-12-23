@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 
-{% block title %}房間投票｜NTHU EAT{% endblock %}
+{% block title %}群組聊天｜NTHU EAT{% endblock %}
 {% from "_icons.html" import icon %}
-{% block page_title %}房間投票{% endblock %}
+{% block page_title %}聊天{% endblock %}
 {% block header_actions %}
   {% if current_user %}
     <a class="icon-btn room-friend-link" href="{{ url_for('friends', tab='add') }}" aria-label="加好友">{{ icon("user-plus") }}</a>
@@ -14,41 +14,44 @@
 {% endblock %}
 
 {% block content %}
+{#
+  群組聊天（介面改版 10）：現在的「房間」。最上面的切換跟聊天頁（friends.html）一樣，
+  房間邀請、房間列表、建立房間的對話框和通知面板都沿用原本的功能（rooms.js 照常使用）。
+#}
 {% if unauthenticated %}
-  <section class="room-empty-auth">
-    <div class="room-empty-icon">🗳️</div>
-    <h1>尚未登入，請先登入帳號</h1>
-    <a class="btn room-primary" href="{{ url_for('register') }}">創建帳號</a>
+  {# 07 未登入：跟聊天頁同一張卡片 #}
+  <section class="card login-card">
+    <h2>尚未登入</h2>
+    <p>登入後才能和好友私訊、開群組揪飯</p>
+    <a class="btn primary wide" href="{{ url_for('login') }}">登入</a>
+    <a class="btn wide" href="{{ url_for('register') }}">建立帳號</a>
   </section>
 {% else %}
-  <section class="rooms-page" aria-labelledby="rooms-title">
-    <div class="rooms-title-row">
-      <h1 id="rooms-title">我的房間</h1>
-      <button class="room-create-button" type="button"
-              data-open-create aria-label="建立房間">＋</button>
-    </div>
+  <nav class="segmented" aria-label="聊天種類">
+    <a href="{{ url_for('friends', tab='list') }}">好友私訊</a>
+    <a href="{{ url_for('rooms') }}" aria-current="page">群組聊天</a>
+  </nav>
 
+  <section class="rooms-page" aria-label="我的房間">
     {% if invites %}
       <div class="room-invites">
-        <h2>房間邀請</h2>
+        <h2 class="section-title">房間邀請</h2>
         {% for invite in invites %}
-          <article class="room-invite-card">
-            <div>
-              <strong>{{ invite.room_name }}</strong>
-              <p>{{ invite.host_name }} 邀請你加入</p>
-            </div>
-            <div class="room-invite-actions">
+          <article class="friend-row room-invite-card">
+            <span class="avatar room-avatar-mark" aria-hidden="true">{{ invite.room_name[:1] }}</span>
+            <span class="friend-name">{{ invite.room_name }} <span>{{ invite.host_name }} 邀請你加入</span></span>
+            <div class="friend-actions">
               <form method="post" action="{{ url_for('rooms') }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <input type="hidden" name="action" value="accept_invite">
                 <input type="hidden" name="invite_id" value="{{ invite.id }}">
-                <button class="room-accept" type="submit" aria-label="接受邀請">✓ 接受</button>
+                <button class="btn small primary room-accept" type="submit" aria-label="接受邀請">接受</button>
               </form>
               <form method="post" action="{{ url_for('rooms') }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <input type="hidden" name="action" value="decline_invite">
                 <input type="hidden" name="invite_id" value="{{ invite.id }}">
-                <button class="room-decline" type="submit" aria-label="婉拒邀請">× 婉拒</button>
+                <button class="btn small room-decline" type="submit" aria-label="婉拒邀請">婉拒</button>
               </form>
             </div>
           </article>
@@ -58,42 +61,41 @@
 
     <div class="room-list">
       {% for room in rooms_list %}
-        <a class="room-card" href="{{ url_for('room_detail', room_id=room.id) }}">
-          <div>
-            <h2>{{ room.name }}</h2>
-            <p>{{ room.member_count }}/20 位成員</p>
-          </div>
+        {# 整張卡片是連結：頭像（房間名稱第一個字）、名稱、成員數、右邊的投票狀態 #}
+        <a class="friend-row room-card" href="{{ url_for('room_detail', room_id=room.id) }}">
+          <span class="avatar room-avatar-mark" aria-hidden="true">{{ room.name[:1] }}</span>
+          <span class="friend-name">{{ room.name }} <span>{{ room.member_count }}/20 位成員</span></span>
           <span class="room-status {% if room.has_active_poll %}active{% endif %}">
             {{ "投票中" if room.has_active_poll else "等待投票" }}
           </span>
         </a>
       {% else %}
-        <div class="room-empty">
-          <div aria-hidden="true">🍽️</div>
-          <p>還沒有房間，按右上角 ＋ 建立第一個房間。</p>
-        </div>
+        <p class="friend-empty">還沒有房間，按下面的「建立房間」開第一個。</p>
       {% endfor %}
     </div>
+
+    {# data-open-create：rooms.js 用它打開「建立房間」對話框 #}
+    <button class="btn wide room-create" type="button" data-open-create>{{ icon("plus") }} 建立房間</button>
   </section>
 
   <dialog class="room-dialog" data-create-dialog>
     <form method="post" action="{{ url_for('rooms') }}">
       <div class="room-dialog-head">
         <h2>建立房間</h2>
-        <button type="button" class="room-dialog-close" data-close-create aria-label="關閉">×</button>
+        <button type="button" class="room-dialog-close" data-close-create aria-label="關閉">{{ icon("x") }}</button>
       </div>
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <input type="hidden" name="action" value="create">
-      <label for="room-name">房間名稱</label>
-      <input id="room-name" name="name" maxlength="30" required placeholder="例如：週三午餐">
-      <button class="btn room-primary" type="submit">建立房間</button>
+      <label class="field-label" for="room-name">房間名稱</label>
+      <input id="room-name" class="search" name="name" maxlength="30" required placeholder="例如：週三午餐">
+      <button class="btn primary wide" type="submit">建立房間</button>
     </form>
   </dialog>
 
   <aside class="notification-panel" data-notification-panel hidden>
     <div class="notification-head">
       <strong>通知</strong>
-      <button type="button" data-close-notifications aria-label="關閉">×</button>
+      <button type="button" data-close-notifications aria-label="關閉">{{ icon("x") }}</button>
     </div>
     <div data-notification-list>
       <p class="room-loading">載入中…</p>

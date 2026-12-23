@@ -5,42 +5,51 @@
 {% block back_url %}{{ url_for('room_detail', room_id=room.id) }}{% endblock %}
 
 {% block content %}
-<section class="poll-create-page" aria-labelledby="poll-create-title">
-  <h1 id="poll-create-title">建立投票</h1>
-  <form method="get" action="{{ url_for('create_room_poll', room_id=room.id) }}" class="poll-shop-search">
-    <label class="sr-only" for="poll-shop-query">搜尋現有店家</label>
-    <input id="poll-shop-query" type="search" name="q" value="{{ keyword }}" placeholder="搜尋現有店家">
-    <button class="btn room-secondary" type="submit">搜尋</button>
-  </form>
-  <form method="post" action="{{ url_for('create_room_poll', room_id=room.id) }}">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <label for="poll-title">投票標題</label>
-    <input id="poll-title" name="title" required maxlength="100" placeholder="例如：今晚要吃什麼？">
+{#
+  發起投票（介面改版 13）：白色卡片表單，標籤在輸入框上方。
+  搜尋店家是另一個 GET 表單（#poll-shop-search-form），表單不能包在表單裡，
+  所以搜尋框和按鈕用 form="poll-shop-search-form" 屬性「借用」外面那個表單，畫面上卻能放在卡片中間。
+#}
+<form method="get" action="{{ url_for('create_room_poll', room_id=room.id) }}" id="poll-shop-search-form"></form>
 
-    <label for="meal-time">用餐時間（選填）</label>
-    <input id="meal-time" name="meal_time" placeholder="例如：23:00">
+<section class="poll-create-page" aria-label="發起投票">
+  <form method="post" action="{{ url_for('create_room_poll', room_id=room.id) }}" class="poll-create-form">
+    <div class="card">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label class="field-label" for="poll-title">標題</label>
+      <input id="poll-title" class="search" name="title" required maxlength="100" placeholder="例如：今天午餐吃哪間？">
 
-    <label>候選店家（1 到 10間）</label>
-    <div class="poll-shop-options">
-      {% for shop in shops %}
-        <label class="poll-shop-option">
-          <input type="checkbox" name="store_id" value="{{ shop.id }}">
-          <span>
-            <strong>{{ shop.name }}</strong>
-            <small>{{ shop.tags | join(" / ") }}　{{ shop.location }}</small>
-          </span>
-          <a href="{{ url_for('shop_detail', shop_id=shop.id) }}" target="_blank"
-             rel="noopener" aria-label="查看 {{ shop.name }} 店家詳情">詳情</a>
-        </label>
-      {% else %}
-        <p class="room-empty">找不到符合的店家。</p>
-      {% endfor %}
+      <label class="field-label" for="meal-time">用餐時間（選填）</label>
+      <input id="meal-time" class="search" name="meal_time" placeholder="例如：12:00">
+
+      <p class="field-label">選項（店家，1 到 10 間）</p>
+      <div class="poll-shop-search">
+        <label class="sr-only" for="poll-shop-query">搜尋現有店家</label>
+        <input id="poll-shop-query" class="search" type="search" name="q" value="{{ keyword }}"
+               placeholder="搜尋店家" form="poll-shop-search-form">
+        <button class="btn" type="submit" form="poll-shop-search-form">搜尋</button>
+      </div>
+      <div class="poll-shop-options">
+        {% for shop in shops %}
+          <label class="poll-shop-option">
+            <input type="checkbox" name="store_id" value="{{ shop.id }}">
+            <span>
+              <strong>{{ shop.name }}</strong>
+              <small>{{ shop.tags | join("、") }}{% if shop.location %} · {{ shop.location }}{% endif %}</small>
+            </span>
+            <a href="{{ url_for('shop_detail', shop_id=shop.id) }}" target="_blank"
+               rel="noopener" aria-label="查看 {{ shop.name }} 店家詳情">詳情</a>
+          </label>
+        {% else %}
+          <p class="friend-empty">找不到符合的店家。</p>
+        {% endfor %}
+      </div>
+
+      <label class="field-label" for="poll-note">內文（選填）</label>
+      <textarea id="poll-note" class="search" name="note" maxlength="500" rows="4"
+                placeholder="想說的話，例如地點、預算或注意事項"></textarea>
     </div>
-
-    <label for="poll-note">內文（選填）</label>
-    <textarea id="poll-note" name="note" maxlength="500" rows="4"
-              placeholder="補充地點、預算或注意事項"></textarea>
-    <button class="btn room-primary poll-start" type="submit">發起投票</button>
+    <button class="btn wheel wide poll-start" type="submit">發起投票</button>
   </form>
 </section>
 <script defer src="{{ url_for('static', filename='rooms.js') }}"></script>
