@@ -423,7 +423,11 @@ body.notification-open { overflow: hidden; }   /* 打開時後面的頁面不能
 /* 篩選標籤（chip）：膠囊形、白底細框、13px；被選的（.primary）變深色底白字 */
 .tagrow { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 6px; scrollbar-width: none; }
 .tagrow::-webkit-scrollbar { display: none; }   /* 可以橫向捲動，但不顯示捲軸 */
+/* position: relative：骰子頁的 chip 裡面藏著 checkbox（.sr-only 是 position: absolute）。
+   absolute 的元素會找「最近一個有設定 position 的祖先」當定位基準；chip 沒設定的話，
+   藏起來的 checkbox 會跑出橫向捲動列、把整頁撐寬，手機上整頁就能左右滑、底部導覽列也會跑掉 */
 .btn.tag {
+  position: relative;
   flex: 0 0 auto; white-space: nowrap; min-height: 36px; padding: 7px 14px;
   border: 1px solid var(--line); border-radius: 999px;
   font-size: 13px; font-weight: 400;
@@ -954,7 +958,9 @@ body.menu-open { overflow: hidden; }
 .btn.wheel:hover { background: #C2006C; }
 
 /* ---------- 轉盤 ---------- */
-.wheel-area { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-card); padding: 16px; margin: 14px 0; }
+/* overflow: hidden：轉盤旋轉時，瀏覽器會用「轉斜的正方形」算佔多大，會比原本寬、把整頁撐寬；
+   在這裡把超出的部分裁掉（轉盤本身是圓的，看起來不會被切到） */
+.wheel-area { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-card); padding: 16px; margin: 14px 0; overflow: hidden; }
 /* aspect-ratio: 1 → 永遠是正方形；轉盤最大 320px，小螢幕就跟著縮小 */
 .wheel-box { position: relative; width: min(100%, 320px); aspect-ratio: 1; margin: 18px auto 0; }
 #wheel-canvas {
