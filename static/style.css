@@ -136,10 +136,28 @@ p { margin: 4px 0; }
 .profile-panda { font-size: 1.55rem; line-height: 1; }
 .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 
-/* ---------- 首頁 ---------- */
-.mascots { display: flex; justify-content: space-around; align-items: center; margin-bottom: 30px; }
-.mascot-emoji { font-size: 4.5rem; }
-.home-buttons { display: flex; flex-direction: column; gap: 12px; padding: 0 15%; }
+/* ---------- 首頁（home.html） ---------- */
+.mascot-emoji { font-size: 4.5rem; }   /* 找不到圖片時的熊貓 emoji（找店家「找不到」的畫面還在用） */
+/* 深色大卡片「幫我決定」 */
+.hero-card {
+  margin-bottom: 12px; padding: 18px 16px 16px; border-radius: var(--radius-card);
+  background: var(--text); color: #fff;
+}
+.hero-card h2 { margin: 0; font-size: 22px; }
+.hero-card p { margin: 2px 0 12px; font-size: 14px; color: #D9CFC7; }
+.hero-card .btn.wide { margin: 0; }
+/* 2×2 白色卡片：grid 切成兩欄，每格一樣寬 */
+.home-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.home-tile {
+  display: flex; flex-direction: column; min-height: 72px; padding: 14px 16px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-card);
+  color: var(--text); text-decoration: none;
+}
+.home-tile:hover { background: var(--cream-hover); }
+.home-tile strong { font-size: 16px; }
+.home-tile span { font-size: 13px; color: var(--text-sub); }
+/* 登入／註冊：白底、橘紅字 */
+.btn.home-login { margin-top: 12px; color: var(--accent); border-color: transparent; }
 
 /* ---------- 登入與註冊 ---------- */
 .auth-mascot { text-align: center; font-size: 4rem; line-height: 1; margin: 10px 0 14px; }
