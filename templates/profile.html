@@ -54,10 +54,13 @@
         <label for="new-password">新密碼</label>
         <div class="password-field">
           <input id="new-password" name="new_password" type="password"
-                 minlength="8" autocomplete="new-password" required>
+                 minlength="8" autocomplete="new-password" aria-describedby="new-password-hint" required>
           <button class="password-toggle" type="button" data-password-toggle="new-password"
                   aria-label="顯示新密碼" aria-pressed="false">顯示</button>
         </div>
+        {# 密碼條件提示（跟註冊頁一樣，規則和 auth_service.py 的檢查相同）。
+           aria-describedby：螢幕閱讀器念到新密碼欄時，會順便念出這行提示 #}
+        <p class="caption" id="new-password-hint">密碼至少 8 碼，須包含英文字母與數字</p>
         <label for="confirm-new-password">確認新密碼</label>
         <div class="password-field">
           <input id="confirm-new-password" name="confirm_password" type="password"
