@@ -762,9 +762,9 @@ body.menu-open { overflow: hidden; }
    340px ≒ 頁首 + 篩選列 + 收起的抽屜 + 底部導覽列（dvh = 手機上會隨網址列縮放的螢幕高度） */
 .campus-map {
   height: calc(100dvh - 340px - env(safe-area-inset-bottom)); min-height: 260px;
-  border-radius: 14px; overflow: hidden;
+  border-radius: var(--radius-card); overflow: hidden;
 }
-.map-fallback { margin-top: 12px; background: #fff; border-radius: 14px; padding: 16px; text-align: center; }
+.map-fallback { margin-top: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-card); padding: 16px; text-align: center; }
 
 /* 右下角的來源標示（OpenFreeMap、OpenStreetMap）：抽屜蓋住地圖多少，就往上移多少，永遠不會被擋住 */
 .map-wrap .maplibregl-ctrl-bottom-right { bottom: var(--drawer-overlap, 0px); }
@@ -772,9 +772,9 @@ body.menu-open { overflow: hidden; }
 /* 地圖右側的「我的位置」「重設視角」按鈕（排在縮放按鈕下面） */
 .map-extra-ctrls { display: flex; flex-direction: column; gap: 8px; }
 .map-btn {
-  width: 44px; height: 44px; border: none; border-radius: 50%;   /* 至少 44×44px，手機好點 */
-  background: #fff; color: var(--text); font-size: 1.25rem; line-height: 1; cursor: pointer;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+  width: 44px; height: 44px; border: 1px solid var(--line); border-radius: 50%;   /* 至少 44×44px，手機好點 */
+  background: var(--surface); color: var(--text); font-size: 1.25rem; line-height: 1; cursor: pointer;
+  box-shadow: 0 2px 8px rgb(31 26 23 / 15%);
 }
 .map-btn:hover { background: var(--cream); }
 .map-btn:disabled { opacity: 0.6; cursor: wait; }   /* 正在定位時變淡 */
@@ -787,7 +787,7 @@ body.menu-open { overflow: hidden; }
 
 /* 點圓點跳出的小視窗 */
 .map-popup { font-size: 0.95rem; line-height: 1.5; }
-.map-popup-item + .map-popup-item { margin-top: 8px; padding-top: 8px; border-top: 1px solid #eee; }
+.map-popup-item + .map-popup-item { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
 .map-popup a { color: var(--accent); font-weight: 700; }
 
 /* 提示（toast）：畫面上方一行字，幾秒後 map3d.js 會把它藏起來 */
@@ -802,11 +802,12 @@ body.menu-open { overflow: hidden; }
    三段高度（要跟 map3d.js 的 DRAWER_COLLAPSED_PX / DRAWER_HALF / DRAWER_FULL 一致）：
    collapsed 收起 64px、half 半開 45%、full 全開 85%（上方至少留 90px） */
 .drawer {
-  position: fixed; left: 50%; transform: translateX(-50%); width: min(100%, 430px);
-  bottom: calc(60px + env(safe-area-inset-bottom)); z-index: 998;   /* 貼在底部導覽列（60px）上方；導覽列是 999，抽屜在它下面一層 */
+  /* 介面改版：白色卡片風格。左右各留 12px、離底部導覽列 8px，四個角都是圓角 */
+  position: fixed; left: 50%; transform: translateX(-50%); width: min(calc(100% - 24px), 406px);
+  bottom: calc(68px + env(safe-area-inset-bottom)); z-index: 998;   /* 底部導覽列 60px ＋ 8px 空隙；導覽列是 999，抽屜在它下面一層 */
   display: flex; flex-direction: column;
-  background: #fff; border-radius: 16px 16px 0 0;
-  box-shadow: 0 -4px 14px rgba(0, 0, 0, 0.15);
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-card);
+  box-shadow: 0 6px 20px rgb(31 26 23 / 14%);
   transition: height 0.25s ease;   /* 切換時高度平滑變化 */
 }
 .drawer.collapsed { height: 64px; }
@@ -816,9 +817,9 @@ body.menu-open { overflow: hidden; }
 
 /* 標題列：touch-action: none = 在這裡滑動時，瀏覽器不要捲頁面、也不會傳給地圖，交給我們的拖曳程式 */
 .drawer-head { flex: 0 0 auto; padding: 6px 14px 8px; cursor: grab; touch-action: none; user-select: none; }
-.drawer-handle { width: 40px; height: 5px; border-radius: 3px; background: #ccc; margin: 0 auto 6px; }
+.drawer-handle { width: 40px; height: 5px; border-radius: 3px; background: var(--gray); margin: 0 auto 6px; }
 .drawer-title { display: flex; align-items: center; gap: 8px; min-height: 38px; }
-.drawer-title h3 { margin: 0; font-size: 1.05rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.drawer-title h3 { margin: 0; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .drawer-back {
   flex: 0 0 auto; min-width: 44px; min-height: 44px; margin: -4px 0; padding: 0 12px;
   border: none; border-radius: 999px; background: var(--cream);
@@ -829,11 +830,11 @@ body.menu-open { overflow: hidden; }
 /* 清單：只有清單本身捲動，標題列固定在上面。overscroll-behavior：捲到底時不要帶動整頁 */
 .drawer-list {
   flex: 1; overflow-y: auto; overscroll-behavior: contain;
-  list-style: none; margin: 0; padding: 0 14px 12px; border-top: 1px solid #eee;
+  list-style: none; margin: 0; padding: 0 14px 12px; border-top: 1px solid var(--line);
 }
 .drawer.collapsed .drawer-list { visibility: hidden; }   /* 收起時清單看不到，也不會被鍵盤選到 */
 .drawer-list li { padding: 10px 0; }
-.drawer-list li + li { border-top: 1px solid #eee; }
+.drawer-list li + li { border-top: 1px solid var(--line); }
 .drawer-list a { color: var(--accent); font-weight: 700; }
 .drawer-empty { padding: 16px 0; text-align: center; }
 .status-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
@@ -848,7 +849,7 @@ body.menu-open { overflow: hidden; }
   .drawer, .drawer.collapsed, .drawer.half, .drawer.full {
     grid-column: 1; grid-row: 1; position: static; transform: none; width: auto;
     height: calc(100dvh - 290px); min-height: 360px;
-    border-radius: 14px; box-shadow: none; transition: none;
+    border-radius: var(--radius-card); box-shadow: none; transition: none;
   }
   .drawer-handle { display: none; }
   .drawer-head { cursor: default; }
