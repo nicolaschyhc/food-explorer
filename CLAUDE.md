@@ -11,7 +11,8 @@
 - 評論：SQLite 資料庫 data/reviews.db（review_store.py 負責讀寫；刪留言、備份、搬舊資料用 tools/reviews_admin.py）
 - 使用者回報：錯誤回報、店家資料回報、建議新店存在 data/reports.db（report_store.py 存取、report_service.py 驗證與限頻）；後台 /admin/reports 只給 .env 的 ADMIN_USERNAMES
 - 人潮回報（階段 2）：店家卡片和 /shop/<id> 的「現在人多嗎？」，存在 data/reports.db 的 crowd_reports（匿名、不審核、不收位置）；即時標籤的計算集中在 report_service.crowd_summary()，相關常數在 report_service.py 上方；本機測試步驟見 docs/crowd-testing.md。crowd-demo 指令和 .env 的 CROWD_SKIP_OPEN_CHECK 只能在本機用
-- 下一階段（還沒做）：人潮時段統計圖、/info「人少優先」排序、recommend.py 加入人潮因素（要重用 crowd_summary / crowd_labels，不要另寫一套）
+- 人潮回報（階段 3）：/info 排序選單的「人少優先」（static/info.js 依卡片的 data-crowd 在瀏覽器排序，只排頁面上已有的卡片）；/shop/<id> 的「熱門時段」統計圖（report_service.crowd_hourly_grid / crowd_hourly_stats / crowd_chart，最近 28 天、平日／週末 × 小時取中位數、每格至少 3 筆、每間店快取 10 分鐘，常數在階段 2 常數下方；平日／週末切換只用 CSS）。crowd-history-demo 指令只能在本機用
+- 下一階段（還沒做）：recommend.py 加入人潮因素（要重用 crowd_summary / crowd_labels，不要另寫一套）；等正式站有足夠的人潮回報再做
 - 時間：一律用 time_utils.py（存 UTC、顯示和判斷營業時段用台北時間），不要直接寫 datetime.now()
 - 加權推薦：店家資訊頁「✨ 幫我推薦」、骰子頁「🎡 轉盤」（伺服器算評價、預算符合度：recommend.py；瀏覽器算距離、排名、抽籤：static/recommend.js、static/wheel.js；四個模式的權重在 recommend.py 上方）
 
@@ -36,8 +37,8 @@
 - static/crowd.js：人潮回報按鈕（fetch 送到 /api/crowd/...，用事件委派，「幫我推薦」的卡片也能按）；只有 /info 和 /shop 載入
 - static/chat.js：好友列表的對話框（上拉選單送訊息、每 5 秒抓新訊息）；訊息一律用 textContent 顯示
 - static/sw.js：service worker（快取、離線頁面）
-- tools/：工具腳本（reviews_admin.py 管理評論和回報資料庫，含人潮回報的 crowd-delete、crowd-demo、crowd-clear-demo；其他是一次性工具）
-- docs/：測試步驟文件（report-testing.md 回報系統、crowd-testing.md 人潮回報）
+- tools/：工具腳本（reviews_admin.py 管理評論和回報資料庫，含人潮回報的 crowd-delete、crowd-demo、crowd-history-demo、crowd-clear-demo；其他是一次性工具）
+- docs/：測試步驟文件（report-testing.md 回報系統、crowd-testing.md 人潮回報，含階段 3）
 - tests/：自動測試（`python -m unittest discover -s tests`）
 - .streamlit/secrets.toml：金鑰（Flask 版也會讀，不要刪、不要 commit）
 
