@@ -485,6 +485,9 @@ input[type="range"] { width: 100%; accent-color: var(--text); }
 .card h3 { font-size: 16px; }
 .badge { font-size: 12px; font-weight: 400; color: var(--text-sub); margin-left: 6px; }
 .map { border-radius: var(--radius-card); margin-top: 10px; }
+/* Leaflet 小地圖裡的按鈕 z-index 高達 1000，會疊到底部導覽列（999）上面。
+   isolation: isolate 讓地圖自成一層，裡面的 z-index 只在地圖內比較，不會蓋到導覽列 */
+.leaflet-container { isolation: isolate; }
 .distance { font-weight: 700; color: var(--ok); }   /* 依距離排序時的「直線約 X m／步行 Y 分鐘」（綠色） */
 .sort-note { font-size: 12px; color: var(--text-sub); margin: 0 0 8px; }   /* 選「人少優先」時的說明小字（info.js） */
 .btn:disabled { opacity: 0.6; cursor: wait; }     /* 正在定位時，按鈕變淡 */
@@ -846,8 +849,14 @@ body.menu-open { overflow: hidden; }
 .mode-option input:focus-visible + .mode-chip { outline: 3px solid var(--rec-pink); outline-offset: 2px; }
 
 /* ---------- 骰子頁：Roll 和轉盤兩顆按鈕並排 ---------- */
-.dice-buttons { display: flex; gap: 8px; margin: 12px 0 8px; }
-.dice-buttons .btn { flex: 1; }
+/* 兩顆滿版按鈕上下排（flex-direction: column） */
+.dice-buttons { display: flex; flex-direction: column; gap: 12px; margin: 16px 0 8px; }
+.dice-buttons .btn { min-height: 48px; font-size: 16px; }
+/* 03 幫我決定：預算卡片、抽中的結果卡片 */
+.dice-budget h3 { margin-bottom: 4px; font-size: 15px; }
+.dice-budget .switch { margin: 8px 0; }
+.dice-result-kicker { margin: 0; font-size: 12px; font-weight: 700; color: var(--rec-pink); }
+.card .dice-result-name { margin: 0; font-size: 22px; line-height: 1.35; }   /* 前面加 .card，才蓋得過 .card h3 的 16px */
 .btn.wheel { background: var(--rec-pink); color: #fff; border-color: var(--rec-pink); }
 .btn.wheel:hover { background: #C2006C; }
 
