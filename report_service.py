@@ -13,6 +13,11 @@
     submit_crowd_wait()  → 送出後補填排隊分鐘數
     crowd_summary()      → 用最近 45 分鐘的回報算出「人少／普通／人多」標籤（純計算，可以直接測試）
     crowd_labels()       → 一次幫很多間店算標籤，結果快取 1 分鐘
+
+時段統計圖（階段 3，/shop/<id> 的「熱門時段」）：
+    crowd_hourly_grid()  → 把回報依「平日／週末 × 小時」分格，算每格筆數和中位數（純計算）
+    crowd_hourly_stats() → 查一間店最近 28 天的回報、算好分格，結果快取 10 分鐘
+    crowd_chart()        → 照營業時間排出每一條長條、標出「現在」，給模板畫圖（純計算）
 """
 import hashlib
 import hmac
@@ -24,8 +29,10 @@ import pandas as pd
 
 import config
 import report_store
-from time_utils import UTC_TEXT_FORMAT, now_utc, taipei_text, utc_text
-from utils import format_closed_days, format_hours, is_open_now, location_text, price_text, split_tags
+from time_utils import (WEEKDAY_CHARS, UTC_TEXT_FORMAT, now_utc, taipei_text, taipei_time_info, to_taipei,
+                        utc_text)
+from utils import (format_closed_days, format_hours, is_open_now, location_text, price_text, split_closed_days,
+                   split_hours, split_tags)
 
 # ============ 可以調整的規則 ============
 SHOP_FIELDS = ["營業時間", "已歇業", "價位", "地址或位置", "標籤", "其他"]   # 店家資料回報：哪裡不對
@@ -65,6 +72,10 @@ CROWD_LOW_BELOW = 1.67         # 加權平均 < 這個值 → 人少
 CROWD_HIGH_ABOVE = 2.33        # 加權平均 > 這個值 → 人多（中間是普通）
 CROWD_CACHE_SECONDS = 60       # 標籤算好後快取幾秒
 CROWD_NO_DATA_TEXT = "尚無即時回報"
+# 時段統計圖（階段 3）
+CROWD_STATS_DAYS = 28            # 看最近幾天的回報（28 天 = 4 週，平日、週末的天數都固定）
+CROWD_STATS_MIN_REPORTS = 3      # 一格（例如「平日 12 點」）至少幾筆回報才畫出高度，不足的畫成淺灰
+CROWD_STATS_CACHE_SECONDS = 600  # 統計結果每間店快取幾秒（10 分鐘；歷史統計不需要即時）
 # =======================================
 
 
@@ -487,3 +498,145 @@ def crowd_labels(shop_ids):
             _crowd_cache[shop_id] = (clock, summary)
             result[shop_id] = summary
     return result
+
+
+# ------------------------------------------------------------------
+# 時段統計圖（階段 3）
+#   「平日中午通常很擠、下午兩點比較空」這種長期趨勢，跟上面的即時標籤分開算：
+#   即時標籤只看最近 45 分鐘；統計圖看最近 28 天，而且不分新舊，每筆都一樣重要
+# ------------------------------------------------------------------
+TABS = (("weekday", "平日"), ("weekend", "週末"))   # 統計圖的兩個分頁：(代號, 顯示的字)
+
+
+def crowd_hourly_grid(reports):
+    """把一間店的回報依「平日／週末 × 小時（台北時間）」分格。純計算，可以直接測試。
+
+    reports：list of dict，每筆至少要有 level、created_at（UTC 文字），跟 report_store.crowd_since() 回傳的一樣。
+    回傳：{"weekday": {12: {"count": 5, "median": 2}, ...}, "weekend": {...}, "total": 全部筆數}
+      - 小時用台北時間：資料庫存 UTC 的 04:00 = 台北 12:00
+      - median（中位數）：把這格的 level 排好取最中間的；筆數是偶數時取中間兩個的平均（可能是 1.5、2.5）
+        用中位數不用平均，是因為一兩個人亂按「擠」不會把整格拉高
+    """
+    levels = {"weekday": {}, "weekend": {}}   # 先收集每格的 level：{"weekday": {12: [2, 3, 2]}}
+    total = 0
+    for r in reports:
+        created = _parse_utc(r.get("created_at"))
+        if created is None:
+            continue
+        local = to_taipei(created)
+        tab = "weekend" if local.weekday() >= 5 else "weekday"
+        # setdefault：這一格還沒有清單就先放一個空的，再把 level 加進去
+        levels[tab].setdefault(local.hour, []).append(int(r["level"]))
+        total += 1
+    grid = {tab: {hour: {"count": len(values), "median": statistics.median(values)}
+                  for hour, values in cells.items()}
+            for tab, cells in levels.items()}
+    grid["total"] = total
+    return grid
+
+
+# 快取：{shop_id: (算好的時間, crowd_hourly_grid 的結果)}，跟上面的 _crowd_cache 同樣做法
+_stats_cache = {}
+
+
+def crowd_hourly_stats(shop_id, now=None):
+    """一間店最近 CROWD_STATS_DAYS 天的分格統計，結果快取 CROWD_STATS_CACHE_SECONDS 秒。
+    查資料庫直接重用 report_store.crowd_since（傳一間店進去就好），不另外寫 SQL。"""
+    shop_id = int(shop_id)
+    clock = time.time()
+    cached = _stats_cache.get(shop_id)
+    if cached and clock - cached[0] < CROWD_STATS_CACHE_SECONDS:
+        return cached[1]
+    since = utc_text((now or now_utc()) - timedelta(days=CROWD_STATS_DAYS))
+    grid = crowd_hourly_grid(report_store.crowd_since([shop_id], since))
+    _stats_cache[shop_id] = (clock, grid)
+    return grid
+
+
+def clear_stats_cache():
+    """清掉全部統計快取（測試用）。"""
+    _stats_cache.clear()
+
+
+def _minutes_of_day(text):
+    """ "11:30" → 690（從半夜 0 點算起的第幾分鐘）；格式不對會出錯（ValueError、IndexError）。"""
+    hour, minute = text.split(":")
+    return int(hour) * 60 + int(minute)
+
+
+def chart_hours(shop, weekend):
+    """這間店「平日」或「週末」營業的是哪幾個小時，照營業的先後排好，例如 [11, 12, 13, 17, 18, 19]。
+
+    - 某個小時只要有營業到（例如 11:30 開門），那個小時就算進去
+    - 跨午夜（例如 18:00-02:00）→ [18, 19, …, 23, 0, 1]
+    - 那幾天全部公休（例如週六、日都休）→ []（模板會顯示「這段時間沒有營業」）
+    - 試算表沒填營業時間 → None（呼叫的人改用「有回報的小時」）
+    試算表的營業時間每天都一樣，只有公休日不同，所以平日、週末用的是同一組時段。"""
+    days = WEEKDAY_CHARS[5:] if weekend else WEEKDAY_CHARS[:5]   # "六日" 或 "一二三四五"
+    closed = split_closed_days(shop.get("closed_days"))
+    if all(day in closed for day in days):
+        return []
+    hours = []
+    for start, end in split_hours(shop.get("hours")):
+        try:
+            s, e = _minutes_of_day(start), _minutes_of_day(end)
+        except (ValueError, IndexError):
+            continue   # 這一段打錯字，跳過
+        first, last = s // 60, -(-e // 60)   # -(-e // 60)：除以 60 後「無條件進位」，14:30 → 15（14 點那條要算）
+        if s < e:
+            span = list(range(first, last))
+        elif s > e:   # 跨午夜
+            span = list(range(first, 24)) + list(range(0, last))
+        else:
+            continue
+        hours += [h for h in span if h not in hours]
+    return hours or None
+
+
+def _level_text(median):
+    """中位數換成文字，門檻跟即時標籤一樣（CROWD_LOW_BELOW、CROWD_HIGH_ABOVE），不另外訂一套。"""
+    if median < CROWD_LOW_BELOW:
+        return "人少"
+    if median > CROWD_HIGH_ABOVE:
+        return "人多"
+    return "普通"
+
+
+def crowd_chart(shop, grid, now=None):
+    """把 crowd_hourly_stats 的結果整理成模板畫圖要的資料。純計算。
+
+    「現在」每次都重新判斷，不放進快取，所以統計快取 10 分鐘也不會標錯小時。
+    回傳 dict：
+      enough：整張圖至少有一格達到 CROWD_STATS_MIN_REPORTS 筆（False → 模板改顯示「資料還不夠」）
+      total：最近 28 天的回報筆數；weeks：幾週（給「根據最近 4 週 N 筆回報」用）
+      min_reports：每格至少幾筆（說明文字用）
+      default_tab：今天是平日還是週末，一打開就顯示那一頁
+      tabs：[{"key", "label", "bars": [...]}, ...]，每條長條是
+            {"hour", "count", "enough", "percent": 高度 %（不足時是 None）, "text", "now", "aria"}
+    """
+    info = taipei_time_info(now)
+    today_tab = "weekend" if info["is_weekend"] else "weekday"
+    tabs, enough = [], False
+    for key, label in TABS:
+        cells = grid.get(key, {})
+        hours = chart_hours(shop, key == "weekend")
+        if hours is None:            # 沒填營業時間：畫「有回報的那幾個小時」
+            hours = sorted(cells)
+        bars = []
+        for hour in hours:
+            cell = cells.get(hour, {"count": 0, "median": None})
+            ok = cell["count"] >= CROWD_STATS_MIN_REPORTS
+            enough = enough or ok
+            text = _level_text(cell["median"]) if ok else "回報不足"
+            is_now = key == today_tab and hour == info["hour"]
+            bars.append({
+                "hour": hour, "count": cell["count"], "enough": ok,
+                # 高度 = 中位數 ÷ 3（level 最大是 3）：空 → 33%、普通 → 67%、擠 → 100%
+                "percent": round(cell["median"] / max(CROWD_LEVELS) * 100) if ok else None,
+                "text": text, "now": is_now,
+                "aria": f"{hour} 點：{text}（{cell['count']} 筆）" + ("，現在" if is_now else ""),
+            })
+        tabs.append({"key": key, "label": label, "bars": bars})
+    return {"enough": enough, "total": grid.get("total", 0), "weeks": CROWD_STATS_DAYS // 7,
+            "min_reports": CROWD_STATS_MIN_REPORTS,
+            "default_tab": today_tab, "tabs": tabs}

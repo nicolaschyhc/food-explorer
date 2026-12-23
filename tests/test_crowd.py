@@ -1,4 +1,4 @@
-"""人潮回報（階段 2）的自動測試：report_store 的 crowd_* 函式、report_service 的規則和即時標籤計算。
+"""人潮回報（階段 2、3）的自動測試：report_store 的 crowd_* 函式、report_service 的規則、即時標籤和時段統計圖。
 
 執行（在專案根目錄）：
     python -m unittest tests.test_crowd -v
@@ -20,7 +20,7 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))   # 讓 tests/ 裡 import 得到專案的檔案
 import report_service  # noqa: E402
 import report_store  # noqa: E402
-from time_utils import now_utc, utc_text  # noqa: E402
+from time_utils import TAIPEI, now_utc, utc_text  # noqa: E402
 
 # 2026-12-22（週二）UTC 04:00 = 台北 12:00，午餐時間
 NOW = datetime(2026, 12, 22, 4, 0, tzinfo=timezone.utc)
@@ -296,6 +296,77 @@ class CrowdLabelsTest(TempDbTest):
         ok, _, _ = report_service.submit_crowd(shop(), {"level": "1"}, ctx("裝置B"))
         self.assertTrue(ok)
         self.assertEqual(report_service.crowd_labels([1])[1]["text"], "人少")   # 不用等 1 分鐘
+
+
+
+# ------------------------------------------------------------------
+# 時段統計圖（階段 3）
+# ------------------------------------------------------------------
+def taipei_at(day, hour, minute=0, level=2):
+    """一筆「台北時間 2026-12-<day> hour:minute」的回報（存的時候轉成 UTC，跟真的資料一樣）。
+    日期對照：12/19 週六、12/20 週日、12/21 週一、12/22 週二（NOW 那天）。"""
+    when = datetime(2026, 12, day, hour, minute, tzinfo=TAIPEI)
+    return {"level": level, "created_at": utc_text(when), "device_hash": "x", "wait_minutes": None}
+
+
+class CrowdChartTest(unittest.TestCase):
+    def test_grid_uses_taipei_time(self):
+        reports = [taipei_at(21, 12, level=1), taipei_at(21, 12, 30, level=3), taipei_at(21, 12, 50, level=3),
+                   taipei_at(19, 12),                    # 週六 → 週末
+                   taipei_at(21, 7, 30)]                 # 台北週一 07:30 = UTC 週日 23:30，要算在「平日 7 點」
+        grid = report_service.crowd_hourly_grid(reports)
+        self.assertEqual(grid["weekday"][12], {"count": 3, "median": 3})
+        self.assertEqual(grid["weekend"][12]["count"], 1)
+        self.assertEqual(grid["weekday"][7]["count"], 1)
+        self.assertEqual(grid["total"], 5)
+
+    def test_even_count_median(self):
+        grid = report_service.crowd_hourly_grid([taipei_at(21, 12, level=1), taipei_at(21, 12, level=2)])
+        self.assertEqual(grid["weekday"][12]["median"], 1.5)
+
+    def test_chart_hours(self):
+        self.assertEqual(report_service.chart_hours(shop(hours="11:30-14:00"), False), [11, 12, 13])
+        self.assertEqual(report_service.chart_hours(shop(hours="11:00-14:30"), False), [11, 12, 13, 14])
+        self.assertEqual(report_service.chart_hours(shop(hours="22:00-02:00"), False), [22, 23, 0, 1])
+        self.assertEqual(report_service.chart_hours(shop(closed_days="六,日"), True), [])   # 週末全休
+        self.assertIsNone(report_service.chart_hours(shop(hours=None), False))           # 沒填營業時間
+
+    def test_chart_bars_threshold_and_now(self):
+        reports = [taipei_at(21, 12, level=3)] * 3 + [taipei_at(21, 11, level=1)] * 2
+        chart = report_service.crowd_chart(shop(hours="11:00-14:00"),
+                                           report_service.crowd_hourly_grid(reports), NOW)
+        self.assertTrue(chart["enough"])
+        self.assertEqual(chart["default_tab"], "weekday")       # NOW 是週二
+        weekday, weekend = chart["tabs"]
+        bars = {b["hour"]: b for b in weekday["bars"]}
+        self.assertEqual(list(bars), [11, 12, 13])
+        self.assertEqual((bars[12]["percent"], bars[12]["text"]), (100, "人多"))
+        self.assertTrue(bars[12]["now"])                        # NOW = 台北 12:00
+        self.assertFalse(bars[11]["enough"])                    # 只有 2 筆，不到 3 筆
+        self.assertIsNone(bars[11]["percent"])
+        self.assertFalse(any(b["now"] for b in weekend["bars"]))   # 今天不是週末，週末分頁不標現在
+
+    def test_not_enough_anywhere(self):
+        chart = report_service.crowd_chart(shop(), report_service.crowd_hourly_grid([taipei_at(21, 12)] * 2), NOW)
+        self.assertFalse(chart["enough"])
+
+
+class CrowdStatsTest(TempDbTest):
+    def setUp(self):
+        super().setUp()
+        report_service.clear_stats_cache()
+
+    def tearDown(self):
+        report_service.clear_stats_cache()
+        super().tearDown()
+
+    def test_last_28_days_and_cache(self):
+        report_store.add_crowd(1, 3, "A", created_at=utc_text(NOW - timedelta(days=3)))
+        report_store.add_crowd(1, 3, "B", created_at=utc_text(NOW - timedelta(days=30)))   # 超過 28 天，不算
+        with mock.patch.object(report_store, "crowd_since", wraps=report_store.crowd_since) as spy:
+            self.assertEqual(report_service.crowd_hourly_stats(1, NOW)["total"], 1)
+            report_service.crowd_hourly_stats(1, NOW)
+            self.assertEqual(spy.call_count, 1)   # 第二次用快取，不再查資料庫
 
 
 if __name__ == "__main__":

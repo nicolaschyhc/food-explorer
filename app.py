@@ -932,11 +932,20 @@ def shop_detail(shop_id):
     avg, count = stats.get(shop_id, (None, 0))
     comments = [dict(c, time=format_review_time(c["time"])) for c in recent.get(shop_id, [])]
 
+    # 「熱門時段」統計圖（人潮回報階段 3）：計算在 report_service，這裡只負責拿結果。
+    # 資料庫讀不到時 chart = None，模板就不顯示這張卡片，頁面其他部分照常
+    try:
+        chart = report_service.crowd_chart(shop, report_service.crowd_hourly_stats(shop_id))
+    except Exception:
+        app.logger.exception("讀取人潮時段統計失敗")
+        chart = None
+
     return render_template(
         "shop.html",
         label="Search",
         shop=attach_crowd([shop_card(shop)])[0],
         google=get_place_details(shop.get("place_id")),
+        chart=chart,
         avg=avg, count=count, comments=comments,
         review_error=review_store.last_error(),
     )

@@ -30,6 +30,57 @@
   </div>
 </article>
 
+{#
+  ---------- 熱門時段（人潮回報階段 3） ----------
+  chart 是 report_service.crowd_chart() 算好的 dict；資料庫讀不到時是 None，整張卡片不顯示。
+  每一條長條 = 營業時間內的一個小時（台北時間），高度 = 最近 28 天那個小時人潮的中位數。
+
+  平日／週末切換：不用 JavaScript，只靠 CSS。
+  兩個 radio（單選圓點）藏起來，看得到的是 <label>；按 label 等於選 radio。
+  CSS 用「被選的 radio ~ 對應的長條圖」讓那一頁顯示出來（style.css 的 .crowd-stats）。
+  所以 radio、label、長條圖必須是同一層的兄弟元素，順序也不能亂改。
+#}
+{% if chart %}
+<article class="card crowd-stats">
+  <h3>熱門時段</h3>
+  {% if chart.enough %}
+    <div class="crowd-stats-body">
+      {% for tab in chart.tabs %}
+        <input type="radio" class="sr-only" name="crowd-tab" id="crowd-tab-{{ tab.key }}"
+               {% if tab.key == chart.default_tab %}checked{% endif %}>
+        <label for="crowd-tab-{{ tab.key }}" class="btn crowd-tab">{{ tab.label }}</label>
+      {% endfor %}
+      {% for tab in chart.tabs %}
+        <div class="crowd-chart crowd-chart-{{ tab.key }}">
+          {% if tab.bars %}
+            {# role="list"：螢幕閱讀器會一條一條念出 aria-label，例如「12 點：人多（6 筆），現在」 #}
+            <div class="crowd-bars" role="list" aria-label="{{ tab.label }}各時段人潮">
+              {% for bar in tab.bars %}
+                <div class="crowd-bar-col{% if bar.now %} now{% endif %}" role="listitem" aria-label="{{ bar.aria }}">
+                  <div class="crowd-bar-area">
+                    {% if bar.enough %}<div class="crowd-bar" style="height: {{ bar.percent }}%"></div>
+                    {% else %}<div class="crowd-bar sparse"></div>{% endif %}
+                  </div>
+                  <span class="crowd-bar-hour" aria-hidden="true">{{ bar.hour }}</span>
+                </div>
+              {% endfor %}
+            </div>
+            <p class="crowd-chart-note">長條越高越擠；灰色 = 回報不到 {{ chart.min_reports }} 筆；桃紅色 = 現在</p>
+          {% else %}
+            <p class="caption">這段時間沒有營業</p>
+          {% endif %}
+        </div>
+      {% endfor %}
+    </div>
+    <p class="crowd-chart-note">根據最近 {{ chart.weeks }} 週 {{ chart.total }} 筆回報</p>
+  {% else %}
+    {# 整張圖都沒有足夠資料：不畫圖，請大家幫忙回報（跟上面卡片的按鈕是同一套，crowd.js 都認得） #}
+    <p>資料還不夠，幫忙回報一下</p>
+    {{ crowd_box(shop.id) }}
+  {% endif %}
+</article>
+{% endif %}
+
 {# ---------- Google 即時資訊（原本 places_api.show_google_info 的畫面部分） ---------- #}
 {% if shop.has_place_id %}
 <article class="card">

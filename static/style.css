@@ -764,3 +764,25 @@ body.menu-open { overflow: hidden; }
 .crowd-normal { background: #fff1c2; color: #6b4e00; }
 .crowd-high { background: #ffd6d6; color: #8e0000; }
 .crowd-wait-text { font-weight: 700; }
+
+/* ---------- 熱門時段統計圖（shop.html、人潮回報階段 3） ---------- */
+/* 平日／週末切換：藏起來的 radio + 看得到的 label（.btn），被選的那顆跟 .btn.primary 一樣黑底白字 */
+.crowd-stats-body { display: flex; flex-wrap: wrap; gap: 8px; }
+.crowd-tab { flex: 1 1 0; border: 2px solid var(--text); }
+.crowd-stats-body input:checked + .crowd-tab { background: var(--text); color: #fff; }
+.crowd-stats-body input:focus-visible + .crowd-tab { outline: 3px solid var(--rec-pink); outline-offset: 2px; }
+/* 長條圖平常藏起來，只顯示「被選的分頁」那一張（~ 是「後面的兄弟元素」） */
+.crowd-chart { display: none; flex-basis: 100%; }
+#crowd-tab-weekday:checked ~ .crowd-chart-weekday,
+#crowd-tab-weekend:checked ~ .crowd-chart-weekend { display: block; }
+/* 長條：每一條平分寬度（flex: 1），24 條擠在 430px 手機上也放得下 */
+.crowd-bars { display: flex; gap: 3px; height: 140px; margin-top: 4px; }
+.crowd-bar-col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
+.crowd-bar-area { flex: 1; position: relative; }
+/* 長條貼著底部往上長：高度 % 由模板的 style 決定（中位數 ÷ 3） */
+.crowd-bar { position: absolute; left: 0; right: 0; bottom: 0; border-radius: 4px 4px 0 0; background: var(--dark); }
+.crowd-bar.sparse { height: 20%; background: var(--gray); }   /* 回報不足：固定矮矮的淺灰 */
+.crowd-bar-col.now .crowd-bar { background: var(--rec-pink); }  /* 現在那一條用強調色 */
+.crowd-bar-hour { font-size: 11px; text-align: center; line-height: 1.6; }
+.crowd-bar-col.now .crowd-bar-hour { color: var(--rec-pink); font-weight: 700; }
+.crowd-chart-note { font-size: 12px; opacity: 0.75; margin: 6px 0 0; }
