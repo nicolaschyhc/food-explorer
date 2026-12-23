@@ -5,10 +5,13 @@
    - 🍽️ 推薦一間店：搜尋店名、選一間送出
    新觀念：<dialog> 是瀏覽器內建的「對話框」元素，JS 呼叫 showModal() 就會蓋在頁面上方打開。
 #}
+{% from "_icons.html" import icon %}
 <dialog class="chat-dialog" data-chat-dialog aria-labelledby="chat-title">
+  {# 介面改版：頁首是「‹ 返回」＋好友名稱（‹ 就是原本的關閉按鈕，data-chat-close 不變） #}
   <div class="chat-head">
-    <h2 id="chat-title">和 <span data-chat-name></span> 的對話</h2>
-    <button class="room-dialog-close" type="button" data-chat-close aria-label="關閉對話框">×</button>
+    <button class="header-back" type="button" data-chat-close aria-label="關閉對話框">{{ icon("chevron-left", 24) }}</button>
+    {# autofocus＋tabindex="-1"：打開對話框時，焦點放在標題（而不是「‹」按鈕上，才不會一打開就出現焦點外框） #}
+    <h2 id="chat-title" tabindex="-1" autofocus><span class="sr-only">和 </span><span data-chat-name></span><span class="sr-only"> 的對話</span></h2>
   </div>
 
   {# 訊息列表：chat.js 會把訊息一則一則放進來。aria-live 讓螢幕閱讀器念出新訊息 #}
@@ -48,7 +51,7 @@
   <div class="chat-sheet" id="chat-sheet-shop" data-chat-sheet data-shop-key="{{ recommend_shop_key }}">
     <label class="sr-only" for="chat-shop-search">搜尋店名</label>
     <input id="chat-shop-search" class="chat-shop-search" type="search"
-           placeholder="🔍 搜尋店名" autocomplete="off" data-chat-shop-search>
+           placeholder="搜尋店名" autocomplete="off" data-chat-shop-search>
     <div class="chat-shop-list" data-chat-shop-list>
       <p class="chat-hint">載入中…</p>
     </div>

@@ -9,7 +9,8 @@
 #}
 {% extends "base.html" %}
 
-{% block title %}校園地圖 - NTHU EAT{% endblock %}
+{% block title %}校園地圖｜NTHU EAT{% endblock %}
+{% block page_subtitle %}清大・交大光復{% endblock %}
 
 {# 地圖頁在電腦上要比其他頁寬，加上 map-page 這個 class（樣式在 style.css） #}
 {% block container_class %}map-page{% endblock %}
@@ -35,7 +36,7 @@
     <div id="drawer-head" class="drawer-head" tabindex="0">
       <div class="drawer-handle" aria-hidden="true"></div>
       <div class="drawer-title">
-        <button type="button" id="drawer-back" class="drawer-back" hidden>← 全部</button>
+        <button type="button" id="drawer-back" class="drawer-back" hidden>‹ 全部</button>
         <h3 id="drawer-title">全部店家</h3>
       </div>
     </div>

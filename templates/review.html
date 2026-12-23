@@ -1,63 +1,76 @@
 {% extends "base.html" %}
 {# 評分留言：上面寫評論（POST 表單），下面看評論（對應 app_pages/review.py）。
    送出成功 / 失敗的訊息用 flash，base.html 會自動顯示在頁面上方。 #}
-{% block title %}Review｜NTHU EAT{% endblock %}
+{% block title %}評分留言｜NTHU EAT{% endblock %}
+{% block page_subtitle %}分享你的心得{% endblock %}
 {# report.js：離線時擋下送出、顯示「目前離線」 #}
 {% block head %}<script defer src="{{ url_for('static', filename='report.js') }}"></script>{% endblock %}
 
 {% block content %}
 {# ---------- 寫評論 ---------- #}
-<div class="sec">Comment freely</div>
 {#
   method="post"：資料放在「請求內容」裡送出，不會出現在網址上（評論內容不適合放網址）。
   app.py 的 review() 用 request.form 讀。
+  介面改版：每個欄位的標籤（<label>）放在輸入框上方；for="..." 對到輸入框的 id，點標籤就會跳到輸入框。
 #}
-<form method="post" action="{{ url_for('review') }}" class="card" data-offline-check>
+<form method="post" action="{{ url_for('review') }}" class="card review-form" data-offline-check>
   {# CSRF 防護：隱藏欄位放一個只有我們網站知道的隨機值，app.py 的 valid_csrf_token() 會檢查。
      別的網站偷偷幫使用者送出這個表單時拿不到這個值，就會被擋下來。（寫法跟 login.html 一樣） #}
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-  <p>店家<br>
-    <select name="shop_id" class="search">
-      {% for id, name in shops %}
-        <option value="{{ id }}" {% if id == view %}selected{% endif %}>{{ name }}</option>
+
+  <label class="field-label" for="review-shop">店家</label>
+  <select id="review-shop" name="shop_id" class="search">
+    {% for id, name in shops %}
+      <option value="{{ id }}" {% if id == view %}selected{% endif %}>{{ name }}</option>
+    {% endfor %}
+  </select>
+
+  <label class="field-label" for="review-nickname">暱稱</label>
+  <input id="review-nickname" class="search" type="text" name="nickname" maxlength="20"
+         value="{{ form.nickname }}" placeholder="輸入暱稱">
+
+  {#
+    評分：五顆星星。其實是五個藏起來的單選圓點（radio，name="score"，值 1～5），送出的資料跟原本的滑桿一樣。
+    為什麼倒著排（5 → 1）？CSS 的「~」只能選到「後面」的兄弟元素。
+    倒著寫再用 flex-direction: row-reverse 反過來顯示，選第 4 顆時，「它和後面的 3、2、1」都會亮起來。
+  #}
+  <fieldset class="star-field">
+    <legend class="field-label">評分</legend>
+    <div class="star-picker">
+      {% for n in [5, 4, 3, 2, 1] %}
+        <input type="radio" class="sr-only" id="score-{{ n }}" name="score" value="{{ n }}"
+               {% if (form.score | int) == n %}checked{% endif %}>
+        <label for="score-{{ n }}" aria-label="{{ n }} 顆星">★</label>
       {% endfor %}
-    </select>
-  </p>
+    </div>
+  </fieldset>
 
-  <p>暱稱<br>
-    <input class="search" type="text" name="nickname" maxlength="20"
-           value="{{ form.nickname }}" placeholder="Enter some words...">
-  </p>
-
-  <p>評分：<output id="score_out">{{ form.score }}</output> 顆星<br>
-    <input type="range" name="score" min="1" max="5" step="1" value="{{ form.score }}"
-           oninput="score_out.value = this.value">
-  </p>
-
-  <p>留言<br>
-    <textarea class="search" name="comment" rows="5" maxlength="500">{{ form.comment }}</textarea>
-  </p>
+  <label class="field-label" for="review-comment">留言</label>
+  <textarea id="review-comment" class="search" name="comment" rows="4" maxlength="500"
+            placeholder="寫下你的心得">{{ form.comment }}</textarea>
 
   {# 今天有營業嗎（選填）：選「沒有」時，app.py 會另外寫一筆「營業時間」回報給組員確認 #}
   <fieldset class="open-today">
-    <legend>今天有營業嗎？（選填）</legend>
-    {% for value, text in [("yes", "有"), ("no", "沒有"), ("unsure", "不確定")] %}
-      <label><input type="radio" name="open_today" value="{{ value }}"
-             {% if form.open_today == value %}checked{% endif %}> {{ text }}</label>
-    {% endfor %}
+    <legend class="field-label">今天有營業嗎？（選填）</legend>
+    <div class="filter-row">
+      {% for value, text in [("yes", "有"), ("no", "沒有"), ("unsure", "不確定")] %}
+        <label class="btn tag radio-chip"><input type="radio" class="sr-only" name="open_today" value="{{ value }}"
+               {% if form.open_today == value %}checked{% endif %}>{{ text }}</label>
+      {% endfor %}
+    </div>
   </fieldset>
 
   <p class="report-status" role="status" aria-live="polite" data-offline-status></p>
-  <button type="submit" class="btn primary wide">Send</button>
+  <button type="submit" class="btn primary wide">送出</button>
 </form>
 
 {# ---------- 看評論 ---------- #}
 {% if review_error %}<div class="notice">{{ review_error }}</div>{% endif %}
 
 {# 換一間店看評論：選了就自動送出（GET），網址變成 /review?view=店家id #}
-<form method="get" action="{{ url_for('review') }}">
-  <div class="sec">Check your restaurants</div>
-  <select name="view" class="search" onchange="this.form.submit()">
+<form method="get" action="{{ url_for('review') }}" class="review-view">
+  <label class="field-label" for="review-view">看看其他店家的評論</label>
+  <select id="review-view" name="view" class="search" onchange="this.form.submit()">
     <option value="" {% if view is none %}selected{% endif %}>（最新評論）</option>
     {% for id, name in shops %}
       <option value="{{ id }}" {% if id == view %}selected{% endif %}>{{ name }}</option>
@@ -66,7 +79,7 @@
 </form>
 
 {% if view is none %}
-  <div class="sec">Recently</div>
+  <h2 class="section-title">最新評論</h2>
   {% if recent %}
     {% for r in recent %}
       {% set shop_name = r.shop_name %}
@@ -76,13 +89,13 @@
     <p class="caption">還沒有評論，來當第一個吧</p>
   {% endif %}
 {% else %}
-  <div class="sec">{{ view_name }}</div>
+  <h2 class="section-title">{{ view_name }}</h2>
   {% if count %}
     <p class="score">{{ avg }} / 5　<span class="caption">{{ count }} 則評論</span></p>
     {% for r in comments %}{% include "_review_card.html" %}{% endfor %}
   {% else %}
     <p class="caption">還沒有評論，來當第一個吧</p>
   {% endif %}
-  <a class="btn outline back" href="{{ url_for('shop_detail', shop_id=view) }}">← 回店家頁</a>
+  <a class="btn outline back" href="{{ url_for('shop_detail', shop_id=view) }}">‹ 回店家頁</a>
 {% endif %}
 {% endblock %}

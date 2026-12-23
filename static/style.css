@@ -1,12 +1,24 @@
-/* 全站樣式：從 ui.py 的 set_page_style() 搬過來，顏色、圓角都一樣。
-   之後要照 Figma 調整外觀，主要改這個檔案就好。 */
+/* 全站樣式。2026/12 介面改版：顏色、字型、元件規格照 docs/ui-redesign.md 第二～四節。
+   CSS 變數（--xxx）：在 :root 定義一次，其他地方用 var(--xxx) 拿來用，要換顏色只改這裡。 */
 :root {
-  --bg: #FF896E;        /* 背景（橘） */
-  --cream: #FAF3C8;     /* 米黃色按鈕、搜尋框 */
-  --cream-hover: #FFE9A8;
-  --dark: #2b2b2b;      /* 深色小膠囊按鈕 */
-  --text: #111111;
-  --gray: #D9D9D9;
+  --brand: #FF896E;      /* 頁首橘 */
+  --bg: #FFF6EC;         /* 頁面背景（改版：原本是橘色，改成米白） */
+  --surface: #FFFFFF;    /* 卡片、按鈕的白底 */
+  --line: #F1E3D3;       /* 卡片外框、分隔線 */
+  --text: #1F1A17;       /* 主文字、主要按鈕底色 */
+  --text-sub: #6F6158;   /* 說明文字、時間、placeholder */
+  --accent: #C2451F;     /* 目前所在頁、連結、登出、刪除 */
+  --rec-pink-bg: #FFE8F2;  /* 淡桃紅：「幫我推薦」按鈕底色 */
+  --ok: #2E7D4F;         /* 綠：營業中、步行時間 */
+  --gray: #E9E2DA;       /* 淺灰：預設頭像、滑桿軌道 */
+  /* 舊名稱：很多舊樣式還在用，指到新的顏色，這樣不用一個一個改 */
+  --cream: #FFF6EC;      /* 米白（原本是米黃） */
+  --cream-hover: #F6E9DA;
+  --dark: #1F1A17;
+  /* 圓角 */
+  --radius-card: 16px;
+  --radius-btn: 14px;
+  --radius-field: 12px;
   /* 12/03 加權推薦用的顏色 */
   --rec-pink: #E4007F;  /* 桃紅：推薦分數、轉盤按鈕、轉盤指針 */
   --g-distance: #1a73e8;   /* 距離量尺（藍，跟「📍 距離」文字同色） */
@@ -22,318 +34,405 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font-family: system-ui, "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+  font-family: "Noto Sans TC", system-ui, "Microsoft JhengHei", sans-serif;
+  font-size: 15px;
   line-height: 1.6;
 }
+/* 改版只用兩種粗細：一般 400、粗體 700（瀏覽器預設的 b、strong、h 標題是 bold＝700） */
+b, strong, h1, h2, h3 { font-weight: 700; }
 .container { max-width: 430px; margin: 0 auto; padding: 20px 20px 110px; }
 a { color: inherit; }
 h2, h3 { margin: 0 0 8px; }
 p { margin: 4px 0; }
-.caption { font-size: 0.85rem; opacity: 0.75; }
+.caption { font-size: 12px; color: var(--text-sub); }
 .center { text-align: center; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 
-/* ---------- 頁首 ---------- */
-.top { display: flex; justify-content: space-between; align-items: flex-start; }
-.brand-group { display: flex; align-items: flex-start; gap: 10px; }
-.logo-link { text-decoration: none; }
-.logo { font-family: "Brush Script MT", cursive; font-size: 1.9rem;
-        font-weight: 900; line-height: 1; letter-spacing: 1px; }
-.menu-toggle {
-  width: 42px; height: 42px; border: 2px solid var(--text); border-radius: 50%;
-  background: var(--cream); color: var(--text); font-size: 1.2rem; cursor: pointer;
+/* 線條圖示（templates/_icons.html）：不要被壓縮變形 */
+.icon { flex: 0 0 auto; display: block; }
+
+/* ---------- 頁首（base.html 的 .site-header）：橘色、滿版 ---------- */
+.top { display: flex; justify-content: space-between; align-items: flex-start; }   /* 舊的頁首排版，還有頁面在用 */
+.site-header { background: var(--brand); color: var(--text); }
+/* 頁首的內容跟下面的 .container 一樣最寬 430px、置中 */
+.site-header-inner {
+  max-width: 430px; margin: 0 auto;
+  padding: calc(18px + env(safe-area-inset-top)) 20px 16px;   /* safe-area：避開手機的瀏海 */
 }
-.menu-toggle:hover { background: var(--cream-hover); }
-.pill { display: inline-block; background: var(--dark); color: #fff;
-        border-radius: 8px; padding: 3px 12px; font-family: serif;
-        font-size: 1.05rem; margin: 6px 0 14px; }
-.sec { font-family: serif; font-size: 1.1rem; margin: 18px 0 6px; }
-.welcome { text-align: center; font-size: 2.6rem; font-weight: 900;
+.header-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.brand-group { display: flex; align-items: center; gap: 10px; }
+.header-actions { display: flex; align-items: center; gap: 8px; }
+.logo-link { display: block; text-decoration: none; }
+.logo-link img { display: block; width: 48px; height: 48px; }
+.logo { font-family: "Brush Script MT", cursive; font-size: 1.4rem;
+        font-weight: 700; line-height: 1; letter-spacing: 1px; }
+.header-subtitle { margin: 10px 0 0; font-size: 12px; font-weight: 700; }
+.header-title { margin: 6px 0 0; font-size: 24px; font-weight: 700; line-height: 1.3; }
+.header-subtitle + .header-title { margin-top: 0; }
+/* 窄版頁首（有 back_url 的頁面，例如發起投票）：白底、「‹ 返回」＋標題 */
+.back-header { background: var(--surface); border-bottom: 1px solid var(--line); }
+.back-header .site-header-inner {
+  display: flex; align-items: center; gap: 6px;
+  padding-top: calc(8px + env(safe-area-inset-top)); padding-bottom: 8px;
+}
+.header-back {
+  display: grid; place-items: center; width: 44px; height: 44px; margin-left: -10px;
+  color: var(--text); border-radius: 50%;
+}
+.header-title-sm { margin: 0; font-size: 17px; font-weight: 700; }
+
+/* 圖示按鈕：40×40 白色圓形（☰ 選單、頁首右邊的按鈕） */
+.menu-toggle, .icon-btn {
+  display: inline-grid; place-items: center; position: relative;
+  width: 40px; height: 40px; border: none; border-radius: 50%; padding: 0;
+  background: var(--surface); color: var(--text); text-decoration: none; cursor: pointer;
+}
+.menu-toggle:hover, .icon-btn:hover { background: var(--cream-hover); }
+/* 頭像：圓形，有字時深色底白字 */
+.avatar {
+  display: inline-grid; place-items: center; flex: 0 0 auto;
+  width: 40px; height: 40px; border-radius: 50%;
+  background: var(--text); color: #fff; font-size: 16px; font-weight: 700; text-decoration: none;
+}
+/* 舊的頁面標籤（只剩 message.html 等少數頁面會用到） */
+.pill { display: block; color: var(--text); font-size: 24px; font-weight: 700;
+        line-height: 1.3; margin: 10px 0 14px; }
+/* 區塊小標題（例如「推薦模式」）：次文字顏色、粗體 */
+.sec { font-size: 14px; font-weight: 700; color: var(--text-sub); margin: 18px 0 8px; }
+.welcome { text-align: center; font-size: 2.6rem; font-weight: 700;
            line-height: 1.2; margin: 40px 0 24px; letter-spacing: 1px; }
 
-/* ---------- 按鈕（米黃色圓角） ---------- */
+/* ---------- 按鈕 ----------
+   .btn 預設 = 次要按鈕（白底＋細框＋深色字）
+   .btn.primary = 主要按鈕（深色底白字）、.btn.wheel = 強調按鈕（桃紅底白字） */
 .btn {
   display: inline-flex; align-items: center; justify-content: center;
-  background: var(--cream); color: var(--text); border: none;
-  border-radius: 999px; min-height: 2.8rem; padding: 0 16px;
-  font-size: 1.02rem; font-weight: 700; text-decoration: none;
+  background: var(--surface); color: var(--text); border: 1px solid var(--line);
+  border-radius: var(--radius-btn); min-height: 44px; padding: 0 16px;
+  font-size: 15px; font-weight: 700; text-decoration: none;
   cursor: pointer; font-family: inherit;
 }
 .btn:hover { background: var(--cream-hover); }
-.btn.outline { border: 2px solid var(--text); }
-.btn.primary { background: var(--text); color: #fff; }
-.btn.wide { display: flex; width: 100%; margin: 8px 0; }
-.btn.big { display: flex; width: 100%; }
-.btn.back { margin: 8px 0; min-height: 2.4rem; }
+.btn.outline { border: 1px solid var(--line); }
+.btn.primary { background: var(--text); color: #fff; border-color: var(--text); }
+.btn.primary:hover { background: #3a322d; }
+.btn.wide { display: flex; width: 100%; margin: 8px 0; min-height: 48px; }
+.btn.big { display: flex; width: 100%; min-height: 48px; }
+.btn.back { margin: 8px 0; }
 /* 深色小膠囊按鈕（Hot / Fastest / 在 Google 地圖開啟） */
 .btn.dark {
-  background: var(--dark); color: #fff; border-radius: 8px;
-  min-height: 2.2rem; padding: 0 10px; font-size: 0.9rem; white-space: nowrap;
+  background: var(--dark); color: #fff; border-color: var(--dark); border-radius: 999px;
+  min-height: 34px; padding: 0 12px; font-size: 13px; white-space: nowrap;
 }
-.btn.dark:hover { background: #444; }
+.btn.dark:hover { background: #3a322d; }
 .home-btn { min-height: 2.4rem; }
 .profile-button {
   display: grid; place-items: center; width: 58px; min-height: 58px;
   padding: 4px 3px 3px; border: 2px solid var(--text); border-radius: 18px;
   background: #fff; color: var(--text); text-decoration: none;
-  font-size: .72rem; font-weight: 900; line-height: 1;
+  font-size: .72rem; font-weight: 700; line-height: 1;
   box-shadow: 3px 3px 0 var(--text);
 }
 .profile-panda { font-size: 1.55rem; line-height: 1; }
 .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 
-/* ---------- 首頁 ---------- */
-.mascots { display: flex; justify-content: space-around; align-items: center; margin-bottom: 30px; }
-.mascot-emoji { font-size: 4.5rem; }
-.home-buttons { display: flex; flex-direction: column; gap: 12px; padding: 0 15%; }
+/* ---------- 首頁（home.html） ---------- */
+.mascot-emoji { font-size: 4.5rem; }   /* 找不到圖片時的熊貓 emoji（找店家「找不到」的畫面還在用） */
+/* 深色大卡片「幫我決定」 */
+.hero-card {
+  margin-bottom: 12px; padding: 18px 16px 16px; border-radius: var(--radius-card);
+  background: var(--text); color: #fff;
+}
+.hero-card h2 { margin: 0; font-size: 22px; }
+.hero-card p { margin: 2px 0 12px; font-size: 14px; color: #D9CFC7; }
+.hero-card .btn.wide { margin: 0; }
+/* 2×2 白色卡片：grid 切成兩欄，每格一樣寬 */
+.home-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.home-tile {
+  display: flex; flex-direction: column; min-height: 72px; padding: 14px 16px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-card);
+  color: var(--text); text-decoration: none;
+}
+.home-tile:hover { background: var(--cream-hover); }
+.home-tile strong { font-size: 16px; }
+.home-tile span { font-size: 13px; color: var(--text-sub); }
+/* 登入／註冊：白底、橘紅字 */
+.btn.home-login { margin-top: 12px; color: var(--accent); border-color: transparent; }
 
 /* ---------- 登入與註冊 ---------- */
 .auth-mascot { text-align: center; font-size: 4rem; line-height: 1; margin: 10px 0 14px; }
 .auth-card {
-  width: min(100%, 390px); margin: 0 auto; padding: 24px 12%;
-  background: #fff; text-align: center;
+  width: min(100%, 390px); margin: 0 auto; padding: 24px 10%;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-card); text-align: center;
 }
 .auth-logo { font-family: "Brush Script MT", cursive; font-size: 1.65rem;
-             font-weight: 900; line-height: .8; margin: 0 auto 24px; }
+             font-weight: 700; line-height: .8; margin: 0 auto 24px; }
 .auth-tabs { display: flex; justify-content: space-evenly; margin: 0 0 20px; }
 .auth-tab { padding: 4px 8px; text-decoration: none; }
-.auth-tab.active { border-bottom: 1px solid #1769e0; }
+.auth-tab.active { border-bottom: 3px solid var(--accent); color: var(--accent); font-weight: 700; }
 .auth-form { display: flex; flex-direction: column; gap: 12px; }
 .auth-form > input:not([type="hidden"]), .password-field input {
-  width: 100%; min-height: 2.8rem; border: 0; border-radius: 999px;
-  padding: 0 16px; background: #000; color: #fff; font: inherit;
+  width: 100%; min-height: 44px; border: 0; border-radius: var(--radius-field);
+  padding: 10px 14px; background: var(--cream); color: var(--text); font: inherit;
 }
-.auth-form input::placeholder { color: #ddd; }
+.auth-form input::placeholder { color: var(--text-sub); }
 .password-field { position: relative; }
 .password-field input { padding-right: 58px; }
 .password-toggle {
   position: absolute; top: 50%; right: 12px; transform: translateY(-50%);
-  border: 0; background: transparent; color: #fff; font: inherit; cursor: pointer;
+  border: 0; background: transparent; color: var(--text-sub); font: inherit; cursor: pointer;
 }
-.auth-status { min-height: 1.4em; margin: 0; color: #a12616; text-align: left; font-size: .88rem; }
+.auth-status { min-height: 1.4em; margin: 0; color: var(--accent); text-align: left; font-size: .88rem; }
 .auth-status:empty { display: none; }
-.auth-submit { width: 100%; background: #1769e0; color: #fff; }
-.auth-submit:hover { background: #0e57c2; }
+.auth-submit { width: 100%; background: var(--text); border-color: var(--text); color: #fff; }
+.auth-submit:hover { background: #3a322d; }
 
-/* ---------- 個人資料頁 ---------- */
+/* ---------- 個人資料頁（profile.html，介面改版 06） ---------- */
 .profile-top { margin-bottom: 18px; }
-.profile-page { width: min(100%, 390px); margin: 0 auto; }
-.profile-heading {
-  margin: 8px 0 12px; text-align: center; font-family: serif;
-  font-size: 1.35rem; letter-spacing: 1px;
+.profile-page { width: 100%; }
+/* 個人資料卡：置中的大頭像、名稱、ID、好友人數膠囊 */
+.profile-card { text-align: center; padding: 16px 16px 18px; }
+.avatar.profile-avatar {
+  width: 88px; height: 88px; margin: 0 auto 8px; font-size: 36px;
+  background: var(--gray); color: var(--text-sub);
 }
-.profile-card {
-  min-height: 520px; padding: 28px 24px 24px; border-radius: 4px;
-  background: #fff; box-shadow: 0 8px 24px rgb(0 0 0 / 8%);
+.profile-name { margin: 0; font-size: 20px; font-weight: 700; line-height: 1.4; }
+.profile-id { margin: 0; font-size: 13px; color: var(--text-sub); }
+.profile-friends {
+  display: inline-block; margin: 8px 0 0; padding: 4px 16px; border-radius: 999px;
+  background: var(--cream); color: var(--text-sub); font-size: 14px;
 }
-.profile-avatar {
-  display: grid; place-items: center; width: 112px; height: 112px;
-  margin: 0 auto 10px; border-radius: 50%; background: #e0e5ff;
-  font-size: 4.2rem; line-height: 1;
+.profile-friends strong { color: var(--accent); margin-left: 4px; }
+/* 設定清單：一張卡片裡的三列，中間用細線隔開 */
+.setting-list { padding: 0 16px; }
+.profile-setting + .profile-setting { border-top: 1px solid var(--line); }
+.profile-setting summary, .setting-static {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  min-height: 52px; padding: 12px 0; font-size: 15px; cursor: pointer; list-style: none;
 }
-.profile-name { margin: 8px 0 16px; text-align: center; font-size: 1.15rem; font-weight: 900; }
-.profile-details { display: grid; gap: 8px; margin: 0 0 18px; }
-.profile-details div {
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 10px 12px; border-radius: 12px; background: #f4f1dd;
-}
-.profile-details dt { font-weight: 800; }
-.profile-details dd { margin: 0; font-weight: 700; }
-.profile-setting {
-  margin-top: 10px; border: 2px solid var(--text); border-radius: 999px;
-  overflow: hidden; background: #fff;
-}
-.profile-setting summary {
-  min-height: 44px; padding: 9px 14px; text-align: center;
-  font-weight: 800; cursor: pointer; list-style: none;
-}
+.setting-static { cursor: default; }
 .profile-setting summary::-webkit-details-marker { display: none; }
-.profile-setting[open] { border-radius: 18px; }
-.profile-setting[open] summary { border-bottom: 1px solid #bbb; }
-.profile-form { display: grid; gap: 8px; padding: 14px; }
-.profile-form label { font-size: .88rem; font-weight: 800; }
+.setting-value { display: inline-flex; align-items: center; gap: 6px; color: var(--text-sub); font-size: 14px; }
+.setting-arrow { color: var(--text-sub); font-size: 20px; line-height: 1; transition: transform .2s; }
+/* 展開時箭頭轉 90 度朝下 */
+.profile-setting[open] .setting-arrow { transform: rotate(90deg); }
+.profile-form { display: grid; gap: 8px; padding: 0 0 16px; }
+.profile-form label { font-size: 13px; font-weight: 700; }
 .profile-form input {
-  min-height: 42px; width: 100%; border: 1px solid #777; border-radius: 12px;
-  padding: 0 12px; background: #fff !important; color: #111 !important;
-  -webkit-text-fill-color: #111 !important; caret-color: #111;
+  min-height: 44px; width: 100%; border: 0; border-radius: var(--radius-field);
+  padding: 10px 14px; background: var(--cream) !important; color: var(--text) !important;
+  -webkit-text-fill-color: var(--text) !important; caret-color: var(--text);
   font: inherit;
 }
 .profile-form .password-field input {
-  padding-right: 58px; background: #fff !important; color: #111 !important;
-  -webkit-text-fill-color: #111 !important; caret-color: #111;
+  padding-right: 58px; background: var(--cream) !important; color: var(--text) !important;
+  -webkit-text-fill-color: var(--text) !important; caret-color: var(--text);
   -webkit-text-security: disc;
 }
 .profile-form .password-field input[type="text"] {
   -webkit-text-security: none;
 }
-.profile-form .password-toggle { color: #111; }
-.profile-save { margin-top: 4px; background: #1769e0; color: #fff; }
-.profile-save:hover { background: #0e57c2; }
-.profile-logout { display: flex; justify-content: center; margin-top: 24px; }
-.profile-logout-button {
-  min-width: 150px; border: 2px solid var(--text); background: #fff;
-}
+.profile-form .password-toggle { color: var(--text-sub); }
+.profile-save { margin-top: 4px; background: var(--text); border-color: var(--text); color: #fff; }
+.profile-save:hover { background: #3a322d; }
+/* 我的好友：整張卡片是連結 */
+.card.profile-link { display: flex; flex-direction: column; color: var(--text); text-decoration: none; }
+.card.profile-link:hover { background: var(--cream-hover); }
+.profile-link strong { font-size: 16px; }
+.profile-link span { font-size: 13px; color: var(--text-sub); }
+/* 登出：白底、橘紅字 */
+.profile-logout { margin: 0; }
+.btn.profile-logout-button { margin: 0; color: var(--accent); }
 
-/* ---------- 房間投票 ---------- */
+/* ---------- 群組聊天＝房間投票（rooms.html、room_detail.html、poll_create.html，介面改版 10／11／13） ---------- */
 .room-top { align-items: center; margin-bottom: 10px; }
 .room-header-actions { display: flex; align-items: center; gap: 8px; }
-.room-friend-link, .room-bell {
-  display: inline-grid; place-items: center; position: relative;
-  width: 44px; height: 44px; border: 2px solid var(--text); border-radius: 50%;
-  background: #fff; color: var(--text); font: inherit; font-size: 1.2rem;
-  font-weight: 900; text-decoration: none; cursor: pointer;
-}
+/* .room-friend-link、.room-bell 現在用頁首的 .icon-btn 樣式（40×40 白色圓形） */
 .notification-badge {
-  position: absolute; top: -6px; right: -6px; display: grid; place-items: center;
-  min-width: 20px; height: 20px; padding: 0 4px; border-radius: 999px;
-  background: #c84747; color: #fff; font-size: .72rem;
+  position: absolute; top: -4px; right: -4px; display: grid; place-items: center;
+  min-width: 18px; height: 18px; padding: 0 4px; border-radius: 999px;
+  background: var(--rec-pink); color: #fff; font-size: 11px; font-weight: 700;
 }
-.room-empty-auth { max-width: 390px; margin: 90px auto 0; text-align: center; }
-.room-empty-icon { font-size: 4rem; }
-.rooms-page, .room-detail-page, .poll-create-page { max-width: 720px; margin: 0 auto; }
-.rooms-title-row, .room-detail-head {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+.rooms-page, .room-detail-page, .poll-create-page { width: 100%; }
+/* 房間卡片、邀請卡片沿用好友卡片（.friend-row）；頭像用橘紅底 */
+.avatar.room-avatar-mark { width: 44px; height: 44px; font-size: 18px; background: var(--accent); }
+.room-invites { display: grid; gap: 12px; margin-bottom: 16px; }
+.room-invites .section-title { margin: 0; }
+.room-list { display: grid; gap: 12px; }
+a.room-card { text-decoration: none; }
+a.room-card:hover { background: var(--cream-hover); }
+.room-status {
+  flex: 0 0 auto; padding: 3px 10px; border-radius: 999px;
+  background: var(--cream); color: var(--text-sub); font-size: 12px; font-weight: 700;
 }
-.rooms-title-row h1, .room-detail-head h1, .poll-create-page h1 { margin: 0; }
-.room-create-button {
-  width: 52px; height: 52px; border: 2px solid var(--text); border-radius: 50%;
-  background: var(--cream); color: var(--text); font: inherit; font-size: 1.8rem; cursor: pointer;
-  box-shadow: 3px 3px 0 var(--text);
-}
-.room-invites { display: grid; gap: 8px; margin: 18px 0; }
-.room-invite-card {
-  display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  padding: 12px; border-radius: 14px; background: #fff; box-shadow: 0 4px 14px rgb(0 0 0 / 8%);
-}
-.room-invite-card p { color: #666; }
-.room-invite-actions { display: flex; gap: 6px; }
-.room-invite-actions form { margin: 0; }
-.room-invite-actions button {
-  min-height: 44px; border: 2px solid var(--text); border-radius: 999px;
-  background: #fff; font: inherit; font-weight: 800; cursor: pointer;
-}
-.room-accept { color: #16873a; }
-.room-decline { color: #b52b2b; }
-.room-list { display: grid; gap: 12px; margin-top: 18px; }
-.room-card {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  min-height: 92px; padding: 16px; border: 2px solid var(--text); border-radius: 18px;
-  background: #fff; text-decoration: none; box-shadow: 0 5px 0 rgb(43 43 43 / 12%);
-}
-.room-card h2 { margin: 0; }
-.room-card p { color: #666; }
-.room-status { flex: 0 0 auto; padding: 6px 10px; border-radius: 999px; background: #eee; font-weight: 800; }
-.room-status.active { background: #dff3df; color: #16873a; }
-.room-empty {
-  padding: 28px 14px; border-radius: 16px; background: rgb(255 255 255 / 75%);
-  text-align: center; color: #666;
-}
-.room-empty div { font-size: 2.5rem; }
-.room-primary { background: #1769e0; color: #fff; }
-.room-primary:hover { background: #0e57c2; }
-.room-secondary { border: 2px solid var(--text); background: #fff; color: var(--text); }
+.room-status.active { background: var(--rec-pink-bg); color: var(--rec-pink); }
+.btn.room-create { gap: 6px; margin-top: 12px; }
+.room-empty { padding: 20px 14px; text-align: center; color: var(--text-sub); }
+.room-primary { background: var(--text); border-color: var(--text); color: #fff; }
+.room-primary:hover { background: #3a322d; }
+.room-secondary { border: 1px solid var(--line); background: var(--surface); color: var(--text); }
+/* 建立房間、邀請好友的小對話框 */
 .room-dialog {
-  width: min(390px, calc(100vw - 32px)); border: 2px solid var(--text); border-radius: 18px;
-  background: #fff; color: var(--text); box-shadow: 0 14px 40px rgb(0 0 0 / 22%);
+  width: min(390px, calc(100vw - 32px)); padding: 18px 16px; border: 1px solid var(--line);
+  border-radius: var(--radius-card); background: var(--surface); color: var(--text);
+  box-shadow: 0 14px 40px rgb(0 0 0 / 22%);
 }
-.room-dialog::backdrop { background: rgb(43 43 43 / 45%); }
-.room-dialog form { display: grid; gap: 10px; }
+.room-dialog::backdrop { background: rgb(31 26 23 / 45%); }
+.room-dialog form { display: grid; gap: 8px; }
+.room-dialog .field-label { margin: 4px 0 0; }
+.room-dialog .search { margin: 0; }
+.room-dialog .btn.wide { margin: 6px 0 0; }
 .room-dialog-head { display: flex; justify-content: space-between; align-items: center; }
-.room-dialog-head h2 { margin: 0; }
+.room-dialog-head h2 { margin: 0; font-size: 18px; }
 .room-dialog-close {
-  width: 44px; height: 44px; border: 0; border-radius: 50%; background: var(--cream);
-  font: inherit; font-size: 1.4rem; cursor: pointer;
-}
-.room-dialog input[type="text"], .room-dialog input[name="name"] {
-  min-height: 44px; border: 1px solid #777; border-radius: 12px; padding: 0 12px; font: inherit;
+  display: grid; place-items: center;
+  width: 40px; height: 40px; border: 0; border-radius: 50%; background: var(--cream);
+  color: var(--text); cursor: pointer;
 }
 .room-friend-picker { display: grid; gap: 8px; max-height: 260px; overflow-y: auto; }
 .room-friend-picker label {
-  display: flex; align-items: center; gap: 8px; min-height: 44px;
-  padding: 8px 10px; border-radius: 10px; background: #f4f1dd;
+  display: flex; align-items: center; gap: 10px; min-height: 48px;
+  padding: 8px 12px; border-radius: var(--radius-field); background: var(--cream); cursor: pointer;
 }
+.room-friend-picker small { color: var(--text-sub); }
+/* ---------- 通知（_notifications.html、static/notifications.js，介面改版 12） ----------
+   打開後蓋滿整個畫面：白色窄頁首「‹ 通知」＋米白底上一張張白色卡片。
+   z-index 1002 比底部導覽列（999）和側邊欄（1001）都高，才會蓋在最上面 */
 .notification-panel {
-  position: fixed; z-index: 1002; top: 68px; right: max(12px, calc((100vw - 430px) / 2));
-  width: min(360px, calc(100vw - 24px)); max-height: 60dvh; overflow-y: auto;
-  border: 2px solid var(--text); border-radius: 16px; background: #fff;
-  box-shadow: 0 10px 30px rgb(0 0 0 / 20%);
+  position: fixed; inset: 0; z-index: 1002; overflow-y: auto;
+  background: var(--bg);
 }
-.notification-head { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; border-bottom: 1px solid #ddd; }
-.notification-head button { width: 44px; height: 44px; border: 0; border-radius: 50%; background: var(--cream); font: inherit; }
-.notification-item { display: block; padding: 12px; border-bottom: 1px solid #eee; text-decoration: none; }
-.room-member-count { flex: 0 0 auto; padding: 6px 10px; border-radius: 999px; background: #fff; font-weight: 800; }
-.room-avatar-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; }
-.room-avatar {
-  display: grid; place-items: center; position: relative; width: 52px; height: 52px;
-  border: 2px solid var(--text); border-radius: 50%; background: #e0e5ff; font-size: 1.7rem;
+.notification-panel[hidden] { display: none; }
+body.notification-open { overflow: hidden; }   /* 打開時後面的頁面不能捲動 */
+.notification-head {
+  position: sticky; top: 0; display: flex; align-items: center; gap: 6px;
+  padding: calc(8px + env(safe-area-inset-top)) max(16px, calc((100vw - 430px) / 2 + 16px)) 8px;
+  background: var(--surface); border-bottom: 1px solid var(--line);
 }
-.room-avatar span {
-  position: absolute; right: -2px; bottom: -5px; display: grid; place-items: center;
-  width: 20px; height: 20px; border: 1px solid var(--text); border-radius: 50%;
-  background: #fff; font-size: .7rem;
+.notification-head .header-back { border: 0; background: transparent; cursor: pointer; }
+.notification-head h2 { margin: 0; font-size: 17px; }
+.notification-head h2:focus { outline: none; }   /* 打開時焦點放在標題，只是給螢幕閱讀器念，不用外框 */
+.notification-list {
+  display: grid; gap: 12px; width: 100%; max-width: 430px; margin: 0 auto;
+  padding: 16px 16px calc(24px + env(safe-area-inset-bottom));
 }
-.room-host-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
-.room-polls { display: grid; gap: 14px; }
-.poll-card { padding: 16px; border-radius: 18px; background: #fff; box-shadow: 0 5px 18px rgb(0 0 0 / 8%); }
-.poll-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
-.poll-head h2 { margin: 6px 0 0; }
-.poll-status { display: inline-block; padding: 4px 8px; border-radius: 999px; background: #eee; font-size: .8rem; font-weight: 800; }
-.poll-status.active { background: #dff3df; color: #16873a; }
-.poll-status.closed { background: #f2e2cf; color: #7a4e13; }
-.poll-voted { margin: 10px 0; color: #666; }
-.poll-winner { margin: 12px 0; padding: 14px; border-radius: 14px; background: #fff4c8; text-align: center; }
-.poll-winner span, .poll-winner strong { display: block; }
-.no-consensus { color: #7a4e13; font-weight: 900; }
-.poll-options { display: grid; gap: 10px; }
-.poll-option { padding: 12px; border: 1px solid #ddd; border-radius: 14px; }
-.poll-shop-name { font-weight: 900; color: var(--text); }
-.poll-option p { color: #666; }
-.poll-counts { display: flex; gap: 8px; margin: 8px 0; }
-.approve-count, .reject-count { min-height: 34px; display: inline-flex; align-items: center; padding: 4px 8px; border-radius: 999px; font-weight: 800; }
-.approve-count { background: #daf3df; color: #167638; }
-.reject-count { background: #f7dede; color: #ad2929; }
+/* 一則通知：左邊淡桃紅圓形圖示、中間兩行字、右邊時間 */
+.notification-item {
+  display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 12px 14px;
+  border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--surface);
+  color: var(--text); text-decoration: none;
+}
+.notification-item:hover { background: var(--cream-hover); }
+.notification-icon {
+  flex: 0 0 auto; display: grid; place-items: center; width: 40px; height: 40px;
+  border-radius: 50%; background: var(--rec-pink-bg); color: var(--rec-pink);
+}
+.notification-text { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.notification-text strong { font-size: 15px; line-height: 1.35; overflow-wrap: anywhere; }
+.notification-text span { font-size: 13px; color: var(--text-sub); }
+.notification-time { flex: 0 0 auto; align-self: flex-start; margin-top: 2px; font-size: 12px; color: var(--text-sub); }
+/* 還沒讀過的：時間下面加一個桃紅小點 */
+.notification-item.unread .notification-time::after {
+  content: ""; display: block; width: 8px; height: 8px; margin: 6px 0 0 auto;
+  border-radius: 50%; background: var(--rec-pink);
+}
+
+/* 房間詳細頁：成員卡片 */
+.room-members-head { display: flex; justify-content: space-between; align-items: center; }
+.room-member-count {
+  flex: 0 0 auto; padding: 2px 10px; border-radius: 999px; background: var(--cream);
+  color: var(--text-sub); font-size: 12px; font-weight: 700;
+}
+.room-avatar-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.avatar.room-avatar { width: 40px; height: 40px; }
+.room-host-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+.room-polls { display: grid; gap: 12px; }
+/* 投票卡片：桃紅「投票」小標、標題、說明，下面是米白底的選項 */
+.poll-card { margin-bottom: 0; }
+.poll-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.poll-kicker { display: inline-flex; align-items: center; gap: 6px; color: var(--rec-pink); font-size: 14px; font-weight: 700; }
+.card .poll-title { margin: 6px 0 0; font-size: 17px; }
+.poll-meta { margin: 2px 0 10px; font-size: 12px; color: var(--text-sub); }
+.poll-note { margin: 0 0 10px; font-size: 14px; }
+.poll-status { display: inline-block; padding: 2px 10px; border-radius: 999px; background: var(--cream); color: var(--text-sub); font-size: 12px; font-weight: 700; }
+.poll-status.active { background: #E3F2E8; color: var(--ok); }
+.poll-status.closed { background: var(--cream); color: var(--text-sub); }
+.poll-voted { margin: 10px 0; color: var(--text-sub); }
+.poll-winner {
+  margin: 0 0 10px; padding: 12px; border-radius: var(--radius-field);
+  background: var(--rec-pink-bg); text-align: center;
+}
+.poll-winner span { display: block; font-size: 12px; font-weight: 700; color: var(--rec-pink); }
+.poll-winner strong { display: block; font-size: 17px; }
+.no-consensus { color: var(--text-sub); font-weight: 700; }
+.poll-options { display: grid; gap: 8px; }
+.poll-option { padding: 10px 12px; border-radius: var(--radius-field); background: var(--cream); }
+.poll-shop-name { font-weight: 700; color: var(--text); }
+.poll-option p { margin: 0; font-size: 12px; color: var(--text-sub); }
+.poll-counts { display: flex; gap: 6px; margin: 6px 0; }
+.approve-count, .reject-count {
+  display: inline-flex; align-items: center; min-height: 26px; padding: 2px 10px;
+  border-radius: 999px; font-size: 12px; font-weight: 700;
+}
+.approve-count { background: #E3F2E8; color: var(--ok); }
+.reject-count { background: #FBE3DB; color: var(--accent); }
 .poll-vote-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .poll-vote {
-  min-height: 44px; border: 2px solid var(--text); border-radius: 999px;
-  background: #fff; font: inherit; font-weight: 900; cursor: pointer;
+  min-height: 40px; border: 1px solid var(--line); border-radius: 999px;
+  background: var(--surface); color: var(--text); font: inherit; font-weight: 700; cursor: pointer;
 }
-.poll-vote.approve { color: #167638; }
-.poll-vote.reject { color: #ad2929; }
-.poll-vote[aria-pressed="true"].approve { background: #daf3df; }
-.poll-vote[aria-pressed="true"].reject { background: #f7dede; }
+/* 自己投的那一顆（aria-pressed="true"）：覆議深色、拒絕橘紅 */
+.poll-vote[aria-pressed="true"].approve { background: var(--text); border-color: var(--text); color: #fff; }
+.poll-vote[aria-pressed="true"].reject { background: var(--accent); border-color: var(--accent); color: #fff; }
 .poll-vote-loading { opacity: .55; }
-.poll-close { width: 100%; margin-top: 12px; background: #c84747; color: #fff; }
-.room-leave { display: flex; width: 100%; margin-top: 16px; border: 2px solid var(--text); background: #fff; }
-.poll-tie { margin: 10px 0; }
+.btn.poll-close { width: 100%; margin-top: 12px; color: var(--accent); }
+.btn.room-leave { display: flex; width: 100%; margin-top: 16px; color: var(--accent); }
+.poll-tie { margin: 0 0 10px; }
+.poll-tie summary { cursor: pointer; font-size: 14px; font-weight: 700; }
 .poll-tie form { display: grid; gap: 8px; margin-top: 8px; }
-.poll-create-page form:not(.poll-shop-search) { display: grid; gap: 10px; margin-top: 14px; }
-.poll-create-page input[name="title"], .poll-create-page input[name="meal_time"],
-.poll-create-page textarea, .poll-shop-search input {
-  width: 100%; min-height: 44px; border: 1px solid #777; border-radius: 12px;
-  padding: 8px 12px; background: #fff; color: #111; font: inherit;
-}
-.poll-shop-search { display: flex; gap: 8px; margin: 14px 0; }
+/* 發起投票 */
+.poll-create-form .card { margin-bottom: 0; }
+.poll-create-form .search { margin: 0; }
+.poll-create-form .field-label:first-of-type { margin-top: 0; }
+.poll-shop-search { display: flex; gap: 8px; margin-bottom: 8px; }
+.poll-shop-search .btn { flex: 0 0 auto; }
 .poll-shop-options { display: grid; gap: 8px; max-height: 360px; overflow-y: auto; }
 .poll-shop-option {
-  display: grid; grid-template-columns: 24px 1fr auto; align-items: center; gap: 8px;
-  min-height: 64px; padding: 8px 10px; border: 1px solid #ddd; border-radius: 12px; background: #fff;
+  display: grid; grid-template-columns: 22px 1fr auto; align-items: center; gap: 10px;
+  min-height: 56px; padding: 8px 12px; border-radius: var(--radius-field); background: var(--cream); cursor: pointer;
 }
-.poll-shop-option small { display: block; color: #666; }
-.poll-shop-option a { color: #1769e0; font-weight: 800; }
-.poll-start { width: 100%; margin-top: 8px; }
-
-@media (min-width: 768px) {
-  .room-detail-page { max-width: 820px; }
-  .room-polls { grid-template-columns: 1fr; }
-}
+.poll-shop-option input { width: 18px; height: 18px; accent-color: var(--rec-pink); }
+.poll-shop-option:has(input:checked) { background: var(--rec-pink-bg); }   /* 勾選的店家變淡桃紅 */
+.poll-shop-option small { display: block; color: var(--text-sub); }
+.poll-shop-option a { color: var(--accent); font-size: 13px; font-weight: 700; }
+.btn.poll-start { margin-top: 12px; min-height: 48px; }
 
 /* ---------- 搜尋框、標籤列 ---------- */
+/* 輸入框（.search 全站的輸入框、下拉選單、多行文字都用它）：米白底、無外框、圓角 12px */
 .search {
-  width: 100%; background: var(--cream); border: none; border-radius: 999px;
-  min-height: 2.8rem; padding: 0 18px; font-size: 1rem; margin-bottom: 10px;
+  width: 100%; background: var(--cream); color: var(--text); border: none;
+  border-radius: var(--radius-field); min-height: 44px; padding: 10px 14px;
+  font: inherit; font-size: 15px; margin-bottom: 10px;
 }
-.tagrow { display: flex; gap: .5rem; overflow-x: auto; padding-bottom: .4rem; }
-.tagrow .tag { flex: 0 0 auto; white-space: nowrap; border: 2px solid var(--text); }
+.search::placeholder { color: var(--text-sub); }
+/* 放在米白頁面上（不在白色卡片裡）的輸入框，改成白底＋細框，才看得出來 */
+/* （form 本身是白色卡片 .card 的話不算，例如評分留言的表單） */
+.container > form:not(.card) > .search, .container > .search {
+  background: var(--surface); border: 1px solid var(--line);
+}
+/* 篩選標籤（chip）：膠囊形、白底細框、13px；被選的（.primary）變深色底白字 */
+.tagrow { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 6px; scrollbar-width: none; }
+.tagrow::-webkit-scrollbar { display: none; }   /* 可以橫向捲動，但不顯示捲軸 */
+/* position: relative：骰子頁的 chip 裡面藏著 checkbox（.sr-only 是 position: absolute）。
+   absolute 的元素會找「最近一個有設定 position 的祖先」當定位基準；chip 沒設定的話，
+   藏起來的 checkbox 會跑出橫向捲動列、把整頁撐寬，手機上整頁就能左右滑、底部導覽列也會跑掉 */
+.btn.tag {
+  position: relative;
+  flex: 0 0 auto; white-space: nowrap; min-height: 36px; padding: 7px 14px;
+  border: 1px solid var(--line); border-radius: 999px;
+  font-size: 13px; font-weight: 400;
+}
+.btn.tag.primary { border-color: var(--text); font-weight: 700; }
 
 /* ---------- Hot 跑馬燈：由右向左；滑鼠移上去暫停，方便點擊 ---------- */
 .hot { overflow: hidden; }
@@ -350,9 +449,56 @@ p { margin: 4px 0; }
 }
 
 .fastest { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.fastest img { width: 50%; }
+.fastest img { width: 40%; }
+.fastest h3, .info-hot h3 { margin-bottom: 8px; }
+/* 熱門跑馬燈在卡片裡：卡片左右內距 16px，跑馬燈要「出血」到卡片邊緣才不會被切得很怪 */
+.info-hot .hot { margin: 0 -16px; padding: 0 16px; }
+
+/* ---------- 02 找店家（info.html）：第二列標籤、預算展開框、排序選單 ---------- */
+.filter-row { position: relative; display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 10px; }
+/* 預算：<details> 展開後，下面浮出一張白色小卡片（position: absolute：不推擠下面的內容） */
+.chip-pop > summary { list-style: none; gap: 4px; }   /* gap：「預算」「300」「元內」之間留一點空 */
+.chip-pop > summary::-webkit-details-marker { display: none; }   /* 拿掉瀏覽器預設的小三角形 */
+.chip-pop[open] > summary { background: var(--text); border-color: var(--text); color: #fff; }
+.chip-pop-body {
+  position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 20;
+  padding: 14px 16px; background: var(--surface); border: 1px solid var(--line);
+  border-radius: var(--radius-card); box-shadow: 0 8px 20px rgb(31 26 23 / 12%);
+}
+.chip-pop-body .btn.wide { margin-bottom: 0; }
+/* 排序選單：長得跟標籤一樣（appearance: none 拿掉瀏覽器預設的外觀，自己畫一個 ▾） */
+.chip-select {
+  appearance: none; -webkit-appearance: none;
+  min-height: 36px; padding: 7px 30px 7px 14px; border: 1px solid var(--line); border-radius: 999px;
+  background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%231F1A17' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 12px center;
+  color: var(--text); font: inherit; font-size: 13px; cursor: pointer;
+}
+/* 「幫我推薦」：淡桃紅底＋桃紅字 */
+.btn.rec-soft { background: var(--rec-pink-bg); border-color: var(--rec-pink-bg); color: var(--rec-pink); }
+.btn.rec-soft:hover { background: #FFD6E8; }
+/* 找店家頁的推薦模式：四顆排成一列的小標籤（骰子頁維持 2×2 大按鈕） */
+.rec-panel .mode-picker { display: flex; flex-wrap: wrap; gap: 8px; }
+.rec-panel .mode-chip { min-height: 36px; padding: 7px 14px; border-radius: 999px; font-size: 13px; }
+.rec-panel .mode-name { font-weight: 400; }
+.rec-panel .mode-option input:checked + .mode-chip .mode-name { font-weight: 700; }
+
+/* ---------- 店家卡片（_shop_cards.html） ---------- */
+.shop-name { margin: 0; font-size: 16px; line-height: 1.4; }
+.shop-meta { margin: 2px 0 0; font-size: 13px; color: var(--text-sub); }
+.shop-status { margin: 2px 0 0; font-size: 13px; font-weight: 700; }
+.shop-status.open { color: var(--ok); }
+.shop-status.closed { color: var(--text-sub); }
+.shop-card .distance { margin: 2px 0 0; font-size: 13px; }
+.shop-info { display: grid; gap: 2px; margin: 10px 0 0; font-size: 13px; }
+.shop-info div { display: flex; gap: 8px; }
+.shop-info dt { flex: 0 0 4.5em; color: var(--text-sub); }
+.shop-info dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+/* 小按鈕：卡片底部的連結 */
+.btn.small { min-height: 36px; padding: 0 12px; font-size: 13px; border-radius: 999px; }
+.btn.subtle { border-color: transparent; background: transparent; color: var(--text-sub); font-weight: 400; }
 
 /* ---------- 預算滑桿、營業中開關 ---------- */
+/* 滑桿：深色填滿、淺灰軌道（accent-color 讓瀏覽器內建的滑桿換顏色） */
 input[type="range"] { width: 100%; accent-color: var(--text); }
 .switch { display: flex; align-items: center; gap: 10px; margin: 12px 0; cursor: pointer; }
 .switch input { display: none; }
@@ -368,24 +514,64 @@ input[type="range"] { width: 100%; accent-color: var(--text); }
 .switch input:checked + .slider::after { transform: translateX(18px); }
 
 /* ---------- 白色卡片 ---------- */
-.card { background: #fff; border-radius: 12px; padding: 16px; margin-bottom: 14px; }
-.badge { font-size: 0.85rem; font-weight: normal; margin-left: 6px; }
-.map { border-radius: 10px; margin-top: 10px; }
-.distance { font-weight: 700; color: #1a73e8; }   /* 依距離排序時的「直線約 X m／步行 Y 分鐘」 */
-.sort-note { font-size: 12px; opacity: 0.75; margin: 0 0 8px; }   /* 選「人少優先」時的說明小字（info.js） */
+/* 卡片：白底、1px 細框、圓角 16px、內距 14px 16px */
+.card {
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-card);
+  padding: 14px 16px; margin-bottom: 12px;
+}
+.card h3 { font-size: 16px; }
+.badge { font-size: 12px; font-weight: 400; color: var(--text-sub); margin-left: 6px; }
+.map { border-radius: var(--radius-card); margin-top: 10px; }
+/* Leaflet 小地圖裡的按鈕 z-index 高達 1000，會疊到底部導覽列（999）上面。
+   isolation: isolate 讓地圖自成一層，裡面的 z-index 只在地圖內比較，不會蓋到導覽列 */
+.leaflet-container { isolation: isolate; }
+.distance { font-weight: 700; color: var(--ok); }   /* 依距離排序時的「直線約 X m／步行 Y 分鐘」（綠色） */
+.sort-note { font-size: 12px; color: var(--text-sub); margin: 0 0 8px; }   /* 選「人少優先」時的說明小字（info.js） */
 .btn:disabled { opacity: 0.6; cursor: wait; }     /* 正在定位時，按鈕變淡 */
-.score { font-size: 1.4rem; font-weight: bold; }
+.score { font-size: 1.4rem; font-weight: 700; }
 
 /* 評論卡片 */
-.rcard { background: #fff; border-radius: 4px; padding: 14px 16px; margin: 12px 0; }
-.rcard .meta { font-family: serif; font-size: 0.85rem; }
-.rcard .stars { color: #FFD400; text-shadow: 0 0 1px #a08c00; }
-.rcard .body { margin-top: 8px; word-break: break-word; }
+.rcard {
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-card);
+  padding: 14px 16px; margin: 12px 0;
+}
+.rcard-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.rcard-shop { font-size: 15px; }
+.rcard .stars { color: var(--text); letter-spacing: 1px; }
+.rcard .body { margin-top: 4px; color: var(--text-sub); word-break: break-word; }
+.rcard .meta { margin-top: 6px; font-size: 12px; color: var(--text-sub); }
+
+/* ---------- 04 評分留言（review.html） ---------- */
+/* 欄位標籤：粗體、放在輸入框上方 */
+.field-label { display: block; margin: 12px 0 6px; padding: 0; font-size: 14px; font-weight: 700; }
+.review-form .field-label:first-of-type { margin-top: 0; }
+.review-form .search { margin-bottom: 0; }
+.review-form fieldset { margin: 12px 0 0; padding: 0; border: 0; min-width: 0; }
+.review-form legend.field-label { margin-top: 0; }   /* fieldset 自己已經有上方間距 */
+.section-title { margin: 22px 0 4px; font-size: 16px; }
+.review-view { margin-top: 18px; }
+/* 星星評分：米白底的長條，五顆星由左到右 */
+.star-picker {
+  display: inline-flex; flex-direction: row-reverse; justify-content: flex-end;
+  width: 100%; padding: 4px 8px; border-radius: var(--radius-field); background: var(--cream);
+}
+.star-picker label {
+  display: grid; place-items: center; width: 44px; height: 44px;   /* 手指好按：至少 44px */
+  font-size: 28px; line-height: 1; color: var(--gray); cursor: pointer;
+}
+/* 被選的星星和它「後面」（畫面上是左邊）的星星亮起來；滑鼠移上去時先預覽 */
+.star-picker input:checked ~ label,
+.star-picker label:hover, .star-picker label:hover ~ label { color: #B8860B; }
+.star-picker input:focus-visible + label { outline: 3px solid var(--rec-pink); outline-offset: -4px; border-radius: 50%; }
+/* 單選標籤（今天有營業嗎）：選到的那顆變深色（:has 是「裡面有…的元素」） */
+.radio-chip:has(input:checked) { background: var(--text); border-color: var(--text); color: #fff; font-weight: 700; }
+.radio-chip:has(input:focus-visible) { outline: 3px solid var(--rec-pink); outline-offset: 2px; }
 
 /* 找不到結果、提示訊息 */
-.notfound { text-align: center; background: var(--gray); border: 1px solid #222;
-            border-radius: 6px; padding: 6px 10px; margin: 36px 40px 14px; }
-.notice { background: var(--cream); border-radius: 8px; padding: 8px 12px; margin: 8px 0; }
+.notfound { text-align: center; background: var(--surface); border: 1px solid var(--line);
+            border-radius: var(--radius-card); padding: 12px 14px; margin: 24px 0 14px; color: var(--text-sub); }
+.notice { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-field);
+          padding: 10px 14px; margin: 8px 0; font-size: 13px; }
 .center-img { display: block; width: 33%; margin: 0 auto; }
 
 /* ---------- 全站左側滑出導覽 ---------- */
@@ -393,148 +579,223 @@ input[type="range"] { width: 100%; accent-color: var(--text); }
   position: fixed; inset: 0; z-index: 1000; background: rgba(0, 0, 0, .45);
 }
 .side-menu {
-  position: fixed; inset: 0 auto 0 0; z-index: 1001; width: min(82vw, 320px);
-  padding: 18px 14px; background: #fff; box-shadow: 4px 0 18px rgba(0, 0, 0, .2);
+  position: fixed; inset: 0 auto 0 0; z-index: 1001; width: min(82vw, 300px);
+  padding: calc(20px + env(safe-area-inset-top)) 14px 20px; background: var(--surface);
+  box-shadow: 4px 0 18px rgba(0, 0, 0, .2);
   overflow-y: auto; overscroll-behavior: contain;
   transform: translateX(-105%); transition: transform .22s ease;
 }
 .side-menu.open { transform: translateX(0); }
-.side-menu-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+.side-menu-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+.side-menu-head img { display: block; }
 .menu-close {
+  display: grid; place-items: center;
   width: 40px; height: 40px; border: 0; border-radius: 50%; background: var(--cream);
-  font: inherit; font-size: 1.5rem; cursor: pointer;
+  color: var(--text); cursor: pointer;
 }
-.side-menu > a {
-  display: block; padding: 12px 14px; margin: 5px 0; border-radius: 10px;
-  color: var(--text); text-decoration: none; font-weight: 700;
+/* 個人資料小卡：米白底、頭像＋名稱＋「查看個人資料」 */
+.side-profile {
+  display: flex; align-items: center; gap: 12px; margin-bottom: 4px;
+  padding: 10px 12px; border-radius: var(--radius-btn); background: var(--cream);
+  color: var(--text); text-decoration: none;
 }
-.side-menu > a:hover, .side-menu > a.active { background: var(--cream); }
+.side-profile .avatar { background: var(--gray); color: var(--text-sub); }
+.side-profile-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
+.side-profile-text strong { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.side-profile-text span { font-size: 12px; color: var(--text-sub); }
+.side-login { margin: 0 0 4px; }
+/* 三組項目，中間用分隔線隔開 */
+.side-group { padding: 4px 0; }
+.side-group + .side-group { border-top: 1px solid var(--line); }
+.side-menu-item {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px;
+  padding: 11px 12px; margin: 2px 0; border: 0; border-radius: var(--radius-field);
+  background: transparent; color: var(--text); font: inherit; font-size: 15px;
+  text-align: left; text-decoration: none; cursor: pointer;
+}
+a.side-menu-item:hover { background: var(--cream); }
+.side-menu-item.active { background: var(--cream); color: var(--accent); font-weight: 700; }
+.side-menu-value { margin-left: auto; font-size: 13px; color: var(--text-sub); }
+.side-menu-item.logout { color: var(--accent); font-weight: 700; }
+.side-menu form { margin: 0; }
 body.menu-open { overflow: hidden; }
 
-/* ---------- 好友頁 ---------- */
-.friends-panel {
-  width: min(100%, 390px); min-height: 56dvh; margin: 34px auto 0;
-  background: #fff;
+/* ---------- 底部導覽列：固定在畫面底部，五個主要功能 ---------- */
+.bottom-nav {
+  position: fixed; left: 50%; bottom: 0; transform: translateX(-50%); z-index: 999;
+  display: flex; width: min(100%, 430px);
+  height: calc(60px + env(safe-area-inset-bottom));
+  padding-bottom: env(safe-area-inset-bottom);   /* iPhone 底部的橫條不要蓋到文字 */
+  background: var(--surface); border-top: 1px solid var(--line);
 }
-.friend-tabs { display: flex; justify-content: space-around; border-bottom: 1px solid #555; }
-.friend-tabs a { padding: 10px 6px 7px; text-decoration: none; white-space: nowrap; }
-.friend-tabs a.active { border-bottom: 2px solid #1769e0; }
-.friend-content { padding: 18px 16px; }
-.friend-search { display: flex; gap: 8px; margin-bottom: 14px; }
+/* 螢幕比 430px 寬（電腦）時，底部導覽列左右也加框線，看起來像一支手機 */
+@media (min-width: 431px) { .bottom-nav { border-left: 1px solid var(--line); border-right: 1px solid var(--line); } }
+.bottom-nav a {
+  position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 2px; color: var(--text-sub); font-size: 11px; text-decoration: none;
+}
+/* 目前所在頁：橘紅字＋粗體，上方 20×3px 的短線（::before 是用 CSS 畫出來的小元素） */
+.bottom-nav a[aria-current="page"] { color: var(--accent); font-weight: 700; }
+.bottom-nav a[aria-current="page"]::before {
+  content: ""; position: absolute; top: 0; left: 50%; transform: translateX(-50%);
+  width: 20px; height: 3px; border-radius: 0 0 3px 3px; background: var(--accent);
+}
+
+/* ---------- 聊天頁（friends.html，介面改版 07／08） ---------- */
+/* 未登入卡片（07）：置中的標題、說明、兩顆滿版按鈕 */
+.login-card { margin-top: 36px; padding: 24px 20px; text-align: center; }
+.login-card h2 { margin: 0; font-size: 20px; }
+.login-card p { margin: 2px 0 12px; color: var(--text-sub); font-size: 14px; }
+/* 好友私訊／群組聊天切換：白色膠囊裡兩格，目前那格深色 */
+.segmented {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-bottom: 12px; padding: 4px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 999px;
+}
+.segmented a {
+  display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px;
+  border-radius: 999px; color: var(--text); font-size: 15px; text-decoration: none;
+}
+.segmented a[aria-current="page"] { background: var(--text); color: #fff; font-weight: 700; }
+.friends-panel { width: 100%; }
+/* 三個小分頁：底線樣式 */
+.friend-tabs { display: flex; gap: 18px; margin-bottom: 12px; border-bottom: 1px solid var(--line); }
+.friend-tabs a {
+  padding: 6px 2px 8px; margin-bottom: -1px; border-bottom: 3px solid transparent;
+  color: var(--text-sub); font-size: 14px; text-decoration: none; white-space: nowrap;
+}
+.friend-tabs a.active { border-bottom-color: var(--accent); color: var(--accent); font-weight: 700; }
+.friend-content { padding: 0; }
+.friend-search { display: flex; gap: 8px; margin-bottom: 12px; }
 .friend-search input {
-  flex: 1; min-width: 0; min-height: 2.8rem; padding: 0 14px;
-  border: 0; border-radius: 12px; background: #ddd; font: inherit;
+  flex: 1; min-width: 0; min-height: 44px; padding: 10px 14px;
+  border: 1px solid var(--line); border-radius: var(--radius-field); background: var(--surface); font: inherit;
 }
 .friend-search .btn { flex: 0 0 auto; }
-.friend-rows { display: grid; gap: 14px; }
+.friend-rows { display: grid; gap: 12px; }
+/* 好友卡片：頭像＋名稱（下面一行小字）＋右邊的按鈕 */
 .friend-row {
-  display: flex; align-items: center; justify-content: space-between; gap: 8px;
-  min-height: 52px; padding: 8px 12px; border-radius: 10px;
-  background: #c84747; color: #fff;
+  display: flex; align-items: center; gap: 12px; min-height: 68px; padding: 12px 14px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-card); color: var(--text);
 }
-.friend-name { min-width: 0; overflow-wrap: anywhere; }
-.friend-name > span { white-space: nowrap; }
+.friend-row .avatar { width: 44px; height: 44px; font-size: 18px; }
+.friend-name { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 15px; font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
+.friend-name > span { font-size: 12px; font-weight: 400; color: var(--text-sub); }
 .friend-actions { display: flex; flex: 0 0 auto; gap: 6px; }
-.friend-actions form { display: flex; }
+.friend-row form { display: flex; margin: 0; }
+/* 線上狀態：綠點＋「在線」，離線是灰點 */
+.friend-presence { display: inline-flex; align-items: center; gap: 5px; }
+.friend-presence::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--gray); }
+.friend-presence.online { color: var(--ok); }
+.friend-presence.online::before { background: var(--ok); }
+/* 開啟對話的圓形按鈕 */
 .friend-action {
-  display: inline-grid; place-items: center; width: 38px; height: 34px;
-  border: 0; border-radius: 999px; background: #fff; font: inherit;
-  font-size: 1.2rem; font-weight: 800; cursor: pointer;
+  position: relative; display: inline-grid; place-items: center; flex: 0 0 auto; width: 44px; height: 44px;
+  border: 1px solid var(--line); border-radius: 50%; background: var(--surface); color: var(--text); cursor: pointer;
 }
-.friend-action.accept, .friend-action.add-friend, .friend-presence.online { color: #00b84a; }
-.friend-action.decline { color: #e53935; }
-.friend-action.add-friend { flex: 0 0 auto; }
-.friend-presence { flex: 0 0 auto; font-size: 1.5rem; font-weight: 800; }
-.friend-presence.offline { color: #111; }
-.friend-empty { padding: 18px 4px; text-align: center; color: #555; }
-.friend-login { max-width: 390px; margin: 70px auto 0; padding: 24px; background: #fff; text-align: center; }
-.friend-login h2 { margin-bottom: 8px; }
-.friend-login p { margin-bottom: 18px; }
+.friend-action:hover { background: var(--cream-hover); }
+.friend-empty { padding: 18px 4px; text-align: center; color: var(--text-sub); }
 
-/* ---------- 好友對話框（templates/_chat_dialog.html、static/chat.js） ---------- */
-.friend-action.chat-open { position: relative; font-size: 1.05rem; }
-.chat-unread {   /* 紅色小圓點裡的未讀數字 */
+/* ---------- 好友對話框（templates/_chat_dialog.html、static/chat.js，介面改版 09） ---------- */
+.chat-unread {   /* 桃紅小圓點裡的未讀數字 */
   display: inline-grid; place-items: center; min-width: 20px; height: 20px;
-  padding: 0 5px; border-radius: 999px; background: #c84747; color: #fff;
-  font-size: .72rem; font-weight: 800; line-height: 1;
+  padding: 0 5px; border-radius: 999px; background: var(--rec-pink); color: #fff;
+  font-size: 11px; font-weight: 700; line-height: 1;
 }
 .friend-action.chat-open .chat-unread {
-  position: absolute; top: -8px; right: -8px; border: 2px solid #fff;
+  position: absolute; top: -6px; right: -6px; border: 2px solid var(--surface);
 }
-.friend-tabs .chat-unread { margin-left: 4px; vertical-align: 1px; }
+.segmented a[aria-current="page"] .chat-unread { border: 2px solid var(--text); }
 
+/* 手機：對話框蓋滿整個畫面；電腦（寬 600px 以上）：置中的大卡片 */
 .chat-dialog {
-  width: min(420px, calc(100vw - 24px)); height: min(640px, calc(100dvh - 40px));
-  padding: 0; border: 2px solid var(--text); border-radius: 18px;
-  background: #fff; color: var(--text); box-shadow: 0 14px 40px rgb(0 0 0 / 22%);
-  overflow: hidden;
+  width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0;
+  padding: 0; border: 0; border-radius: 0;
+  background: var(--cream); color: var(--text); overflow: hidden;
+}
+@media (min-width: 600px) {
+  .chat-dialog {
+    width: 420px; height: min(720px, calc(100dvh - 40px)); margin: auto;
+    border: 1px solid var(--line); border-radius: var(--radius-card); box-shadow: 0 14px 40px rgb(0 0 0 / 22%);
+  }
 }
 /* 對話框打開時（[open]）才用 flex 排版，沒打開時維持瀏覽器預設的隱藏 */
 .chat-dialog[open] { display: flex; flex-direction: column; }
-.chat-dialog::backdrop { background: rgb(43 43 43 / 45%); }
+.chat-dialog::backdrop { background: rgb(31 26 23 / 45%); }
 .chat-head {
-  display: flex; align-items: center; justify-content: space-between; gap: 8px;
-  padding: 8px 10px 8px 16px; border-bottom: 1px solid #ddd;
+  display: flex; align-items: center; gap: 6px;
+  padding: calc(8px + env(safe-area-inset-top)) 16px 8px 10px;
+  background: var(--surface); border-bottom: 1px solid var(--line);
 }
-.chat-head h2 { margin: 0; font-size: 1.1rem; overflow-wrap: anywhere; }
+.chat-head .header-back { margin-left: 0; border: 0; background: transparent; cursor: pointer; }
+.chat-head h2 { margin: 0; font-size: 17px; overflow-wrap: anywhere; }
+.chat-head h2:focus { outline: none; }   /* 標題只是用來接焦點，不需要外框 */
 
 .chat-log {   /* 訊息區：佔滿剩下的高度，訊息多了可以捲動 */
   flex: 1; min-height: 0; overflow-y: auto;
-  display: flex; flex-direction: column; gap: 8px;
-  padding: 14px 12px; background: #f6f2e2;
+  display: flex; flex-direction: column; gap: 10px;
+  padding: 16px; background: var(--cream);
 }
-.chat-hint { margin: auto; padding: 12px; text-align: center; color: #777; }
-.chat-error { margin: 0; padding: 6px 12px; background: #fde8e8; color: #b52b2b; font-size: .9rem; }
+.chat-hint { margin: auto; padding: 12px; text-align: center; color: var(--text-sub); }
+.chat-error { margin: 0; padding: 6px 16px; background: #FDE8E2; color: var(--accent); font-size: 13px; }
 
+/* 對方的泡泡：白底細框；自己的：深色底白字 */
 .chat-bubble {
   display: flex; flex-direction: column; gap: 2px; max-width: 78%;
-  padding: 8px 12px; border-radius: 16px; overflow-wrap: anywhere;
+  padding: 8px 14px; border-radius: 18px; overflow-wrap: anywhere;
 }
-.chat-bubble.theirs { align-self: flex-start; background: #fff; border-bottom-left-radius: 4px; }
-.chat-bubble.mine { align-self: flex-end; background: var(--cream-hover); border-bottom-right-radius: 4px; }
-.chat-bubble.kind-emoji { padding: 2px 6px; background: transparent; }
+.chat-bubble.theirs { align-self: flex-start; background: var(--surface); border: 1px solid var(--line); }
+.chat-bubble.mine { align-self: flex-end; background: var(--text); color: #fff; }
+.chat-bubble.kind-emoji { padding: 2px 6px; background: transparent; border: 0; }
 .chat-bubble.kind-emoji .chat-text { font-size: 2.4rem; line-height: 1.1; }
-.chat-shop-link { font-weight: 800; color: #1769e0; }
-.chat-time { align-self: flex-end; font-size: .72rem; color: #888; }
+.chat-shop-link { font-weight: 700; color: var(--accent); }
+.chat-bubble.mine .chat-shop-link { color: #fff; text-decoration: underline; }
+.chat-time { align-self: flex-end; font-size: 11px; color: var(--text-sub); }
+.chat-bubble.mine .chat-time { color: #CFC5BD; }
+.chat-bubble.kind-emoji .chat-time { color: var(--text-sub); }
 
 /* 上拉選單：平常高度 0 藏起來，加上 .open 就由下往上「長」出來 */
 .chat-sheet {
-  max-height: 0; overflow: hidden; padding: 0 12px;
-  border-top: 1px solid transparent; background: #fff; visibility: hidden;
+  max-height: 0; overflow: hidden; padding: 0 16px;
+  border-top: 1px solid transparent; background: var(--surface); visibility: hidden;
   /* visibility 等收合動畫跑完（.25 秒）才隱藏；隱藏後裡面的按鈕不會被鍵盤 Tab 選到 */
   transition: max-height .25s ease, padding .25s ease, visibility 0s linear .25s;
 }
 .chat-sheet.open {
-  max-height: 45dvh; overflow-y: auto; padding: 10px 12px; visibility: visible;
+  max-height: 45dvh; overflow-y: auto; padding: 10px 16px; visibility: visible;
   transition-delay: 0s;
-  border-top-color: #ddd; box-shadow: 0 -6px 14px rgb(0 0 0 / 8%);
+  border-top-color: var(--line); box-shadow: 0 -6px 14px rgb(31 26 23 / 8%);
 }
 .chat-group { display: flex; gap: 8px; align-items: flex-start; padding: 4px 0; }
-.chat-group-name { flex: 0 0 2.6em; padding-top: 9px; font-size: .85rem; font-weight: 800; color: #666; }
+.chat-group-name { flex: 0 0 2.6em; padding-top: 8px; font-size: 12px; font-weight: 700; color: var(--text-sub); }
 .chat-options { display: flex; flex-wrap: wrap; gap: 6px; }
+/* 訊息選項：白底細框的膠囊（跟篩選標籤一樣） */
 .chat-option, .chat-shop-option {
-  min-height: 40px; padding: 6px 12px; border: 1.5px solid var(--text); border-radius: 999px;
-  background: var(--cream); color: var(--text); font: inherit; cursor: pointer;
+  min-height: 40px; padding: 6px 14px; border: 1px solid var(--line); border-radius: 999px;
+  background: var(--surface); color: var(--text); font: inherit; font-size: 14px; cursor: pointer;
 }
 .chat-option:hover, .chat-shop-option:hover { background: var(--cream-hover); }
 .chat-emojis { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
 .chat-emoji {
-  min-height: 48px; border: 0; border-radius: 12px; background: #f4f1dd;
+  min-height: 48px; border: 0; border-radius: var(--radius-field); background: var(--cream);
   font-size: 1.7rem; cursor: pointer;
 }
 .chat-emoji:hover { background: var(--cream-hover); }
 .chat-shop-search {
-  width: 100%; min-height: 42px; margin-bottom: 8px; padding: 0 12px;
-  border: 0; border-radius: 12px; background: #eee; font: inherit;
+  width: 100%; min-height: 44px; margin-bottom: 8px; padding: 10px 14px;
+  border: 0; border-radius: var(--radius-field); background: var(--cream); font: inherit;
 }
 .chat-shop-list { display: flex; flex-wrap: wrap; gap: 6px; }
 
-.chat-bar { display: flex; gap: 8px; padding: 10px 12px; border-top: 1px solid #ddd; background: #fff; }
-.chat-bar-btn {
-  flex: 1; min-height: 44px; border: 2px solid var(--text); border-radius: 999px;
-  background: #fff; font: inherit; font-weight: 800; cursor: pointer;
+/* 底部：「選擇訊息」「表情」兩顆按鈕（點選式，不能打字） */
+.chat-bar {
+  display: flex; gap: 8px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line); background: var(--surface);
 }
-.chat-bar-btn[aria-expanded="true"] { background: var(--cream); }
+.chat-bar-btn {
+  flex: 1; min-height: 44px; border: 1px solid var(--line); border-radius: 999px;
+  background: var(--surface); color: var(--text); font: inherit; font-weight: 700; cursor: pointer;
+}
+.chat-bar-btn[aria-expanded="true"] { background: var(--text); border-color: var(--text); color: #fff; }
 .chat-sending .chat-option, .chat-sending .chat-emoji, .chat-sending .chat-shop-option { opacity: .5; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { .chat-sheet { transition: none; } }
 
@@ -550,9 +811,9 @@ body.menu-open { overflow: hidden; }
    340px ≒ 頁首 + 篩選列 + 收起的抽屜 + 底部導覽列（dvh = 手機上會隨網址列縮放的螢幕高度） */
 .campus-map {
   height: calc(100dvh - 340px - env(safe-area-inset-bottom)); min-height: 260px;
-  border-radius: 14px; overflow: hidden;
+  border-radius: var(--radius-card); overflow: hidden;
 }
-.map-fallback { margin-top: 12px; background: #fff; border-radius: 14px; padding: 16px; text-align: center; }
+.map-fallback { margin-top: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-card); padding: 16px; text-align: center; }
 
 /* 右下角的來源標示（OpenFreeMap、OpenStreetMap）：抽屜蓋住地圖多少，就往上移多少，永遠不會被擋住 */
 .map-wrap .maplibregl-ctrl-bottom-right { bottom: var(--drawer-overlap, 0px); }
@@ -560,9 +821,9 @@ body.menu-open { overflow: hidden; }
 /* 地圖右側的「我的位置」「重設視角」按鈕（排在縮放按鈕下面） */
 .map-extra-ctrls { display: flex; flex-direction: column; gap: 8px; }
 .map-btn {
-  width: 44px; height: 44px; border: none; border-radius: 50%;   /* 至少 44×44px，手機好點 */
-  background: #fff; color: var(--text); font-size: 1.25rem; line-height: 1; cursor: pointer;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+  width: 44px; height: 44px; border: 1px solid var(--line); border-radius: 50%;   /* 至少 44×44px，手機好點 */
+  background: var(--surface); color: var(--text); font-size: 1.25rem; line-height: 1; cursor: pointer;
+  box-shadow: 0 2px 8px rgb(31 26 23 / 15%);
 }
 .map-btn:hover { background: var(--cream); }
 .map-btn:disabled { opacity: 0.6; cursor: wait; }   /* 正在定位時變淡 */
@@ -575,8 +836,8 @@ body.menu-open { overflow: hidden; }
 
 /* 點圓點跳出的小視窗 */
 .map-popup { font-size: 0.95rem; line-height: 1.5; }
-.map-popup-item + .map-popup-item { margin-top: 8px; padding-top: 8px; border-top: 1px solid #eee; }
-.map-popup a { color: #d2553a; font-weight: 600; }
+.map-popup-item + .map-popup-item { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.map-popup a { color: var(--accent); font-weight: 700; }
 
 /* 提示（toast）：畫面上方一行字，幾秒後 map3d.js 會把它藏起來 */
 .map-toast {
@@ -590,11 +851,12 @@ body.menu-open { overflow: hidden; }
    三段高度（要跟 map3d.js 的 DRAWER_COLLAPSED_PX / DRAWER_HALF / DRAWER_FULL 一致）：
    collapsed 收起 64px、half 半開 45%、full 全開 85%（上方至少留 90px） */
 .drawer {
-  position: fixed; left: 50%; transform: translateX(-50%); width: min(100%, 430px);
-  bottom: calc(66px + env(safe-area-inset-bottom)); z-index: 998;   /* 導覽列是 999，抽屜在它下面一層 */
+  /* 介面改版：白色卡片風格。左右各留 12px、離底部導覽列 8px，四個角都是圓角 */
+  position: fixed; left: 50%; transform: translateX(-50%); width: min(calc(100% - 24px), 406px);
+  bottom: calc(68px + env(safe-area-inset-bottom)); z-index: 998;   /* 底部導覽列 60px ＋ 8px 空隙；導覽列是 999，抽屜在它下面一層 */
   display: flex; flex-direction: column;
-  background: #fff; border-radius: 16px 16px 0 0;
-  box-shadow: 0 -4px 14px rgba(0, 0, 0, 0.15);
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-card);
+  box-shadow: 0 6px 20px rgb(31 26 23 / 14%);
   transition: height 0.25s ease;   /* 切換時高度平滑變化 */
 }
 .drawer.collapsed { height: 64px; }
@@ -604,9 +866,9 @@ body.menu-open { overflow: hidden; }
 
 /* 標題列：touch-action: none = 在這裡滑動時，瀏覽器不要捲頁面、也不會傳給地圖，交給我們的拖曳程式 */
 .drawer-head { flex: 0 0 auto; padding: 6px 14px 8px; cursor: grab; touch-action: none; user-select: none; }
-.drawer-handle { width: 40px; height: 5px; border-radius: 3px; background: #ccc; margin: 0 auto 6px; }
+.drawer-handle { width: 40px; height: 5px; border-radius: 3px; background: var(--gray); margin: 0 auto 6px; }
 .drawer-title { display: flex; align-items: center; gap: 8px; min-height: 38px; }
-.drawer-title h3 { margin: 0; font-size: 1.05rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.drawer-title h3 { margin: 0; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .drawer-back {
   flex: 0 0 auto; min-width: 44px; min-height: 44px; margin: -4px 0; padding: 0 12px;
   border: none; border-radius: 999px; background: var(--cream);
@@ -617,12 +879,12 @@ body.menu-open { overflow: hidden; }
 /* 清單：只有清單本身捲動，標題列固定在上面。overscroll-behavior：捲到底時不要帶動整頁 */
 .drawer-list {
   flex: 1; overflow-y: auto; overscroll-behavior: contain;
-  list-style: none; margin: 0; padding: 0 14px 12px; border-top: 1px solid #eee;
+  list-style: none; margin: 0; padding: 0 14px 12px; border-top: 1px solid var(--line);
 }
 .drawer.collapsed .drawer-list { visibility: hidden; }   /* 收起時清單看不到，也不會被鍵盤選到 */
 .drawer-list li { padding: 10px 0; }
-.drawer-list li + li { border-top: 1px solid #eee; }
-.drawer-list a { color: #d2553a; font-weight: 600; }
+.drawer-list li + li { border-top: 1px solid var(--line); }
+.drawer-list a { color: var(--accent); font-weight: 700; }
 .drawer-empty { padding: 16px 0; text-align: center; }
 .status-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
 
@@ -636,7 +898,7 @@ body.menu-open { overflow: hidden; }
   .drawer, .drawer.collapsed, .drawer.half, .drawer.full {
     grid-column: 1; grid-row: 1; position: static; transform: none; width: auto;
     height: calc(100dvh - 290px); min-height: 360px;
-    border-radius: 14px; box-shadow: none; transition: none;
+    border-radius: var(--radius-card); box-shadow: none; transition: none;
   }
   .drawer-handle { display: none; }
   .drawer-head { cursor: default; }
@@ -648,18 +910,18 @@ body.menu-open { overflow: hidden; }
    ===================================================================== */
 
 /* ---------- 推薦分數：桃紅色大字 ---------- */
-.rec { margin: 10px 0; padding: 10px 12px; border-radius: 10px; background: #FFF0F7; }
+.rec { margin: 10px 0; padding: 10px 12px; border-radius: var(--radius-field); background: var(--rec-pink-bg); }
 .rec-score { display: flex; align-items: baseline; gap: 4px; flex-wrap: wrap; }
-.rec-num { color: var(--rec-pink); font-size: 3rem; font-weight: 900; line-height: 1; }
-.rec-unit { color: var(--rec-pink); font-size: 1.2rem; font-weight: 900; margin-right: 8px; }
-.rec-mode { font-size: 0.85rem; opacity: 0.75; }
+.rec-num { color: var(--rec-pink); font-size: 3rem; font-weight: 700; line-height: 1; }
+.rec-unit { color: var(--rec-pink); font-size: 1.2rem; font-weight: 700; margin-right: 8px; }
+.rec-mode { font-size: 12px; color: var(--text-sub); }
 
 /* ---------- 三條量尺：灰色軌道（空格）裡放有顏色的填滿，寬度 = 分數% ---------- */
 .gauge { margin-top: 8px; }
 .gauge-head { display: flex; justify-content: space-between; gap: 8px; font-size: 0.8rem; }
 .gauge-label { font-weight: 700; white-space: nowrap; }
 .gauge-text { text-align: right; opacity: 0.8; }
-.gauge-track { height: 10px; border-radius: 999px; background: #E6E6E6; overflow: hidden; }
+.gauge-track { height: 10px; border-radius: 999px; background: var(--gray); overflow: hidden; }
 .gauge-fill { height: 100%; border-radius: 999px; transition: width 0.6s ease; }
 .gauge-distance .gauge-fill { background: var(--g-distance); }
 .gauge-rating .gauge-fill { background: var(--g-rating); }
@@ -675,22 +937,30 @@ body.menu-open { overflow: hidden; }
 .mode-option { cursor: pointer; }
 .mode-chip {
   display: flex; flex-direction: column; align-items: center; justify-content: center;
-  min-height: 3.2rem; padding: 4px 8px; border: 2px solid var(--text); border-radius: 14px;
-  background: var(--cream); text-align: center; line-height: 1.3;
+  min-height: 48px; padding: 4px 8px; border: 1px solid var(--line); border-radius: var(--radius-btn);
+  background: var(--surface); text-align: center; line-height: 1.3;
 }
 .mode-name { font-weight: 700; }
-.mode-option input:checked + .mode-chip { background: var(--text); color: #fff; }
+.mode-option input:checked + .mode-chip { background: var(--text); border-color: var(--text); color: #fff; }
 /* 用鍵盤（Tab、方向鍵）選的時候，要看得到目前停在哪一顆 */
 .mode-option input:focus-visible + .mode-chip { outline: 3px solid var(--rec-pink); outline-offset: 2px; }
 
 /* ---------- 骰子頁：Roll 和轉盤兩顆按鈕並排 ---------- */
-.dice-buttons { display: flex; gap: 8px; margin: 12px 0 8px; }
-.dice-buttons .btn { flex: 1; }
-.btn.wheel { background: var(--rec-pink); color: #fff; }
+/* 兩顆滿版按鈕上下排（flex-direction: column） */
+.dice-buttons { display: flex; flex-direction: column; gap: 12px; margin: 16px 0 8px; }
+.dice-buttons .btn { min-height: 48px; font-size: 16px; }
+/* 03 幫我決定：預算卡片、抽中的結果卡片 */
+.dice-budget h3 { margin-bottom: 4px; font-size: 15px; }
+.dice-budget .switch { margin: 8px 0; }
+.dice-result-kicker { margin: 0; font-size: 12px; font-weight: 700; color: var(--rec-pink); }
+.card .dice-result-name { margin: 0; font-size: 22px; line-height: 1.35; }   /* 前面加 .card，才蓋得過 .card h3 的 16px */
+.btn.wheel { background: var(--rec-pink); color: #fff; border-color: var(--rec-pink); }
 .btn.wheel:hover { background: #C2006C; }
 
 /* ---------- 轉盤 ---------- */
-.wheel-area { background: #fff; border-radius: 12px; padding: 16px; margin: 14px 0; }
+/* overflow: hidden：轉盤旋轉時，瀏覽器會用「轉斜的正方形」算佔多大，會比原本寬、把整頁撐寬；
+   在這裡把超出的部分裁掉（轉盤本身是圓的，看起來不會被切到） */
+.wheel-area { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-card); padding: 16px; margin: 14px 0; overflow: hidden; }
 /* aspect-ratio: 1 → 永遠是正方形；轉盤最大 320px，小螢幕就跟著縮小 */
 .wheel-box { position: relative; width: min(100%, 320px); aspect-ratio: 1; margin: 18px auto 0; }
 #wheel-canvas {
@@ -716,23 +986,22 @@ body.menu-open { overflow: hidden; }
 .wheel-legend { list-style: none; padding: 0; margin: 14px 0 0; display: grid; gap: 4px; font-size: 0.85rem; }
 .wheel-legend li { display: flex; align-items: center; gap: 8px; }
 .wheel-legend .dot { width: 12px; height: 12px; border-radius: 50%; flex: 0 0 auto; }
-.wheel-legend li.win { font-weight: 900; color: var(--rec-pink); }
+.wheel-legend li.win { font-weight: 700; color: var(--rec-pink); }
 
 /* ---------- 使用者回報（/report/...、評論的「今天有營業嗎」） ---------- */
 .site-footer { text-align: center; font-size: 0.85rem; margin: 24px 0 0; }
 .site-footer a { color: var(--text); }
 .report-form label { display: block; font-weight: 700; margin: 12px 0 4px; }
 .report-form select.search, .report-form textarea.search { border-radius: 12px; }
-.report-hint { background: var(--cream); border-radius: 8px; padding: 6px 10px; margin: 6px 0 0; }
+.report-hint { background: var(--cream); border-radius: var(--radius-field); padding: 6px 10px; margin: 6px 0 0; }
 .report-privacy { margin: 14px 0 4px; }
 .report-status:empty { display: none; }     /* 沒訊息時不佔空間 */
 .report-status { color: #b00020; font-weight: 700; }
-.report-btn { border-radius: 8px; }
+.report-btn { border-radius: var(--radius-btn); }
 /* honeypot：藏起來的「蜜罐」欄位。不用 display:none，有些機器人會跳過 display:none 的欄位 */
 .hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
 .open-today { border: none; padding: 0; margin: 0 0 8px; }
-.open-today legend { padding: 0; margin-bottom: 4px; }
-.open-today label { margin-right: 14px; white-space: nowrap; }
+.open-today .filter-row { margin-bottom: 0; }
 
 /* ---------- 回報後台（/admin/reports） ---------- */
 .admin-filters { display: flex; gap: 8px; margin-bottom: 12px; }
@@ -744,11 +1013,11 @@ body.menu-open { overflow: hidden; }
 .pre { white-space: pre-wrap; word-break: break-word; }           /* 保留使用者打的換行 */
 
 /* ---------- 人潮回報（_crowd.html、static/crowd.js） ---------- */
-.crowd { border-top: 1px dashed var(--gray); margin-top: 10px; padding-top: 8px; }
+.crowd { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 8px; }
 .crowd-q { font-weight: 700; margin: 0 0 6px; }
 /* 三顆按鈕平分一整排：手機很窄時也不會擠成兩行 */
 .crowd-buttons { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.crowd-btn { border-radius: 8px; min-height: 2.6rem; }    /* 至少 2.6rem 高，手指比較好按 */
+.crowd-btn { min-height: 44px; }    /* 至少 44px 高，手指比較好按 */
 .crowd-btn:disabled { cursor: not-allowed; }
 .crowd-btn.chosen { background: var(--dark); color: #fff; opacity: 1; }   /* 剛剛選的那顆 */
 .crowd-wait { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin-top: 8px; }
@@ -759,7 +1028,8 @@ body.menu-open { overflow: hidden; }
 .crowd-msg.error { color: #b00020; font-weight: 700; }
 /* 即時人潮標籤：人少綠、普通黃、人多紅（字旁邊都有文字，不只靠顏色分辨） */
 .crowd-label { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0 0 8px; }
-.crowd-tag { font-weight: 700; border-radius: 999px; padding: 2px 10px; }
+.crowd-tag { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; border-radius: 999px; padding: 2px 10px; }
+.crowd-label .icon { display: inline-block; vertical-align: -3px; }
 .crowd-low { background: #d7f5dc; color: #1b5e20; }
 .crowd-normal { background: #fff1c2; color: #6b4e00; }
 .crowd-high { background: #ffd6d6; color: #8e0000; }
@@ -768,7 +1038,7 @@ body.menu-open { overflow: hidden; }
 /* ---------- 熱門時段統計圖（shop.html、人潮回報階段 3） ---------- */
 /* 平日／週末切換：藏起來的 radio + 看得到的 label（.btn），被選的那顆跟 .btn.primary 一樣黑底白字 */
 .crowd-stats-body { display: flex; flex-wrap: wrap; gap: 8px; }
-.crowd-tab { flex: 1 1 0; border: 2px solid var(--text); }
+.crowd-tab { flex: 1 1 0; }
 .crowd-stats-body input:checked + .crowd-tab { background: var(--text); color: #fff; }
 .crowd-stats-body input:focus-visible + .crowd-tab { outline: 3px solid var(--rec-pink); outline-offset: 2px; }
 /* 長條圖平常藏起來，只顯示「被選的分頁」那一張（~ 是「後面的兄弟元素」） */
@@ -785,4 +1055,4 @@ body.menu-open { overflow: hidden; }
 .crowd-bar-col.now .crowd-bar { background: var(--rec-pink); }  /* 現在那一條用強調色 */
 .crowd-bar-hour { font-size: 11px; text-align: center; line-height: 1.6; }
 .crowd-bar-col.now .crowd-bar-hour { color: var(--rec-pink); font-weight: 700; }
-.crowd-chart-note { font-size: 12px; opacity: 0.75; margin: 6px 0 0; }
+.crowd-chart-note { font-size: 12px; color: var(--text-sub); margin: 6px 0 0; }

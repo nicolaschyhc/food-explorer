@@ -7,16 +7,17 @@
 #}
 {% from "_map.html" import shop_map %}
 {% from "_rec_score.html" import rec_block %}
-<article class="card">
-  <div class="notfound" style="margin: 0 0 8px 0; text-align: left">
-    今天我想來點： <b>{{ shop.name }}</b></div>
+<article class="card dice-result">
+  {# 介面改版：小字「今天我想來點」＋大大的店名，下面一行類別 · 價格 · 位置 #}
+  <p class="dice-result-kicker">今天我想來點</p>
+  <h3 class="dice-result-name">{{ shop.name }}</h3>
+  <p class="shop-meta">{{ shop.tags | join("、") }} · {{ shop.price }}{% if shop.location %} · {{ shop.location }}{% endif %}</p>
   {% if shop.rec %}{{ rec_block(shop.rec) }}{% endif %}
   {% if note %}<p class="caption rec-note">{{ note }}</p>{% endif %}
-  <p>{{ shop.tags | join(" / ") }}｜{{ shop.price }}｜{{ shop.location }}</p>
 
   {{ shop_map("dice-map", shop.points, 220) }}
 
   <div class="actions">
-    <a class="btn dark" href="{{ shop.map_url }}" target="_blank" rel="noopener">在Google地圖開啟</a>
+    <a class="btn small" href="{{ shop.map_url }}" target="_blank" rel="noopener">Google 地圖</a>
   </div>
 </article>

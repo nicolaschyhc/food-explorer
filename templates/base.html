@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>{% block title %}NTHU EAT{% endblock %}</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=19">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=32">
   {# ---------- PWA：讓手機可以「加到主畫面」 ---------- #}
   <link rel="manifest" href="{{ url_for('static', filename='manifest.webmanifest') }}">
   <meta name="theme-color" content="#FF896E">
@@ -19,24 +19,55 @@
   <script defer src="{{ url_for('static', filename='geo.js') }}"></script>
   {% block head %}{% endblock %}
 </head>
+{% from "_icons.html" import icon %}
+{#
+  ---------- 頁面可以覆寫（{% block 名稱 %}...{% endblock %}）的小區塊 ----------
+  page_title     頁首的大標題（沒寫就用 app.py 傳來的 label，英文會換成中文）
+  page_subtitle  大標題上面的 12px 小字（選填）
+  header_actions 頁首右邊的圖示按鈕（例如通知鈴鐺）
+  back_url       有填網址的話，頁首變成白色的「‹ 返回」窄版，也不顯示底部導覽列（有輸入框的頁面用）
+  bottom_nav     底部導覽列，寫成空的 block 就不顯示
+#}
 <body data-csrf-token="{{ csrf_token() }}" data-authenticated="{{ 'true' if current_user else 'false' }}">
+  {# ---------- 頁首 ---------- #}
+  {% block header %}
+  {# self.back_url()：讀出子頁面在 back_url 這個 block 裡寫的內容；trim 去掉前後空白 #}
+  {% set back = self.back_url() | trim %}
+  {% if back %}
+    <header class="site-header back-header">
+      <div class="site-header-inner">
+        <a class="header-back" href="{{ back }}" aria-label="返回">{{ icon("chevron-left", 24) }}</a>
+        <h1 class="header-title-sm">{% block page_title %}{% if label %}{{ {"Search": "找店家", "No Idea?": "幫我決定", "Review": "評分留言", "Map": "校園地圖", "Report": "回報", "Admin": "回報後台"}.get(label, label) }}{% endif %}{% endblock %}</h1>
+      </div>
+    </header>
+  {% else %}
+    <header class="site-header">
+      <div class="site-header-inner">
+        <div class="header-row">
+          <div class="brand-group">
+            <button class="menu-toggle" type="button" aria-controls="site-menu"
+                    aria-expanded="false" aria-label="開啟導覽選單">{{ icon("menu") }}</button>
+            <a class="logo-link" href="{{ url_for('home') }}" aria-label="回首頁">
+              {% if asset_url("logo.png") %}<img src="{{ asset_url('logo.png') }}" alt="NTHU EAT" width="48" height="48">
+              {% else %}<div class="logo">NTHU<br>EAT</div>{% endif %}
+            </a>
+          </div>
+          <div class="header-actions">{% block header_actions %}{% endblock %}</div>
+        </div>
+        {% set subtitle = self.page_subtitle() | trim %}
+        {% if subtitle %}<p class="header-subtitle">{{ subtitle }}</p>{% endif %}
+        {# 上面窄版已經用過 page_title，同一個 block 不能寫兩次，所以這裡用 self.page_title() 再拿一次 #}
+        {% set title = self.page_title() | trim %}
+        {% if title %}<h1 class="header-title">{{ title }}</h1>{% endif %}
+      </div>
+    </header>
+  {% endif %}
+  {% endblock %}
+  {# 這兩個空 block 只是「宣告」，讓子頁面可以覆寫；內容由上面的 self.xxx() 讀出來 #}
+  {% if false %}{% block page_subtitle %}{% endblock %}{% block back_url %}{% endblock %}{% endif %}
+
   {# container_class：個別頁面可以多加一個 class（例如地圖頁要比較寬），沒填就是空的 #}
   <main class="container {% block container_class %}{% endblock %}">
-    {# ---------- 頁首：左上 Logo、右上回首頁（取代 ui.py 的 header + home_button） ---------- #}
-    {% block header %}
-    <header class="top">
-      <div class="brand-group">
-        <button class="menu-toggle" type="button" aria-controls="site-menu"
-                aria-expanded="false" aria-label="開啟導覽選單">☰</button>
-        <a class="logo-link" href="{{ url_for('home') }}">
-          {% if asset_url("logo.png") %}<img src="{{ asset_url('logo.png') }}" alt="NTHU EAT" width="70">
-          {% else %}<div class="logo">NTHU<br>EAT</div>{% endif %}
-        </a>
-      </div>
-      <a class="btn outline home-btn" href="{{ url_for('home') }}">🏠 首頁</a>
-    </header>
-    {% if label %}<span class="pill">{{ label }}</span>{% endif %}
-    {% endblock %}
 
     {% if data_source == "local" %}
       <div class="notice">⚠️ 目前讀的是本機的 data/restaurants.csv，不是 Google 試算表。
@@ -58,25 +89,85 @@
     </footer>
   </main>
 
-  {# 左側滑出導覽選單，取代原本的底部按鈕列 #}
+  {# ---------- 底部導覽列：固定在畫面底部的五個主要功能 ---------- #}
+  {% block bottom_nav %}
+  {% set ep = request.endpoint %}
+  {# 有「‹ 返回」頁首的頁面（back_url）不顯示底部導覽列 #}
+  {% if not (self.back_url() | trim) %}
+  <nav class="bottom-nav" aria-label="主要功能">
+    {% for endpoint, active_on, name, ic in [
+         ("home", ("home",), "首頁", "home"),
+         ("info", ("info", "shop_detail"), "找店家", "search"),
+         ("dice", ("dice",), "幫我決定", "dice"),
+         ("campus_map", ("campus_map",), "地圖", "map"),
+         ("review", ("review",), "評分", "star")] %}
+      {# aria-current="page"：告訴螢幕閱讀器「這是目前這一頁」，CSS 也用它來畫橘紅短線 #}
+      <a href="{{ url_for(endpoint) }}" {% if ep in active_on %}aria-current="page"{% endif %}>
+        {{ icon(ic) }}<span>{{ name }}</span>
+      </a>
+    {% endfor %}
+  </nav>
+  {% endif %}
+  {% endblock %}
+
+  {# ---------- 左側滑出的側邊欄（開關由 static/navigation.js 負責） ---------- #}
+  {% set ep = request.endpoint %}
   <div class="menu-backdrop" id="menu-backdrop" hidden></div>
   <nav class="side-menu" id="site-menu" aria-label="主要導覽" hidden>
     <div class="side-menu-head">
-      <strong>功能選單</strong>
-      <button class="menu-close" type="button" aria-label="關閉導覽選單">×</button>
+      {% if asset_url("logo.png") %}<img src="{{ asset_url('logo.png') }}" alt="NTHU EAT" width="48" height="48">
+      {% else %}<strong>NTHU EAT</strong>{% endif %}
+      <button class="menu-close" type="button" aria-label="關閉導覽選單">{{ icon("x") }}</button>
     </div>
-    <a class="{% if request.endpoint in ('info', 'shop_detail') %}active{% endif %}"
-       href="{{ url_for('info') }}">🍽️ 餐廳資訊</a>
-    <a class="{% if request.endpoint == 'campus_map' %}active{% endif %}"
-       href="{{ url_for('campus_map') }}">🗺️ 地圖</a>
-    <a class="{% if request.endpoint == 'review' %}active{% endif %}"
-       href="{{ url_for('review') }}">⭐ 評分留言</a>
-    <a class="{% if request.endpoint == 'dice' %}active{% endif %}"
-       href="{{ url_for('dice') }}">🎲 吃什麼骰子</a>
-    <a class="{% if request.endpoint == 'friends' %}active{% endif %}"
-       href="{{ url_for('friends') }}">👥 找朋友</a>
-    <a class="{% if request.endpoint in ('rooms', 'room_detail', 'create_room_poll') %}active{% endif %}"
-       href="{{ url_for('rooms') }}">🗳️ 房間投票</a>
+
+    {# 個人資料小卡：有登入顯示頭像和名稱；沒登入改成「登入／註冊」按鈕 #}
+    {% if current_user %}
+      <a class="side-profile" href="{{ url_for('profile') }}">
+        {# 頭像先顯示顯示名稱的第一個字 #}
+        <span class="avatar">{{ current_user.display_name[:1] }}</span>
+        <span class="side-profile-text">
+          <strong>{{ current_user.display_name }}</strong>
+          <span>查看個人資料</span>
+        </span>
+      </a>
+    {% else %}
+      <a class="btn primary wide side-login" href="{{ url_for('login') }}">登入／註冊</a>
+    {% endif %}
+
+    {# 三組項目：(網址的函式名稱, 哪些頁面算「目前頁」, 文字, 圖示) #}
+    {% for group in [
+         [("home", ("home",), "首頁", "home"),
+          ("info", ("info", "shop_detail"), "找店家", "search"),
+          ("dice", ("dice",), "幫我決定", "dice"),
+          ("campus_map", ("campus_map",), "校園地圖", "map"),
+          ("review", ("review",), "評分留言", "star")],
+         [("friends", ("friends", "rooms", "room_detail", "create_room_poll"), "聊天", "message"),
+          ("friends_add", (), "找朋友", "users"),
+          ("profile", ("profile",), "個人資料", "user")]] %}
+      <div class="side-group">
+        {% for endpoint, active_on, name, ic in group %}
+          {# 「找朋友」是好友頁的「加好友」分頁，網址要多帶 ?tab=add #}
+          <a class="side-menu-item {% if ep in active_on %}active{% endif %}"
+             href="{{ url_for('friends', tab='add') if endpoint == 'friends_add' else url_for(endpoint) }}">
+            {{ icon(ic) }}<span>{{ name }}</span>
+          </a>
+        {% endfor %}
+      </div>
+    {% endfor %}
+
+    <div class="side-group">
+      {# 語言：多語言還沒做（另開分支），先只有樣式 #}
+      <div class="side-menu-item">
+        {{ icon("world") }}<span>語言 Language</span><span class="side-menu-value">繁體中文</span>
+      </div>
+      {% if current_user %}
+        {# 登出要用 POST 表單（附 CSRF），不能用一般連結 #}
+        <form method="post" action="{{ url_for('logout') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="side-menu-item logout" type="submit">{{ icon("logout") }}<span>登出</span></button>
+        </form>
+      {% endif %}
+    </div>
   </nav>
   <script defer src="{{ url_for('static', filename='navigation.js') }}"></script>
   {# 註冊 service worker（static/sw.js）。瀏覽器不支援就略過，網站照常運作 #}

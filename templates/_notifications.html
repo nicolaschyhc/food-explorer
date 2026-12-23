@@ -1,0 +1,41 @@
+{#
+  通知（介面改版 12）：鈴鐺按鈕和通知列表，「好友私訊」（friends.html）和「群組聊天」（rooms.html）共用。
+  用法：
+    {% from "_notifications.html" import notification_bell, notification_panel %}
+    頁首右上：{{ notification_bell() }}
+    頁面內容最後：{{ notification_panel() }}
+  程式在 static/notifications.js：按鈴鐺 → 跟 /api/notifications 要資料 → 一則一則做成卡片放進列表。
+  data-notification-* 這些屬性是 JS 找元素用的，不能改名。
+#}
+{% from "_icons.html" import icon %}
+
+{% macro notification_bell() -%}
+<button class="icon-btn room-bell" type="button" data-notification-bell aria-label="通知"
+        aria-haspopup="dialog">
+  {{ icon("bell") }}<span class="notification-badge" data-notification-count hidden>0</span>
+</button>
+{%- endmacro %}
+
+{% macro notification_panel() -%}
+{# 打開後蓋滿整個畫面（跟設計圖一樣），上面是白色窄頁首「‹ 通知」 #}
+<aside class="notification-panel" data-notification-panel aria-labelledby="notification-title" hidden>
+  <div class="notification-head">
+    <button class="header-back" type="button" data-close-notifications aria-label="關閉通知">{{ icon("chevron-left", 24) }}</button>
+    <h2 id="notification-title" tabindex="-1">通知</h2>
+  </div>
+  <div class="notification-list" data-notification-list>
+    <p class="room-loading">載入中…</p>
+  </div>
+  {#
+    <template>：瀏覽器不會顯示裡面的東西，只是先放著給 JS 複製。
+    這裡放每種通知要用的圖示，JS 依通知種類挑一個複製到卡片上（這樣 JS 裡就不用再寫一次 SVG）。
+  #}
+  <template data-notification-icons>
+    <span data-icon="vote">{{ icon("vote", 22) }}</span>
+    <span data-icon="invite">{{ icon("users", 22) }}</span>
+    <span data-icon="chat">{{ icon("send", 22) }}</span>
+    <span data-icon="bell">{{ icon("bell", 22) }}</span>
+  </template>
+</aside>
+<script defer src="{{ url_for('static', filename='notifications.js') }}"></script>
+{%- endmacro %}

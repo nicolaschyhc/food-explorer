@@ -1,42 +1,37 @@
 {% extends "base.html" %}
-{# 首頁：Welcome + 三個功能按鈕（對應 home.py） #}
+{# 首頁（介面改版 01）：深色「幫我決定」大卡片 → 2×2 功能卡片 → 登入／註冊（沒登入才顯示） #}
 
-{% block header %}
-<header class="top">
-  <div class="brand-group">
-    <button class="menu-toggle" type="button" aria-controls="site-menu"
-            aria-expanded="false" aria-label="開啟導覽選單">☰</button>
-    <div class="logo-link">
-      {% if asset_url("logo.png") %}<img src="{{ asset_url('logo.png') }}" alt="NTHU EAT" width="70">
-      {% else %}<div class="logo">NTHU<br>EAT</div>{% endif %}
-    </div>
-  </div>
+{% block page_title %}今天吃哪一間？{% endblock %}
+{% block header_actions %}
+  {# 登入後右上角顯示頭像（顯示名稱的第一個字），點了到個人資料；沒登入時改用頁面最下面的「登入／註冊」 #}
   {% if current_user %}
-    <a class="profile-button" href="{{ url_for('profile') }}" aria-label="開啟個人資料">
-      <span class="profile-panda" aria-hidden="true">🐼</span>
-      <span>Profile</span>
-    </a>
-  {% else %}
-    <a class="btn outline home-btn" href="{{ url_for('login') }}">login?</a>
+    <a class="avatar" href="{{ url_for('profile') }}" aria-label="開啟個人資料">{{ current_user.display_name[:1] }}</a>
   {% endif %}
-</header>
 {% endblock %}
 
 {% block content %}
-<div class="welcome">Welcome to<br>NTHU EAT !</div>
+{# ---------- 深色大卡片：幫我決定 ---------- #}
+<section class="hero-card">
+  <h2>幫我決定</h2>
+  <p>骰子或加權轉盤，幫你選一間</p>
+  <a class="btn wheel wide" href="{{ url_for('dice') }}">開始抽</a>
+</section>
 
-{# 吉祥物（找不到圖片就用 emoji） #}
-<div class="mascots">
-  {% for filename, emoji in [("mascot.png", "🐷"), ("panda.png", "🐼")] %}
-    {% if asset_url(filename) %}<img src="{{ asset_url(filename) }}" alt="" width="130">
-    {% else %}<div class="mascot-emoji">{{ emoji }}</div>{% endif %}
+{# ---------- 2×2 功能卡片：整張卡片都可以點 ---------- #}
+<nav class="home-grid" aria-label="功能">
+  {% for endpoint, name, desc in [
+       ("info", "找店家", "搜尋、分類、預算"),
+       ("campus_map", "校園地圖", "清大與交大光復"),
+       ("review", "評分留言", "看看大家怎麼說"),
+       ("friends", "找朋友", "好友清單")] %}
+    <a class="home-tile" href="{{ url_for(endpoint) }}">
+      <strong>{{ name }}</strong>
+      <span>{{ desc }}</span>
+    </a>
   {% endfor %}
-</div>
+</nav>
 
-<div class="home-buttons">
-  <a class="btn big" href="{{ url_for('info') }}">餐廳資訊</a>
-  <a class="btn big" href="{{ url_for('review') }}">評分留言</a>
-  <a class="btn big" href="{{ url_for('dice') }}">吃什麼骰子</a>
-  <a class="btn big" href="{{ url_for('friends') }}">找朋友</a>
-</div>
+{% if not current_user %}
+  <a class="btn wide home-login" href="{{ url_for('login') }}">登入／註冊</a>
+{% endif %}
 {% endblock %}

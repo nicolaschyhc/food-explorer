@@ -48,7 +48,7 @@ class FriendsRoutesTestCase(unittest.TestCase):
     def test_guest_sees_registration_prompt_and_cannot_update_presence(self):
         page = self.client.get("/friends")
         self.assertEqual(page.status_code, 200)
-        self.assertIn("請先註冊", page.get_data(as_text=True))
+        self.assertIn("尚未登入", page.get_data(as_text=True))   # 介面改版 07：未登入卡片
         self.assertIn("/register", page.get_data(as_text=True))
 
         response = self.client.post("/api/presence")
@@ -69,7 +69,7 @@ class FriendsRoutesTestCase(unittest.TestCase):
         by_name = self.client.get("/friends?tab=add&q=敏君")
         name_html = by_name.get_data(as_text=True)
         self.assertIn("胡敏君", name_html)
-        self.assertIn("(ID:", name_html)
+        self.assertIn("ID：", name_html)   # 介面改版：(ID:xxx) 改成小字「ID：xxx」
         self.assertNotIn("privateLoginName", name_html)
 
         friend = auth_service.search_users(
@@ -116,7 +116,7 @@ class FriendsRoutesTestCase(unittest.TestCase):
 
         friend = auth_service.get_friends(self.database_path, sender["id"])[0]
         self.assertFalse(friend["is_online"])
-        self.assertIn("×", self.client.get("/friends?tab=list").get_data(as_text=True))
+        self.assertIn("friend-presence offline", self.client.get("/friends?tab=list").get_data(as_text=True))   # 介面改版：× 換成「離線」
         heartbeat = recipient_client.post(
             "/api/presence",
             data={"csrf_token": self._csrf_token(recipient_client)},
@@ -124,7 +124,7 @@ class FriendsRoutesTestCase(unittest.TestCase):
         self.assertEqual(heartbeat.status_code, 200)
         friend = auth_service.get_friends(self.database_path, sender["id"])[0]
         self.assertTrue(friend["is_online"])
-        self.assertIn("✓", self.client.get("/friends?tab=list").get_data(as_text=True))
+        self.assertIn("friend-presence online", self.client.get("/friends?tab=list").get_data(as_text=True))   # 介面改版：✓ 換成「在線」
         self.assertNotIn("username", friend)
 
     def test_presence_requires_csrf_token(self):

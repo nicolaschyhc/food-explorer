@@ -1,13 +1,7 @@
 {% extends "base.html" %}
 
 {% block title %}登入｜NTHU EAT{% endblock %}
-{% block header %}
-<header class="top">
-  <button class="menu-toggle" type="button" aria-controls="site-menu"
-          aria-expanded="false" aria-label="開啟導覽選單">☰</button>
-  <a class="btn outline home-btn" href="{{ url_for('home') }}">🏠 首頁</a>
-</header>
-{% endblock %}
+{% block page_title %}登入{% endblock %}
 
 {% block content %}
 <div class="auth-mascot" aria-hidden="true">🐼</div>
