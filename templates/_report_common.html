@@ -1,0 +1,32 @@
+{#
+  三個回報表單共用的部分（用 {% from "_report_common.html" import ... with context %} 引入）。
+  with context：讓這裡的巨集也拿得到 csrf_token() 等全站共用的東西，不加會出現「csrf_token is undefined」。
+
+  hidden_fields()：每個回報表單都要放的隱藏欄位
+    - csrf_token：防止別的網站冒用（跟 login.html、review.html 一樣）
+    - form_token：表單打開的時間＋簽章，送出太快（< 3 秒）就當成機器人
+    - page_url：從哪一頁來的，組員看回報時比較好找問題
+    - honeypot：「蜜罐」欄位。真人看不到（CSS 藏起來、tabindex=-1 不會用 Tab 跳到），
+      機器人常常每一格都亂填，填了就默默拒收
+  privacy_note()：說明會記錄什麼、不記錄什麼
+  offline_status()：離線時 static/report.js 把「目前離線」的提示放在這裡
+#}
+{% macro hidden_fields(form_token, page_url, honeypot) %}
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="form_token" value="{{ form_token }}">
+  <input type="hidden" name="page_url" value="{{ page_url }}">
+  <div class="hp" aria-hidden="true">
+    <label>請不要填這一格 <input type="text" name="{{ honeypot }}" tabindex="-1" autocomplete="off"></label>
+  </div>
+{% endmacro %}
+
+{% macro privacy_note() %}
+  <p class="caption report-privacy">
+    🔒 會記錄：你填的內容、來源頁網址、瀏覽器類型、送出時間，以及一個無法反推的匿名裝置代碼（用來防洗版）；有登入的話也會記下帳號。
+    <strong>不會記錄你的位置和 IP。</strong>回報只有組員在後台看得到，不會公開。
+  </p>
+{% endmacro %}
+
+{% macro offline_status() %}
+  <p class="report-status" role="status" aria-live="polite" data-offline-status></p>
+{% endmacro %}

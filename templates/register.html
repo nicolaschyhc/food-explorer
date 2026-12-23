@@ -29,10 +29,13 @@
     <div class="password-field">
       <input id="password" name="password" type="password" placeholder="密碼"
              minlength="8" pattern="(?=.*[A-Za-z])(?=.*[0-9]).{8,}"
-             autocomplete="new-password" required>
+             autocomplete="new-password" aria-describedby="password-hint" required>
       <button class="password-toggle" type="button" data-password-toggle="password"
               aria-label="顯示密碼" aria-pressed="false">顯示</button>
     </div>
+    {# 密碼條件提示（規則跟 auth_service.py 的檢查一樣）。
+       aria-describedby：螢幕閱讀器念到密碼欄時，會順便念出這行提示 #}
+    <p class="caption" id="password-hint">密碼至少 8 碼，須包含英文字母與數字</p>
     <label class="sr-only" for="confirm-password">確認密碼</label>
     <div class="password-field">
       <input id="confirm-password" name="confirm_password" type="password" placeholder="確認密碼"

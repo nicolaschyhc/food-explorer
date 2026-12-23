@@ -372,6 +372,7 @@ input[type="range"] { width: 100%; accent-color: var(--text); }
 .badge { font-size: 0.85rem; font-weight: normal; margin-left: 6px; }
 .map { border-radius: 10px; margin-top: 10px; }
 .distance { font-weight: 700; color: #1a73e8; }   /* 依距離排序時的「直線約 X m／步行 Y 分鐘」 */
+.sort-note { font-size: 12px; opacity: 0.75; margin: 0 0 8px; }   /* 選「人少優先」時的說明小字（info.js） */
 .btn:disabled { opacity: 0.6; cursor: wait; }     /* 正在定位時，按鈕變淡 */
 .score { font-size: 1.4rem; font-weight: bold; }
 
@@ -716,3 +717,72 @@ body.menu-open { overflow: hidden; }
 .wheel-legend li { display: flex; align-items: center; gap: 8px; }
 .wheel-legend .dot { width: 12px; height: 12px; border-radius: 50%; flex: 0 0 auto; }
 .wheel-legend li.win { font-weight: 900; color: var(--rec-pink); }
+
+/* ---------- 使用者回報（/report/...、評論的「今天有營業嗎」） ---------- */
+.site-footer { text-align: center; font-size: 0.85rem; margin: 24px 0 0; }
+.site-footer a { color: var(--text); }
+.report-form label { display: block; font-weight: 700; margin: 12px 0 4px; }
+.report-form select.search, .report-form textarea.search { border-radius: 12px; }
+.report-hint { background: var(--cream); border-radius: 8px; padding: 6px 10px; margin: 6px 0 0; }
+.report-privacy { margin: 14px 0 4px; }
+.report-status:empty { display: none; }     /* 沒訊息時不佔空間 */
+.report-status { color: #b00020; font-weight: 700; }
+.report-btn { border-radius: 8px; }
+/* honeypot：藏起來的「蜜罐」欄位。不用 display:none，有些機器人會跳過 display:none 的欄位 */
+.hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+.open-today { border: none; padding: 0; margin: 0 0 8px; }
+.open-today legend { padding: 0; margin-bottom: 4px; }
+.open-today label { margin-right: 14px; white-space: nowrap; }
+
+/* ---------- 回報後台（/admin/reports） ---------- */
+.admin-filters { display: flex; gap: 8px; margin-bottom: 12px; }
+.admin-report.multi { outline: 3px solid var(--rec-pink); }      /* 多人回報：桃紅外框 */
+.multi-badge { color: var(--rec-pink); font-weight: 700; }
+.compare { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.compare > div { background: var(--cream); border-radius: 8px; padding: 6px 10px; }
+.compare p { margin: 4px 0 0; }
+.pre { white-space: pre-wrap; word-break: break-word; }           /* 保留使用者打的換行 */
+
+/* ---------- 人潮回報（_crowd.html、static/crowd.js） ---------- */
+.crowd { border-top: 1px dashed var(--gray); margin-top: 10px; padding-top: 8px; }
+.crowd-q { font-weight: 700; margin: 0 0 6px; }
+/* 三顆按鈕平分一整排：手機很窄時也不會擠成兩行 */
+.crowd-buttons { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.crowd-btn { border-radius: 8px; min-height: 2.6rem; }    /* 至少 2.6rem 高，手指比較好按 */
+.crowd-btn:disabled { cursor: not-allowed; }
+.crowd-btn.chosen { background: var(--dark); color: #fff; opacity: 1; }   /* 剛剛選的那顆 */
+.crowd-wait { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin-top: 8px; }
+.crowd-wait label { flex: 1 1 12rem; font-size: 0.9rem; }
+.crowd-wait input { display: block; width: 100%; margin-top: 4px; }
+.crowd-msg { margin: 6px 0 0; font-size: 0.9rem; }
+.crowd-msg:empty { display: none; }                      /* 沒訊息時不佔空間 */
+.crowd-msg.error { color: #b00020; font-weight: 700; }
+/* 即時人潮標籤：人少綠、普通黃、人多紅（字旁邊都有文字，不只靠顏色分辨） */
+.crowd-label { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0 0 8px; }
+.crowd-tag { font-weight: 700; border-radius: 999px; padding: 2px 10px; }
+.crowd-low { background: #d7f5dc; color: #1b5e20; }
+.crowd-normal { background: #fff1c2; color: #6b4e00; }
+.crowd-high { background: #ffd6d6; color: #8e0000; }
+.crowd-wait-text { font-weight: 700; }
+
+/* ---------- 熱門時段統計圖（shop.html、人潮回報階段 3） ---------- */
+/* 平日／週末切換：藏起來的 radio + 看得到的 label（.btn），被選的那顆跟 .btn.primary 一樣黑底白字 */
+.crowd-stats-body { display: flex; flex-wrap: wrap; gap: 8px; }
+.crowd-tab { flex: 1 1 0; border: 2px solid var(--text); }
+.crowd-stats-body input:checked + .crowd-tab { background: var(--text); color: #fff; }
+.crowd-stats-body input:focus-visible + .crowd-tab { outline: 3px solid var(--rec-pink); outline-offset: 2px; }
+/* 長條圖平常藏起來，只顯示「被選的分頁」那一張（~ 是「後面的兄弟元素」） */
+.crowd-chart { display: none; flex-basis: 100%; }
+#crowd-tab-weekday:checked ~ .crowd-chart-weekday,
+#crowd-tab-weekend:checked ~ .crowd-chart-weekend { display: block; }
+/* 長條：每一條平分寬度（flex: 1），24 條擠在 430px 手機上也放得下 */
+.crowd-bars { display: flex; gap: 3px; height: 140px; margin-top: 4px; }
+.crowd-bar-col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
+.crowd-bar-area { flex: 1; position: relative; }
+/* 長條貼著底部往上長：高度 % 由模板的 style 決定（中位數 ÷ 3） */
+.crowd-bar { position: absolute; left: 0; right: 0; bottom: 0; border-radius: 4px 4px 0 0; background: var(--dark); }
+.crowd-bar.sparse { height: 20%; background: var(--gray); }   /* 回報不足：固定矮矮的淺灰 */
+.crowd-bar-col.now .crowd-bar { background: var(--rec-pink); }  /* 現在那一條用強調色 */
+.crowd-bar-hour { font-size: 11px; text-align: center; line-height: 1.6; }
+.crowd-bar-col.now .crowd-bar-hour { color: var(--rec-pink); font-weight: 700; }
+.crowd-chart-note { font-size: 12px; opacity: 0.75; margin: 6px 0 0; }

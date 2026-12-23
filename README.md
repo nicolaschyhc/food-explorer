@@ -70,6 +70,9 @@ food-explorer/
 ├── review_service.py   ← 評論的規則：檢查格式、防洗版、搜尋
 ├── review_store.py     ← 評論存在哪裡：SQLite 資料庫 data/reviews.db
 ├── recommend.py        ← 加權推薦裡不需要位置的部分：評價、預算符合度、四個模式的權重
+├── report_service.py   ← 使用者回報的規則：驗證、防機器人、限頻、裝置代碼雜湊、後台清單
+├── report_store.py     ← 回報存在哪裡：SQLite 資料庫 data/reports.db
+├── time_utils.py       ← 時間工具：存資料庫用 UTC、顯示和判斷營業時段用台北時間
 ├── places_api.py       ← 查 Google Places 的即時營業狀態、評分
 ├── templates/          ← HTML 模板（畫面的「結構」）
 │   ├── base.html           每一頁共用的外框與左側滑出導覽選單
@@ -89,7 +92,12 @@ food-explorer/
 │   ├── _rec_score.html     推薦分數（桃紅大字＋距離、評價、預算符合度三條量尺）
 │   ├── _mode_picker.html   推薦模式四顆按鈕（平衡／趕時間／想吃好的／月底省錢）
 │   ├── _rec_panel.html     店家資訊頁的「幫我推薦」區塊
-│   └── _dice_result.html   骰子結果卡片（Roll 和轉盤共用）
+│   ├── _dice_result.html   骰子結果卡片（Roll 和轉盤共用）
+│   ├── report_bug.html     回報問題（頁尾連結）
+│   ├── report_shop.html    回報店家資訊有誤（店家卡片、店家頁的按鈕）
+│   ├── report_new_shop.html 建議新增店家
+│   ├── _report_common.html 回報表單共用：隱藏欄位、「會記錄什麼」說明
+│   └── admin_reports.html  回報後台（只有 ADMIN_USERNAMES 的帳號進得來）
 ├── static/
 │   ├── style.css       ← 全站樣式（畫面的「外觀」：顏色、大小、排版）
 │   ├── map3d.js        ← 3D 校園地圖（MapLibre GL JS）：店家圓點、建築標色、篩選、店家抽屜、我的位置；顏色都在檔案上方的 COLORS
@@ -99,14 +107,16 @@ food-explorer/
 │   ├── recommend.js    ← 推薦分數的瀏覽器計算（window.FoodRec：距離符合度、排名、轉盤權重）＋「幫我推薦」按鈕
 │   ├── wheel.js        ← 骰子頁的轉盤：畫轉盤、轉動動畫、抽籤
 │   ├── auth.js         ← 登入註冊表單互動（顯示密碼、送出狀態）
+│   ├── report.js       ← 回報和評論表單：離線時擋下送出、營業時間格式提示
 │   ├── navigation.js   ← 左側滑出選單與好友在線狀態心跳
 │   ├── manifest.webmanifest  ← PWA：app 名稱、圖示、顏色
 │   ├── sw.js           ← PWA：service worker（快取、離線頁面）
 │   └── icons/          ← app 圖示
 ├── tools/
-│   ├── reviews_admin.py ← 管理評論資料庫：看評論、刪留言、備份、匯出、搬舊資料
+│   ├── reviews_admin.py ← 管理評論資料庫：看評論、刪留言、備份、匯出、搬舊資料；也能備份、匯出回報資料庫
 │   └── …               ← 一次性工具（補 place_id、從 OpenStreetMap 找店家），用法寫在檔案開頭
-├── data/               ← 離線測試用的範例資料；reviews.db、users.sqlite3（資料庫，不在 GitHub 上）
+├── data/               ← 離線測試用的範例資料；reviews.db、reports.db、users.sqlite3（資料庫，不在 GitHub 上）
+├── docs/report-testing.md ← 回報系統的本機測試步驟
 ├── requirements.txt    ← 需要安裝的套件清單
 ├── tests/              ← 自動測試（python -m unittest discover -s tests）：登入註冊、好友、評論資料庫、推薦分數
 ├── CLAUDE.md           ← 給 Claude Code 看的專案說明與規則
@@ -286,6 +296,13 @@ python tools/reviews_admin.py delete 7      # 刪掉不當留言
 python tools/reviews_admin.py backup        # 備份
 python tools/reviews_admin.py import-csv data/reviews.csv   # 在自己電腦上放兩則範例評論
 ```
+
+### 使用者回報：SQLite 資料庫 `data/reports.db`
+錯誤回報、店家資料有誤、建議新店都存在 `feedback_reports` 資料表（網站啟動時自動建立），用試算表的 `shop_id` 關聯店家。
+- 時間存 UTC（`2026-12-14T11:20:00Z`），後台顯示時轉台北時間（`time_utils.py`）
+- 不用登入也能回報；不記錄位置和 IP，只存「加鹽雜湊」後的匿名裝置代碼，用來限頻（每小時 5 筆、同店同欄位 24 小時 1 筆）
+- 組員在 `/admin/reports` 審核；「已採用」**不會**自動改試算表，要自己去改
+- 部署要在 `.env` 加 `ADMIN_USERNAMES`、`REPORT_HASH_SALT`（見 DEPLOY.md）；本機測試步驟見 `docs/report-testing.md`
 
 ### 加權推薦：分數怎麼算
 推薦分數（0～100）= 距離、評價、預算三個「符合度」（0～1）乘上模式權重再加總：

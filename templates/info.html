@@ -4,9 +4,11 @@
 
 {# info.js：定位按鈕和「離我最近」排序。defer 讓它排在 base.html 的 geo.js 後面執行，才叫得到 FoodGeo #}
 {# recommend.js：「✨ 幫我推薦」（12/10 合併）。一樣是 defer，排在 geo.js 後面，才叫得到 FoodGeo #}
+{# crowd.js：店家卡片的「現在人多嗎？」人潮回報按鈕 #}
 {% block head %}
   <script defer src="{{ url_for('static', filename='info.js') }}"></script>
   <script defer src="{{ url_for('static', filename='recommend.js') }}"></script>
+  <script defer src="{{ url_for('static', filename='crowd.js') }}"></script>
 {% endblock %}
 
 {% block content %}
@@ -95,9 +97,12 @@
       <select id="sort-select">
         <option value="default">預設排序</option>
         <option value="near">離我最近</option>
+        <option value="crowd">人少優先</option>
       </select>
     </label>
     <button type="button" id="locate-btn" class="btn wide">📍 定位</button>
+    {# 選「人少優先」時才顯示（info.js 控制）。放在 #geo-bar 裡：「幫我推薦」藏起排序列時會一起藏起來 #}
+    <p id="sort-note" class="sort-note" hidden>依目前顯示的店家排序</p>
   </div>
   {# 一行提示（定位中、失敗原因…）。role="status"：螢幕閱讀器會念出新的提示 #}
   <p id="geo-status" class="caption" role="status" hidden></p>

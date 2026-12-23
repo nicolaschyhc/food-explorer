@@ -14,16 +14,17 @@
 """
 import sqlite3
 from contextlib import contextmanager
-from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pandas as pd
 
 import config
+from time_utils import now_taipei
 
 REVIEW_COLUMNS = ["shop_id", "nickname", "score", "comment", "time"]
-TAIWAN_TZ = timezone(timedelta(hours=8))   # 台灣時間（UTC+8）
-TIME_FORMAT = "%Y-%m-%d %H:%M"             # 時間一律存成 "2026-12-03 13:47" 這種文字
+# 時間一律存成 "2026-12-03 13:47" 這種「台北時間」文字。
+# 注意：評論因為舊資料都是台北時間，所以維持存台北時間；之後的回報資料庫才改存 UTC（見 time_utils.py）
+TIME_FORMAT = "%Y-%m-%d %H:%M"
 BUSY_TIMEOUT_SECONDS = 10                  # 資料庫正被別人寫入時，最多排隊等幾秒
 
 # ---------- 資料表的「設計圖」（SQL 語法） ----------
@@ -133,7 +134,7 @@ def save_review(shop_id, nickname, score, comment):
         conn.execute(
             "INSERT INTO reviews (shop_id, nickname, score, comment, time) VALUES (?, ?, ?, ?, ?)",
             (int(shop_id), str(nickname), int(score), str(comment),
-             datetime.now(TAIWAN_TZ).strftime(TIME_FORMAT)),
+             now_taipei().strftime(TIME_FORMAT)),
         )
 
 
@@ -215,7 +216,7 @@ def backup(dest_dir=None):
     """
     dest_dir = Path(dest_dir) if dest_dir else config.reviews_db_path().parent / "backups"
     dest_dir.mkdir(parents=True, exist_ok=True)
-    dest = dest_dir / f"reviews-{datetime.now(TAIWAN_TZ):%Y%m%d-%H%M%S}.db"
+    dest = dest_dir / f"reviews-{now_taipei():%Y%m%d-%H%M%S}.db"
     with _connect() as source:
         target = sqlite3.connect(dest)
         try:

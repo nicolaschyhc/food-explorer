@@ -92,7 +92,9 @@ def service_account():
 
 def secret_key():
     """Flask 用來保護 session 的密鑰。部署時一定要在 .env 設 SECRET_KEY。"""
-    return os.environ.get("SECRET_KEY", "dev-only-change-me")
+    # 用 or 而不是 get 的預設值：.env 裡寫了「SECRET_KEY=」但沒填時，讀到的是空字串 ""，
+    # get 的預設值不會生效，Flask 會因為沒有密鑰而每頁都出錯；用 or 才會把空字串也當成「沒設定」。
+    return os.environ.get("SECRET_KEY") or "dev-only-change-me"
 
 
 def auth_database_path():
@@ -104,3 +106,32 @@ def auth_database_path():
 def session_cookie_secure():
     """HTTPS 部署時設 SESSION_COOKIE_SECURE=true。"""
     return os.environ.get("SESSION_COOKIE_SECURE", "").strip().lower() in ("1", "true", "yes", "on")
+
+
+# ---------- 使用者回報系統 ----------
+def reports_db_path():
+    """回報 SQLite 資料庫的位置（Path 物件），預設 data/reports.db；跟評論的 reviews.db 分開。
+    跑測試時可以設 REPORTS_DB_PATH 指到暫存資料夾。"""
+    path = Path(os.environ.get("REPORTS_DB_PATH") or "data/reports.db")
+    return path if path.is_absolute() else BASE_DIR / path
+
+
+def admin_usernames():
+    """可以進後台 /admin/reports 的帳號（.env 的 ADMIN_USERNAMES，逗號分隔）。
+    回傳小寫的 set；帳號資料表比對時不分大小寫，這裡也一樣。沒設定 = 沒有人是管理員。"""
+    raw = os.environ.get("ADMIN_USERNAMES", "")
+    return {name.strip().lower() for name in raw.split(",") if name.strip()}
+
+
+def report_hash_salt():
+    """把裝置代碼做雜湊時加的「鹽」（.env 的 REPORT_HASH_SALT）。部署時一定要設一串亂碼。
+
+    新觀念：鹽（salt）是一段只有伺服器知道的秘密文字。雜湊前先混進去，
+    就算資料庫外流，別人也沒辦法用「猜代碼 → 算雜湊 → 比對」的方式反推出原本的裝置代碼。"""
+    return os.environ.get("REPORT_HASH_SALT", "dev-only-report-salt")
+
+
+def crowd_skip_open_check():
+    """本機測試用：.env 設 CROWD_SKIP_OPEN_CHECK=1 時，人潮回報不檢查店家有沒有營業。
+    方便在半夜或公休日測試回報功能。正式站不要設！"""
+    return os.environ.get("CROWD_SKIP_OPEN_CHECK", "").strip().lower() in ("1", "true", "yes", "on")

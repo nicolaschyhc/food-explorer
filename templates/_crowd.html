@@ -1,0 +1,48 @@
+{#
+  人潮回報區塊：即時人潮標籤 +「現在人多嗎？」三顆按鈕 + 選填排隊分鐘。
+  店家卡片（_shop_cards.html）和店家頁（shop.html）共用，用法：
+      {% from "_crowd.html" import crowd_box %}
+      {{ crowd_box(shop.id, shop.crowd) }}
+
+  crowd 是 report_service.crowd_summary() 算好的 dict（app.py 的 attach_crowd 放進卡片）：
+    status：none／low／normal／high，text：人少／普通／人多／尚無即時回報，
+    wait_minutes：排隊分鐘中位數（可能是 None），meta：「N 人回報 · 最近一筆 X 分鐘前」
+  沒有 crowd（例如資料庫讀不到）時，只顯示按鈕、不顯示標籤。
+
+  按鈕按下後由 static/crowd.js 用 fetch 送到 /api/crowd/<店家代號>，不會整頁重新載入。
+  用到這個區塊的頁面，要在 {% block head %} 載入 crowd.js。
+
+  為什麼沒有 <form> 包住三顆按鈕？按鈕是 type="button"，按了不會送出表單，
+  全部交給 crowd.js 處理；這樣「幫我推薦」用 JavaScript 塞進來的卡片也能用（crowd.js 用事件委派）。
+  crowd_levels 是 report_service.CROWD_LEVELS（{1: "空", 2: "普通", 3: "擠"}），app.py 用 jinja_env.globals 設定成全域變數。
+#}
+{% macro crowd_box(shop_id, crowd=None) %}
+<div class="crowd" data-crowd-shop="{{ shop_id }}">
+  {% if crowd %}
+    {% if crowd.status == "none" %}
+      <p class="crowd-label caption">👥 {{ crowd.text }}</p>
+    {% else %}
+      <p class="crowd-label">
+        <span class="crowd-tag crowd-{{ crowd.status }}">👥 {{ crowd.text }}</span>
+        {% if crowd.wait_minutes is not none %}<span class="crowd-wait-text">排隊約 {{ crowd.wait_minutes }} 分鐘</span>{% endif %}
+        <span class="caption crowd-meta">{{ crowd.meta }}</span>
+      </p>
+    {% endif %}
+  {% endif %}
+  <p class="crowd-q">現在人多嗎？</p>
+  <div class="crowd-buttons" role="group" aria-label="回報現在的人潮">
+    {% for level, text in crowd_levels.items() %}
+      <button type="button" class="btn outline crowd-btn" data-level="{{ level }}">{{ text }}</button>
+    {% endfor %}
+  </div>
+  {# 送出成功後才出現：選填排隊分鐘數（不填也算回報完成） #}
+  <form class="crowd-wait" hidden>
+    <label>排隊大約幾分鐘？（選填）
+      <input class="search" type="number" name="wait_minutes" min="0" max="120" step="1" inputmode="numeric">
+    </label>
+    <button type="submit" class="btn dark">補填</button>
+  </form>
+  {# 訊息：感謝回報、被擋的原因、離線…；aria-live：螢幕閱讀器會念出新訊息 #}
+  <p class="crowd-msg" role="status" aria-live="polite"></p>
+</div>
+{% endmacro %}

@@ -27,6 +27,7 @@ import sqlite3
 import uuid
 from datetime import timedelta
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import pandas as pd
 from flask import (
@@ -38,6 +39,8 @@ import auth_service
 import chat_service
 import config
 import recommend
+import report_service
+import report_store
 import review_store
 import room_service
 from places_api import get_place_details
@@ -61,6 +64,7 @@ app.config.update(
     SESSION_COOKIE_SECURE=config.session_cookie_secure(),
 )
 auth_service.init_db(config.auth_database_path())
+report_store.init_db()   # 回報資料庫 data/reports.db：資料表不存在就自動建立
 room_service.init_db(config.auth_database_path())
 chat_service.init_db(config.auth_database_path())   # 好友對話（要在 users 資料表之後建立）
 
@@ -114,7 +118,10 @@ def csrf_token():
 def valid_csrf_token():
     expected = session.get("_csrf_token", "")
     submitted = request.form.get("csrf_token", "")
-    return bool(expected and submitted and hmac.compare_digest(expected, submitted))
+    # 先 encode 成位元組再比：compare_digest 直接比「含中文的字串」會出錯（網站變成 500 錯誤），
+    # 有人亂送 csrf_token 時應該是「驗證失敗」，不是讓伺服器出錯
+    return bool(expected and submitted
+                and hmac.compare_digest(expected.encode("utf-8"), submitted.encode("utf-8")))
 
 
 def is_auth_ajax():
@@ -133,6 +140,12 @@ def asset_url(filename):
     return f"/assets/{filename}" if (ASSET_DIR / filename).exists() else None
 
 
+# 人潮回報的三顆按鈕（templates/_crowd.html）要用的 {1: "空", 2: "普通", 3: "擠"}。
+# 為什麼不放進下面的 inject_globals？_crowd.html 是用 {% from ... import %} 載入的巨集，
+# 這種寫法拿不到 inject_globals 給的變數，只拿得到 jinja_env.globals 裡的「全域變數」。
+app.jinja_env.globals["crowd_levels"] = report_service.CROWD_LEVELS
+
+
 @app.context_processor
 def inject_globals():
     """讓每個模板都拿得到這些東西，不用每個函式各傳一次。"""
@@ -141,6 +154,7 @@ def inject_globals():
         "asset_url": asset_url,
         "current_user": g.current_user,
         "csrf_token": csrf_token,
+        "is_admin": report_service.is_admin(g.current_user),   # 頁尾要不要顯示「後台」連結
     }
 
 
@@ -188,6 +202,20 @@ def shop_card(shop):
         "lng": points[0]["lon"] if points else None,
         "has_place_id": pd.notna(shop.get("place_id")) and bool(str(shop.get("place_id")).strip()),
     }
+
+
+def attach_crowd(cards):
+    """幫一批店家卡片加上即時人潮標籤（card["crowd"]），回傳同一個 list。
+    report_service.crowd_labels 會「一次查詢」抓出這些店最近 45 分鐘的回報，不是每間店查一次。
+    資料庫讀不到時，標籤就不顯示（card["crowd"] = None），頁面照常能用。"""
+    try:
+        labels = report_service.crowd_labels([c["id"] for c in cards])
+    except Exception:
+        app.logger.exception("讀取人潮標籤失敗")
+        labels = {}
+    for card in cards:
+        card["crowd"] = labels.get(card["id"])
+    return cards
 
 
 def hot_shops(shops, reviews):
@@ -882,7 +910,7 @@ def info():
     unknown_price = int(pd.to_numeric(result["price_min"], errors="coerce").isna().sum())
     return render_template(
         "info.html",
-        shops=[shop_card(s) for _, s in result.head(MAX_CARDS).iterrows()],
+        shops=attach_crowd([shop_card(s) for _, s in result.head(MAX_CARDS).iterrows()]),
         total=len(result), unknown_price=unknown_price,
         **page,
     )
@@ -904,11 +932,20 @@ def shop_detail(shop_id):
     avg, count = stats.get(shop_id, (None, 0))
     comments = [dict(c, time=format_review_time(c["time"])) for c in recent.get(shop_id, [])]
 
+    # 「熱門時段」統計圖（人潮回報階段 3）：計算在 report_service，這裡只負責拿結果。
+    # 資料庫讀不到時 chart = None，模板就不顯示這張卡片，頁面其他部分照常
+    try:
+        chart = report_service.crowd_chart(shop, report_service.crowd_hourly_stats(shop_id))
+    except Exception:
+        app.logger.exception("讀取人潮時段統計失敗")
+        chart = None
+
     return render_template(
         "shop.html",
         label="Search",
-        shop=shop_card(shop),
+        shop=attach_crowd([shop_card(shop)])[0],
         google=get_place_details(shop.get("place_id")),
+        chart=chart,
         avg=avg, count=count, comments=comments,
         review_error=review_store.last_error(),
     )
@@ -1089,7 +1126,7 @@ def api_recommend_cards():
         rows = [df[df["shop_id"] == i].iloc[0] for i in ids if (df["shop_id"] == i).any()]
         if not rows:
             return jsonify(error="找不到這些店家"), 404
-        cards = [scored_card(row, mode, budget) for row in rows]
+        cards = attach_crowd([scored_card(row, mode, budget) for row in rows])
         if request.args.get("page") == "dice":
             html = render_template("_dice_result.html", shop=cards[0], note=NO_POSITION_NOTE)
         else:
@@ -1133,6 +1170,16 @@ def latest_reviews(data, limit):
     return data.head(limit)
 
 
+def parse_score(value):
+    """把表單送來的評分文字轉成 1~5 的整數；空白、不是整數、超出範圍都回傳 None。
+    以前用 request.form.get("score", 4, type=int)，亂填時會默默變成 4 顆星，所以改成自己檢查。"""
+    try:
+        score = int(str(value).strip())
+    except (TypeError, ValueError):   # 例如 "abc"、"4.5"、沒送這個欄位（None → "None"）
+        return None
+    return score if 1 <= score <= 5 else None
+
+
 def review_dicts(rows):
     """把評論表格轉成模板好用的 list of dict，時間順便換成顯示用的格式。"""
     return [dict(r, time=format_review_time(r["time"])) for r in rows.to_dict("records")]
@@ -1150,18 +1197,29 @@ def review():
         return render_template("message.html", label="Review", message="目前還沒有店家資料，請稍後再試。")
 
     # 表單上次填的內容（送出失敗時要填回去，使用者才不用重打）
-    form = {"nickname": "", "score": 4, "comment": ""}
+    form = {"nickname": "", "score": 4, "comment": "", "open_today": ""}
+
+    status = 200   # HTTP 狀態碼：200 = 正常；400 = 送來的請求有問題（例如 CSRF 驗證失敗）
 
     # ---------- 送出評論（POST） ----------
     if request.method == "POST":
+        score = parse_score(request.form.get("score"))            # 不是 1~5 的整數 → None
         form = {
             "nickname": request.form.get("nickname", ""),
-            "score": request.form.get("score", 4, type=int),     # 不是數字時 → 用預設 4
+            "score": score if score is not None else 4,           # 只是把滑桿放回預設位置，不會拿去存
             "comment": request.form.get("comment", ""),
+            "open_today": request.form.get("open_today", ""),     # 今天有營業嗎：yes / no / unsure / 沒選
         }
         shop_id = request.form.get("shop_id", type=int)           # 不是數字時 → None
-        if shop_id is None:
+        if not valid_csrf_token():
+            # 表單裡沒有 csrf_token，或跟 session 裡的對不上（可能是別的網站偽造的請求，
+            # 也可能是頁面開太久 session 過期）。不存評論，請使用者重新整理再送一次。
+            ok, message = False, "表單已過期，請重新整理後再試。"
+            status = 400
+        elif shop_id is None:
             ok, message = False, "找不到這家餐廳"
+        elif score is None:
+            ok, message = False, "評分必須是 1~5 的整數"
         else:
             try:
                 # 暱稱照使用者輸入的傳進去（不自動補「匿名」），空白時 add_comment 會回傳錯誤訊息
@@ -1170,6 +1228,13 @@ def review():
             except Exception:
                 ok, message = False, "送出失敗，請檢查網路連線後再試一次。"
         flash(message)   # 取代 st.success / st.warning；base.html 會顯示出來
+        if ok and request.form.get("open_today") == "no":
+            # 評論勾了「今天沒營業」：另外寫一筆店家資料回報（營業時間），給組員確認營業時間是不是要改。
+            # 超過限頻或 24 小時內重複時 report_service 會自動略過；就算回報寫入失敗，評論也已經存好了。
+            try:
+                report_service.report_closed_from_review(shop_id, report_context())
+            except Exception:
+                app.logger.exception("評論的「今天沒營業」回報寫入失敗")
         if ok:
             # 成功：redirect（叫瀏覽器重新用 GET 打開這個網址）。
             # 這樣使用者按重新整理時，只會重新「看」，不會再送出一次。
@@ -1190,7 +1255,7 @@ def review():
         recent = review_dicts(latest_reviews(reviews, RECENT_LIMIT))
         for r in recent:
             r["shop_name"] = id_to_name.get(r["shop_id"])     # 卡片上顯示是哪間店
-        return render_template("review.html", recent=recent, **page)
+        return render_template("review.html", recent=recent, **page), status
 
     shop_reviews = reviews[reviews["shop_id"] == view]
     avg = pd.to_numeric(shop_reviews["score"], errors="coerce").mean()
@@ -1201,7 +1266,199 @@ def review():
         avg=None if pd.isna(avg) else round(avg, 1),
         comments=review_dicts(shop_reviews.iloc[::-1]),       # iloc[::-1]：倒過來，新的在上面
         **page,
+    ), status
+
+
+# ------------------------------------------------------------------
+# 使用者回報（錯誤回報、店家資料有誤、建議新店）
+#   驗證、限頻、防機器人的規則都在 report_service.py；資料存在 data/reports.db（report_store.py）
+#   回報不用登入；有登入的話會順便記下 user_id
+# ------------------------------------------------------------------
+def report_context():
+    """整理「這筆回報是誰、從哪裡來」給 report_service 用。
+
+    裝置代碼（device_id）：第一次回報時產生一個隨機代碼存在 session（瀏覽器的 cookie 裡），
+    之後同一個瀏覽器送的回報都是同一個代碼，限頻就靠它分辨。資料庫只存它的加鹽雜湊，不存原始代碼，也不存 IP。"""
+    if "device_id" not in session:
+        session["device_id"] = secrets.token_urlsafe(16)
+    return {
+        "device_id": session["device_id"],
+        "user_id": g.current_user["id"] if g.current_user else None,
+        "page_url": request.form.get("page_url"),
+        "user_agent": request.headers.get("User-Agent", ""),   # 瀏覽器資訊，例如「iPhone Safari」，查跑版問題用
+    }
+
+
+def source_page():
+    """回報表單的「來源頁」：網址有 ?page= 就用它，沒有就看瀏覽器帶的 Referer（從哪一頁點過來的）。
+    只留站內的路徑（例如 /info?q=麵），其他網站的網址不收。"""
+    page = request.args.get("page")
+    if not page and request.referrer:
+        parts = urlsplit(request.referrer)
+        if parts.netloc == request.host:
+            page = parts.path + (f"?{parts.query}" if parts.query else "")
+    return report_service.clean_page_url(page) or ""
+
+
+def report_page(template, status=200, **extra):
+    """畫回報表單。form：上次填的內容（送出失敗時填回去）；form_token：防機器人的開始時間（每次重新產生）。"""
+    return render_template(
+        template, label="Report",
+        form=request.form if request.method == "POST" else {},
+        page_url=request.form.get("page_url", "") if request.method == "POST" else source_page(),
+        form_token=report_service.make_form_token(),
+        honeypot=report_service.HONEYPOT_FIELD,
+        **extra,
+    ), status
+
+
+def handle_report(template, submit, **extra):
+    """三種回報共用的 POST 流程：CSRF → report_service 驗證並存檔 → 成功就回到來源頁。"""
+    if not valid_csrf_token():
+        flash("表單已過期，請重新整理後再試。")
+        return report_page(template, 400, **extra)
+    try:
+        ok, message = submit(request.form, report_context())
+    except Exception:
+        app.logger.exception("儲存回報失敗")
+        ok, message = False, "目前無法儲存回報，請稍後再試"
+    flash(message)
+    if not ok:
+        return report_page(template, 400, **extra)
+    # 成功：跟評論一樣用 redirect，避免重新整理時重複送出；回到使用者原本在看的頁面
+    return redirect(report_service.clean_page_url(request.form.get("page_url")) or url_for("home"))
+
+
+@app.route("/report/bug", methods=["GET", "POST"])
+def report_bug():
+    extra = dict(bug_types=report_service.BUG_TYPES, len_bug=report_service.LEN_BUG,
+                 len_contact=report_service.LEN_CONTACT)
+    if request.method == "POST":
+        return handle_report("report_bug.html", report_service.submit_bug, **extra)
+    return report_page("report_bug.html", **extra)
+
+
+@app.route("/report/shop/<int:shop_id>", methods=["GET", "POST"])
+def report_shop(shop_id):
+    try:
+        df = load_restaurants()
+    except Exception:
+        return render_template("message.html", label="Report",
+                               message="暫時讀不到店家資料，請檢查網路連線後重新整理頁面。")
+    row = df[df["shop_id"] == shop_id]
+    if row.empty:
+        abort(404)
+    extra = dict(shop=shop_card(row.iloc[0]), fields=report_service.SHOP_FIELDS,
+                 len_suggestion=report_service.LEN_SUGGESTION, len_contact=report_service.LEN_CONTACT,
+                 # 從網址帶入預設的欄位，例如 /report/shop/3?field=營業時間
+                 preset_field=request.args.get("field", ""))
+    if request.method == "POST":
+        submit = lambda form, ctx: report_service.submit_shop_fix(shop_id, form, ctx)   # noqa: E731
+        return handle_report("report_shop.html", submit, **extra)
+    return report_page("report_shop.html", **extra)
+
+
+@app.route("/report/new-shop", methods=["GET", "POST"])
+def report_new_shop():
+    extra = dict(len_contact=report_service.LEN_CONTACT)
+    if request.method == "POST":
+        return handle_report("report_new_shop.html", report_service.submit_new_shop, **extra)
+    return report_page("report_new_shop.html", **extra)
+
+
+# ------------------------------------------------------------------
+# 人潮回報（階段 2）：店家卡片和 /shop/<id> 的「現在人多嗎？」按鈕，由 static/crowd.js 用 fetch 送來
+#   回傳 JSON：{"success": true/false, "message": "給使用者看的字", ...}
+#   規則（營業判斷、限頻）在 report_service.submit_crowd；這裡不收、也不存任何位置
+# ------------------------------------------------------------------
+def crowd_error(message, status=400):
+    return jsonify(success=False, message=message), status
+
+
+@app.route("/api/crowd/<int:shop_id>", methods=["POST"])
+def api_crowd(shop_id):
+    """送出一筆人潮回報。表單欄位：csrf_token、level（1～3）、wait_minutes（選填）。
+    成功時多回傳 report_id，讓 crowd.js 之後補填排隊分鐘數用。"""
+    if not valid_csrf_token():
+        return crowd_error("頁面已過期，請重新整理後再試。")
+    try:
+        df = load_restaurants()
+    except Exception:
+        return crowd_error("暫時讀不到店家資料，請稍後再試。", 500)
+    row = df[df["shop_id"] == shop_id]
+    if row.empty:
+        return crowd_error("找不到這間店。", 404)
+    try:
+        ok, message, report_id = report_service.submit_crowd(row.iloc[0], request.form, report_context())
+    except Exception:
+        app.logger.exception("儲存人潮回報失敗")
+        return crowd_error("目前無法儲存回報，請稍後再試。", 500)
+    if not ok:
+        return crowd_error(message)
+    return jsonify(success=True, message=message, report_id=report_id)
+
+
+@app.route("/api/crowd/reports/<int:report_id>/wait", methods=["POST"])
+def api_crowd_wait(report_id):
+    """補填剛剛那筆人潮回報的「排隊大約幾分鐘」。表單欄位：csrf_token、wait_minutes。"""
+    if not valid_csrf_token():
+        return crowd_error("頁面已過期，請重新整理後再試。")
+    try:
+        ok, message = report_service.submit_crowd_wait(report_id, request.form, report_context())
+    except Exception:
+        app.logger.exception("補填排隊分鐘數失敗")
+        return crowd_error("目前無法儲存，請稍後再試。", 500)
+    if not ok:
+        return crowd_error(message)
+    return jsonify(success=True, message=message)
+
+
+# ------------------------------------------------------------------
+# 回報後台：只有 .env 的 ADMIN_USERNAMES 裡、而且已登入的帳號進得來
+#   其他人（包含沒登入的）一律回 404「找不到這個頁面」，連「這裡有後台」都不讓人知道
+#   「已採用」只是記錄狀態，不會改 Google 試算表；試算表由組員自己去改
+# ------------------------------------------------------------------
+def require_admin():
+    if not report_service.is_admin(g.current_user):
+        abort(404)
+
+
+def read_admin_filters():
+    """後台的篩選條件。狀態預設只看 pending；選「全部」時網址是 status=all。"""
+    kind = request.values.get("kind") or None
+    status = request.values.get("status") or "pending"
+    return (kind if kind in report_store.KINDS else None,
+            status if status in report_store.STATUSES or status == "all" else "pending")
+
+
+@app.route("/admin/reports")
+def admin_reports():
+    require_admin()
+    kind, status = read_admin_filters()
+    try:
+        shops = load_restaurants()          # 用來顯示店名、試算表目前的值
+    except Exception:
+        shops = None                        # 讀不到試算表時，回報清單照樣顯示
+    reports = report_service.admin_reports(kind=kind, status=None if status == "all" else status, shops=shops)
+    return render_template(
+        "admin_reports.html", label="Admin", reports=reports, kind=kind, status=status,
+        pending=report_store.pending_count(), shops_ok=shops is not None,
+        kind_labels=report_service.KIND_LABELS, status_labels=report_service.STATUS_LABELS,
     )
+
+
+@app.route("/admin/reports/<int:report_id>", methods=["POST"])
+def admin_update_report(report_id):
+    require_admin()
+    kind, status = read_admin_filters()
+    if not valid_csrf_token():
+        flash("表單已過期，請重新整理後再試。")
+    else:
+        ok, message = report_service.update_report(
+            report_id, request.form.get("new_status", ""), request.form.get("admin_note", ""))
+        flash(message)
+    # 回到剛剛的篩選畫面（新觀念：url_for 的參數值是 None 時，不會出現在網址上）
+    return redirect(url_for("admin_reports", kind=kind, status=status))
 
 
 @app.errorhandler(404)

@@ -8,11 +8,14 @@
   - data-index：原本的順序（loop.index0 = 0, 1, 2…），選回「預設排序」時照這個排回去
   - data-lat、data-lng：店家座標；沒有座標的店不放，info.js 就知道要排最後、不顯示距離
   - <p class="distance">：一開始藏起來，知道位置後 info.js 才填入「直線約 X m · 步行 Y 分鐘」
+  - data-crowd：即時人潮（low／normal／high／none），「人少優先」排序用；
+    值來自 report_service.crowd_summary() 的 status，讀不到人潮資料時也當作 none
 #}
 {% from "_map.html" import shop_map %}
 {% from "_rec_score.html" import rec_block %}
+{% from "_crowd.html" import crowd_box %}
 {% for shop in shops %}
-  <article class="card" data-index="{{ loop.index0 }}"
+  <article class="card" data-index="{{ loop.index0 }}" data-crowd="{{ shop.crowd.status if shop.crowd else 'none' }}"
            {%- if shop.lat is not none %} data-lat="{{ shop.lat }}" data-lng="{{ shop.lng }}"{% endif %}>
     <h3>
       {{ shop.name }}
@@ -31,10 +34,15 @@
 
     {{ shop_map("map-" ~ shop.id, shop.points, 200) }}
 
+    {# 即時人潮標籤 + 人潮回報按鈕（_crowd.html、static/crowd.js） #}
+    {{ crowd_box(shop.id, shop.crowd) }}
+
     <div class="actions">
       <a class="btn dark" href="{{ url_for('shop_detail', shop_id=shop.id) }}">
         {% if shop.has_place_id %}Google 即時資訊與評論{% else %}查看評論{% endif %}</a>
       <a class="btn dark" href="{{ shop.map_url }}" target="_blank" rel="noopener">在Google地圖開啟</a>
+      {# 回報資訊有誤：自動帶入這間店的 shop_id（app.py 的 report_shop） #}
+      <a class="btn outline report-btn" href="{{ url_for('report_shop', shop_id=shop.id) }}">回報資訊有誤</a>
     </div>
   </article>
 {% endfor %}

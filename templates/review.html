@@ -2,6 +2,8 @@
 {# 評分留言：上面寫評論（POST 表單），下面看評論（對應 app_pages/review.py）。
    送出成功 / 失敗的訊息用 flash，base.html 會自動顯示在頁面上方。 #}
 {% block title %}Review｜NTHU EAT{% endblock %}
+{# report.js：離線時擋下送出、顯示「目前離線」 #}
+{% block head %}<script defer src="{{ url_for('static', filename='report.js') }}"></script>{% endblock %}
 
 {% block content %}
 {# ---------- 寫評論 ---------- #}
@@ -10,7 +12,10 @@
   method="post"：資料放在「請求內容」裡送出，不會出現在網址上（評論內容不適合放網址）。
   app.py 的 review() 用 request.form 讀。
 #}
-<form method="post" action="{{ url_for('review') }}" class="card">
+<form method="post" action="{{ url_for('review') }}" class="card" data-offline-check>
+  {# CSRF 防護：隱藏欄位放一個只有我們網站知道的隨機值，app.py 的 valid_csrf_token() 會檢查。
+     別的網站偷偷幫使用者送出這個表單時拿不到這個值，就會被擋下來。（寫法跟 login.html 一樣） #}
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <p>店家<br>
     <select name="shop_id" class="search">
       {% for id, name in shops %}
@@ -33,6 +38,16 @@
     <textarea class="search" name="comment" rows="5" maxlength="500">{{ form.comment }}</textarea>
   </p>
 
+  {# 今天有營業嗎（選填）：選「沒有」時，app.py 會另外寫一筆「營業時間」回報給組員確認 #}
+  <fieldset class="open-today">
+    <legend>今天有營業嗎？（選填）</legend>
+    {% for value, text in [("yes", "有"), ("no", "沒有"), ("unsure", "不確定")] %}
+      <label><input type="radio" name="open_today" value="{{ value }}"
+             {% if form.open_today == value %}checked{% endif %}> {{ text }}</label>
+    {% endfor %}
+  </fieldset>
+
+  <p class="report-status" role="status" aria-live="polite" data-offline-status></p>
   <button type="submit" class="btn primary wide">Send</button>
 </form>
 

@@ -9,6 +9,7 @@ from urllib.parse import quote
 import pandas as pd
 
 import config
+from time_utils import to_taipei, now_taipei
 
 DATA_DIR = Path(__file__).parent / "data"
 RESTAURANTS_CSV = DATA_DIR / "restaurants.csv"
@@ -183,7 +184,8 @@ def _to_minutes(text):
 
 def is_open_now(shop, now=None):
     """True = 營業中、False = 休息中、None = 資料不足無法判斷。"""
-    now = now or datetime.now(TAIWAN_TZ)
+    # 一律用台北時間判斷（伺服器在 UTC 也不會錯）；傳進來的時間如果是 UTC，也先換成台北時間
+    now = to_taipei(now) if now else now_taipei()
     if WEEKDAY_CHARS[now.weekday()] in split_closed_days(shop.get("closed_days")):
         return False
     periods = split_hours(shop.get("hours"))
