@@ -10,7 +10,8 @@
   {# 介面改版：頁首是「‹ 返回」＋好友名稱（‹ 就是原本的關閉按鈕，data-chat-close 不變） #}
   <div class="chat-head">
     <button class="header-back" type="button" data-chat-close aria-label="關閉對話框">{{ icon("chevron-left", 24) }}</button>
-    <h2 id="chat-title"><span class="sr-only">和 </span><span data-chat-name></span><span class="sr-only"> 的對話</span></h2>
+    {# autofocus＋tabindex="-1"：打開對話框時，焦點放在標題（而不是「‹」按鈕上，才不會一打開就出現焦點外框） #}
+    <h2 id="chat-title" tabindex="-1" autofocus><span class="sr-only">和 </span><span data-chat-name></span><span class="sr-only"> 的對話</span></h2>
   </div>
 
   {# 訊息列表：chat.js 會把訊息一則一則放進來。aria-live 讓螢幕閱讀器念出新訊息 #}

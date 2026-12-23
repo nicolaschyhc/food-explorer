@@ -709,6 +709,7 @@ body.menu-open { overflow: hidden; }
 }
 .chat-head .header-back { margin-left: 0; border: 0; background: transparent; cursor: pointer; }
 .chat-head h2 { margin: 0; font-size: 17px; overflow-wrap: anywhere; }
+.chat-head h2:focus { outline: none; }   /* 標題只是用來接焦點，不需要外框 */
 
 .chat-log {   /* 訊息區：佔滿剩下的高度，訊息多了可以捲動 */
   flex: 1; min-height: 0; overflow-y: auto;
