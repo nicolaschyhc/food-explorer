@@ -384,7 +384,8 @@ p { margin: 4px 0; }
 }
 .search::placeholder { color: var(--text-sub); }
 /* 放在米白頁面上（不在白色卡片裡）的輸入框，改成白底＋細框，才看得出來 */
-.container > form > .search, .container > .search {
+/* （form 本身是白色卡片 .card 的話不算，例如評分留言的表單） */
+.container > form:not(.card) > .search, .container > .search {
   background: var(--surface); border: 1px solid var(--line);
 }
 /* 篩選標籤（chip）：膠囊形、白底細框、13px；被選的（.primary）變深色底白字 */
@@ -498,9 +499,37 @@ input[type="range"] { width: 100%; accent-color: var(--text); }
   background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-card);
   padding: 14px 16px; margin: 12px 0;
 }
-.rcard .meta { font-size: 12px; color: var(--text-sub); }
-.rcard .stars { color: #E8A600; }
-.rcard .body { margin-top: 8px; word-break: break-word; }
+.rcard-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.rcard-shop { font-size: 15px; }
+.rcard .stars { color: var(--text); letter-spacing: 1px; }
+.rcard .body { margin-top: 4px; color: var(--text-sub); word-break: break-word; }
+.rcard .meta { margin-top: 6px; font-size: 12px; color: var(--text-sub); }
+
+/* ---------- 04 評分留言（review.html） ---------- */
+/* 欄位標籤：粗體、放在輸入框上方 */
+.field-label { display: block; margin: 12px 0 6px; padding: 0; font-size: 14px; font-weight: 700; }
+.review-form .field-label:first-of-type { margin-top: 0; }
+.review-form .search { margin-bottom: 0; }
+.review-form fieldset { margin: 12px 0 0; padding: 0; border: 0; min-width: 0; }
+.review-form legend.field-label { margin-top: 0; }   /* fieldset 自己已經有上方間距 */
+.section-title { margin: 22px 0 4px; font-size: 16px; }
+.review-view { margin-top: 18px; }
+/* 星星評分：米白底的長條，五顆星由左到右 */
+.star-picker {
+  display: inline-flex; flex-direction: row-reverse; justify-content: flex-end;
+  width: 100%; padding: 4px 8px; border-radius: var(--radius-field); background: var(--cream);
+}
+.star-picker label {
+  display: grid; place-items: center; width: 44px; height: 44px;   /* 手指好按：至少 44px */
+  font-size: 28px; line-height: 1; color: var(--gray); cursor: pointer;
+}
+/* 被選的星星和它「後面」（畫面上是左邊）的星星亮起來；滑鼠移上去時先預覽 */
+.star-picker input:checked ~ label,
+.star-picker label:hover, .star-picker label:hover ~ label { color: #B8860B; }
+.star-picker input:focus-visible + label { outline: 3px solid var(--rec-pink); outline-offset: -4px; border-radius: 50%; }
+/* 單選標籤（今天有營業嗎）：選到的那顆變深色（:has 是「裡面有…的元素」） */
+.radio-chip:has(input:checked) { background: var(--text); border-color: var(--text); color: #fff; font-weight: 700; }
+.radio-chip:has(input:focus-visible) { outline: 3px solid var(--rec-pink); outline-offset: 2px; }
 
 /* 找不到結果、提示訊息 */
 .notfound { text-align: center; background: var(--surface); border: 1px solid var(--line);
@@ -902,8 +931,7 @@ body.menu-open { overflow: hidden; }
 /* honeypot：藏起來的「蜜罐」欄位。不用 display:none，有些機器人會跳過 display:none 的欄位 */
 .hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
 .open-today { border: none; padding: 0; margin: 0 0 8px; }
-.open-today legend { padding: 0; margin-bottom: 4px; }
-.open-today label { margin-right: 14px; white-space: nowrap; }
+.open-today .filter-row { margin-bottom: 0; }
 
 /* ---------- 回報後台（/admin/reports） ---------- */
 .admin-filters { display: flex; gap: 8px; margin-bottom: 12px; }

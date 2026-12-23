@@ -1,7 +1,13 @@
 {# 一則評論（白色卡片，取代 ui.py 的 review_card）。
    用法：{% include "_review_card.html" %}，前提是有一個變數 r（一則評論）。
    Jinja 會自動把使用者輸入的 < > 等符號轉義，不用像 Streamlit 版手動 html.escape。 #}
+{# 介面改版：第一行「店名＋星星」，第二行留言，最下面小字「暱稱 · 時間」 #}
 <div class="rcard">
-  <div class="meta"><span class="stars">{{ "★" * (r.score | int) }}</span>　{{ r.nickname }}　{{ r.time }}{% if shop_name %}　{{ shop_name }}{% endif %}</div>
+  <div class="rcard-head">
+    {% if shop_name %}<strong class="rcard-shop">{{ shop_name }}</strong>{% endif %}
+    {# 實心星星＝分數，空心補滿 5 顆；aria-label 讓螢幕閱讀器念「4 顆星」而不是念五個符號 #}
+    <span class="stars" aria-label="{{ r.score | int }} 顆星">{{ "★" * (r.score | int) }}{{ "☆" * (5 - (r.score | int)) }}</span>
+  </div>
   <div class="body">{{ r.comment }}</div>
+  <div class="meta">{{ r.nickname }} · {{ r.time }}</div>
 </div>
