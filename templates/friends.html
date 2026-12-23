@@ -1,11 +1,13 @@
 {% extends "base.html" %}
 
 {% from "_icons.html" import icon %}
+{% from "_notifications.html" import notification_bell, notification_panel %}
 {% block title %}聊天｜NTHU EAT{% endblock %}
 {% block page_title %}聊天{% endblock %}
 {% block header_actions %}
   {% if not unauthenticated %}
     <a class="icon-btn" href="{{ url_for('friends', tab='add') }}" aria-label="新增好友">{{ icon("user-plus") }}</a>
+    {{ notification_bell() }}
   {% endif %}
 {% endblock %}
 
@@ -124,5 +126,6 @@
     {% include "_chat_dialog.html" %}
     <script defer src="{{ url_for('static', filename='chat.js') }}"></script>
   {% endif %}
+  {{ notification_panel() }}
 {% endif %}
 {% endblock %}
