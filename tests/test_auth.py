@@ -168,7 +168,8 @@ class AuthRoutesTestCase(unittest.TestCase):
             data={"csrf_token": token, "username": "tester", "password": "safePass123"},
         )
         home = self.client.get("/")
-        self.assertIn("Profile", home.get_data(as_text=True))
+        # 介面改版：首頁右上角的「Profile」按鈕換成頭像（aria-label="開啟個人資料"）
+        self.assertIn("開啟個人資料", home.get_data(as_text=True))
 
         with self.client.session_transaction() as browser_session:
             logout_token = browser_session["_csrf_token"]

@@ -48,19 +48,53 @@ p { margin: 4px 0; }
 .center { text-align: center; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 
-/* ---------- 頁首 ---------- */
-.top { display: flex; justify-content: space-between; align-items: flex-start; }
-.brand-group { display: flex; align-items: flex-start; gap: 10px; }
-.logo-link { text-decoration: none; }
-.logo { font-family: "Brush Script MT", cursive; font-size: 1.9rem;
-        font-weight: 700; line-height: 1; letter-spacing: 1px; }
-/* 圖示按鈕：40×40 白色圓形（☰ 選單） */
-.menu-toggle {
-  width: 40px; height: 40px; border: none; border-radius: 50%;
-  background: var(--surface); color: var(--text); font-size: 20px; line-height: 1; cursor: pointer;
+/* 線條圖示（templates/_icons.html）：不要被壓縮變形 */
+.icon { flex: 0 0 auto; display: block; }
+
+/* ---------- 頁首（base.html 的 .site-header）：橘色、滿版 ---------- */
+.top { display: flex; justify-content: space-between; align-items: flex-start; }   /* 舊的頁首排版，還有頁面在用 */
+.site-header { background: var(--brand); color: var(--text); }
+/* 頁首的內容跟下面的 .container 一樣最寬 430px、置中 */
+.site-header-inner {
+  max-width: 430px; margin: 0 auto;
+  padding: calc(18px + env(safe-area-inset-top)) 20px 16px;   /* safe-area：避開手機的瀏海 */
 }
-.menu-toggle:hover { background: var(--cream-hover); }
-/* 頁面標題（之後第 2 步會搬進橘色頁首，現在先換成 24px 粗體的樣子） */
+.header-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.brand-group { display: flex; align-items: center; gap: 10px; }
+.header-actions { display: flex; align-items: center; gap: 8px; }
+.logo-link { display: block; text-decoration: none; }
+.logo-link img { display: block; width: 48px; height: 48px; }
+.logo { font-family: "Brush Script MT", cursive; font-size: 1.4rem;
+        font-weight: 700; line-height: 1; letter-spacing: 1px; }
+.header-subtitle { margin: 10px 0 0; font-size: 12px; font-weight: 700; }
+.header-title { margin: 6px 0 0; font-size: 24px; font-weight: 700; line-height: 1.3; }
+.header-subtitle + .header-title { margin-top: 0; }
+/* 窄版頁首（有 back_url 的頁面，例如發起投票）：白底、「‹ 返回」＋標題 */
+.back-header { background: var(--surface); border-bottom: 1px solid var(--line); }
+.back-header .site-header-inner {
+  display: flex; align-items: center; gap: 6px;
+  padding-top: calc(8px + env(safe-area-inset-top)); padding-bottom: 8px;
+}
+.header-back {
+  display: grid; place-items: center; width: 44px; height: 44px; margin-left: -10px;
+  color: var(--text); border-radius: 50%;
+}
+.header-title-sm { margin: 0; font-size: 17px; font-weight: 700; }
+
+/* 圖示按鈕：40×40 白色圓形（☰ 選單、頁首右邊的按鈕） */
+.menu-toggle, .icon-btn {
+  display: inline-grid; place-items: center; position: relative;
+  width: 40px; height: 40px; border: none; border-radius: 50%; padding: 0;
+  background: var(--surface); color: var(--text); text-decoration: none; cursor: pointer;
+}
+.menu-toggle:hover, .icon-btn:hover { background: var(--cream-hover); }
+/* 頭像：圓形，有字時深色底白字 */
+.avatar {
+  display: inline-grid; place-items: center; flex: 0 0 auto;
+  width: 40px; height: 40px; border-radius: 50%;
+  background: var(--text); color: #fff; font-size: 16px; font-weight: 700; text-decoration: none;
+}
+/* 舊的頁面標籤（只剩 message.html 等少數頁面會用到） */
 .pill { display: block; color: var(--text); font-size: 24px; font-weight: 700;
         line-height: 1.3; margin: 10px 0 14px; }
 /* 區塊小標題（例如「推薦模式」）：次文字顏色、粗體 */
@@ -196,12 +230,7 @@ p { margin: 4px 0; }
 /* ---------- 房間投票 ---------- */
 .room-top { align-items: center; margin-bottom: 10px; }
 .room-header-actions { display: flex; align-items: center; gap: 8px; }
-.room-friend-link, .room-bell {
-  display: inline-grid; place-items: center; position: relative;
-  width: 44px; height: 44px; border: 2px solid var(--text); border-radius: 50%;
-  background: #fff; color: var(--text); font: inherit; font-size: 1.2rem;
-  font-weight: 700; text-decoration: none; cursor: pointer;
-}
+/* .room-friend-link、.room-bell 現在用頁首的 .icon-btn 樣式（40×40 白色圓形） */
 .notification-badge {
   position: absolute; top: -6px; right: -6px; display: grid; place-items: center;
   min-width: 20px; height: 20px; padding: 0 4px; border-radius: 999px;
@@ -436,24 +465,67 @@ input[type="range"] { width: 100%; accent-color: var(--text); }
   position: fixed; inset: 0; z-index: 1000; background: rgba(0, 0, 0, .45);
 }
 .side-menu {
-  position: fixed; inset: 0 auto 0 0; z-index: 1001; width: min(82vw, 320px);
-  padding: 18px 14px; background: #fff; box-shadow: 4px 0 18px rgba(0, 0, 0, .2);
+  position: fixed; inset: 0 auto 0 0; z-index: 1001; width: min(82vw, 300px);
+  padding: calc(20px + env(safe-area-inset-top)) 14px 20px; background: var(--surface);
+  box-shadow: 4px 0 18px rgba(0, 0, 0, .2);
   overflow-y: auto; overscroll-behavior: contain;
   transform: translateX(-105%); transition: transform .22s ease;
 }
 .side-menu.open { transform: translateX(0); }
-.side-menu-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+.side-menu-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+.side-menu-head img { display: block; }
 .menu-close {
+  display: grid; place-items: center;
   width: 40px; height: 40px; border: 0; border-radius: 50%; background: var(--cream);
-  font: inherit; font-size: 1.5rem; cursor: pointer;
+  color: var(--text); cursor: pointer;
 }
-.side-menu > a {
-  display: block; padding: 12px 14px; margin: 5px 0; border-radius: 10px;
-  color: var(--text); text-decoration: none; font-weight: 700;
+/* 個人資料小卡：米白底、頭像＋名稱＋「查看個人資料」 */
+.side-profile {
+  display: flex; align-items: center; gap: 12px; margin-bottom: 4px;
+  padding: 10px 12px; border-radius: var(--radius-btn); background: var(--cream);
+  color: var(--text); text-decoration: none;
 }
-.side-menu > a:hover { background: var(--cream); }
-.side-menu > a.active { background: var(--cream); color: var(--accent); }
+.side-profile .avatar { background: var(--gray); color: var(--text-sub); }
+.side-profile-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
+.side-profile-text strong { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.side-profile-text span { font-size: 12px; color: var(--text-sub); }
+.side-login { margin: 0 0 4px; }
+/* 三組項目，中間用分隔線隔開 */
+.side-group { padding: 4px 0; }
+.side-group + .side-group { border-top: 1px solid var(--line); }
+.side-menu-item {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px;
+  padding: 11px 12px; margin: 2px 0; border: 0; border-radius: var(--radius-field);
+  background: transparent; color: var(--text); font: inherit; font-size: 15px;
+  text-align: left; text-decoration: none; cursor: pointer;
+}
+a.side-menu-item:hover { background: var(--cream); }
+.side-menu-item.active { background: var(--cream); color: var(--accent); font-weight: 700; }
+.side-menu-value { margin-left: auto; font-size: 13px; color: var(--text-sub); }
+.side-menu-item.logout { color: var(--accent); font-weight: 700; }
+.side-menu form { margin: 0; }
 body.menu-open { overflow: hidden; }
+
+/* ---------- 底部導覽列：固定在畫面底部，五個主要功能 ---------- */
+.bottom-nav {
+  position: fixed; left: 50%; bottom: 0; transform: translateX(-50%); z-index: 999;
+  display: flex; width: min(100%, 430px);
+  height: calc(60px + env(safe-area-inset-bottom));
+  padding-bottom: env(safe-area-inset-bottom);   /* iPhone 底部的橫條不要蓋到文字 */
+  background: var(--surface); border-top: 1px solid var(--line);
+}
+/* 螢幕比 430px 寬（電腦）時，底部導覽列左右也加框線，看起來像一支手機 */
+@media (min-width: 431px) { .bottom-nav { border-left: 1px solid var(--line); border-right: 1px solid var(--line); } }
+.bottom-nav a {
+  position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 2px; color: var(--text-sub); font-size: 11px; text-decoration: none;
+}
+/* 目前所在頁：橘紅字＋粗體，上方 20×3px 的短線（::before 是用 CSS 畫出來的小元素） */
+.bottom-nav a[aria-current="page"] { color: var(--accent); font-weight: 700; }
+.bottom-nav a[aria-current="page"]::before {
+  content: ""; position: absolute; top: 0; left: 50%; transform: translateX(-50%);
+  width: 20px; height: 3px; border-radius: 0 0 3px 3px; background: var(--accent);
+}
 
 /* ---------- 好友頁 ---------- */
 .friends-panel {
@@ -635,7 +707,7 @@ body.menu-open { overflow: hidden; }
    collapsed 收起 64px、half 半開 45%、full 全開 85%（上方至少留 90px） */
 .drawer {
   position: fixed; left: 50%; transform: translateX(-50%); width: min(100%, 430px);
-  bottom: calc(66px + env(safe-area-inset-bottom)); z-index: 998;   /* 導覽列是 999，抽屜在它下面一層 */
+  bottom: calc(60px + env(safe-area-inset-bottom)); z-index: 998;   /* 貼在底部導覽列（60px）上方；導覽列是 999，抽屜在它下面一層 */
   display: flex; flex-direction: column;
   background: #fff; border-radius: 16px 16px 0 0;
   box-shadow: 0 -4px 14px rgba(0, 0, 0, 0.15);

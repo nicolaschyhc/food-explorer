@@ -1,25 +1,15 @@
 {% extends "base.html" %}
 {# 首頁：Welcome + 三個功能按鈕（對應 home.py） #}
 
-{% block header %}
-<header class="top">
-  <div class="brand-group">
-    <button class="menu-toggle" type="button" aria-controls="site-menu"
-            aria-expanded="false" aria-label="開啟導覽選單">☰</button>
-    <div class="logo-link">
-      {% if asset_url("logo.png") %}<img src="{{ asset_url('logo.png') }}" alt="NTHU EAT" width="70">
-      {% else %}<div class="logo">NTHU<br>EAT</div>{% endif %}
-    </div>
-  </div>
+{% from "_icons.html" import icon %}
+{% block page_title %}今天吃哪一間？{% endblock %}
+{% block header_actions %}
   {% if current_user %}
-    <a class="profile-button" href="{{ url_for('profile') }}" aria-label="開啟個人資料">
-      <span class="profile-panda" aria-hidden="true">🐼</span>
-      <span>Profile</span>
-    </a>
+    {# 頭像：顯示名稱的第一個字，點了到個人資料 #}
+    <a class="avatar" href="{{ url_for('profile') }}" aria-label="開啟個人資料">{{ current_user.display_name[:1] }}</a>
   {% else %}
-    <a class="btn outline home-btn" href="{{ url_for('login') }}">login?</a>
+    <a class="icon-btn" href="{{ url_for('login') }}" aria-label="登入">{{ icon("login") }}</a>
   {% endif %}
-</header>
 {% endblock %}
 
 {% block content %}

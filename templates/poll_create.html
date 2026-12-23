@@ -1,13 +1,8 @@
 {% extends "base.html" %}
 
 {% block title %}建立投票｜NTHU EAT{% endblock %}
-{% block header %}
-<header class="top room-top">
-  <button class="menu-toggle" type="button" aria-controls="site-menu"
-          aria-expanded="false" aria-label="開啟導覽選單">☰</button>
-  <a class="btn outline home-btn" href="{{ url_for('room_detail', room_id=room.id) }}">返回房間</a>
-</header>
-{% endblock %}
+{% block page_title %}發起投票{% endblock %}
+{% block back_url %}{{ url_for('room_detail', room_id=room.id) }}{% endblock %}
 
 {% block content %}
 <section class="poll-create-page" aria-labelledby="poll-create-title">

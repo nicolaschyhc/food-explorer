@@ -1,22 +1,16 @@
 {% extends "base.html" %}
 
 {% block title %}房間投票｜NTHU EAT{% endblock %}
-{% block header %}
-<header class="top room-top">
-  <div class="brand-group">
-    <button class="menu-toggle" type="button" aria-controls="site-menu"
-            aria-expanded="false" aria-label="開啟導覽選單">☰</button>
-  </div>
+{% from "_icons.html" import icon %}
+{% block page_title %}房間投票{% endblock %}
+{% block header_actions %}
   {% if current_user %}
-    <div class="room-header-actions">
-      <a class="room-friend-link" href="{{ url_for('friends') }}" aria-label="加好友">＋</a>
-      <button class="room-bell" type="button" data-notification-bell aria-label="通知">
-        🔔<span class="notification-badge" data-notification-count hidden>0</span>
-      </button>
-      <a class="btn outline home-btn" href="{{ url_for('home') }}">🏠 首頁</a>
-    </div>
+    <a class="icon-btn room-friend-link" href="{{ url_for('friends', tab='add') }}" aria-label="加好友">{{ icon("user-plus") }}</a>
+    {# data-notification-bell、data-notification-count 是 static/rooms.js 要找的，不能改名 #}
+    <button class="icon-btn room-bell" type="button" data-notification-bell aria-label="通知">
+      {{ icon("bell") }}<span class="notification-badge" data-notification-count hidden>0</span>
+    </button>
   {% endif %}
-</header>
 {% endblock %}
 
 {% block content %}

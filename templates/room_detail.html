@@ -1,13 +1,8 @@
 {% extends "base.html" %}
 
 {% block title %}{{ room.name }}｜NTHU EAT{% endblock %}
-{% block header %}
-<header class="top room-top">
-  <button class="menu-toggle" type="button" aria-controls="site-menu"
-          aria-expanded="false" aria-label="開啟導覽選單">☰</button>
-  <a class="btn outline home-btn" href="{{ url_for('rooms') }}">🗳️ 房間</a>
-</header>
-{% endblock %}
+{% block page_title %}{{ room.name }}{% endblock %}
+{% block back_url %}{{ url_for('rooms') }}{% endblock %}
 
 {% block content %}
 <section class="room-detail-page" aria-labelledby="room-title">
