@@ -21,45 +21,48 @@
   {# 隱藏的送出按鈕：在搜尋框按 Enter 時，會按到這顆，而不是第一個標籤 #}
   <button type="submit" class="sr-only" tabindex="-1">搜尋</button>
 
-  <input class="search" type="search" name="q" value="{{ keyword }}" placeholder="🔍  Search">
+  <input class="search" type="search" name="q" value="{{ keyword }}" placeholder="搜尋店名、類別或關鍵字"
+         aria-label="搜尋店家">
 
-  {# ---------- 標籤列（可左右滑動）。再按一次已選的標籤就取消 ---------- #}
+  {# ---------- 類別標籤列（可左右滑動）。第一個是「全部」；再按一次已選的標籤就取消 ---------- #}
   {% if tags %}
   <div class="tagrow">
-    {% for tag, icon in tags %}
+    {# 「全部」送出空的 cat，app.py 就不篩類別 #}
+    <button type="submit" name="cat" value="" class="btn tag {% if not cat %}primary{% endif %}">全部</button>
+    {% for tag, tag_icon in tags %}
       <button type="submit" name="cat" value="{{ '' if cat == tag else tag }}"
-              class="btn tag {% if cat == tag %}primary{% endif %}">{{ icon }} {{ tag }}</button>
+              class="btn tag {% if cat == tag %}primary{% endif %}">{{ tag }}</button>
     {% endfor %}
   </div>
   {% endif %}
 
-  {% if results_mode %}
-    <a class="btn outline back" href="{{ url_for('info') }}">← 返回</a>
-  {% else %}
-    {# ---------- Hot：跑馬燈（右 → 左），滑鼠移上去會暫停 ---------- #}
-    <div class="sec">Hot</div>
-    {% if review_error %}<p class="caption">評論暫時讀取失敗，「Hot」先顯示預設店家。</p>{% endif %}
-    <div class="hot">
-      <div class="hot-track" style="--marquee-seconds: {{ marquee_seconds }}s">
-        {% for name in hot %}
-          <a class="btn dark" href="{{ url_for('info', q=name) }}">{{ name }}</a>
-        {% endfor %}
+  {# ---------- 第二列標籤：預算、只看營業中 ---------- #}
+  <div class="filter-row">
+    {#
+      預算：<details> 是「點一下展開、再點一下收起」的元素，<summary> 是看得到的那顆標籤。
+      展開後拉滑桿，數字會即時更新；拉好按「套用預算」才送出（跟原本一樣）。
+    #}
+    <details class="chip-pop">
+      <summary class="btn tag">預算 <output id="budget_out">{{ budget }}</output> 元內</summary>
+      <div class="chip-pop-body">
+        <input type="range" name="budget" min="50" max="{{ budget_max }}" step="10" value="{{ budget }}"
+               aria-label="預算上限（元）"
+               oninput="budget_out.value = this.value; budget_ok.hidden = (this.value == '{{ budget }}')">
+        <button type="submit" id="budget_ok" class="btn primary wide" hidden>套用預算</button>
       </div>
-    </div>
-    <a class="btn wide" href="{{ url_for('info', all=1) }}">看全部店家</a>
+    </details>
+
+    {# 只看營業中：藏起來的勾選框＋看得到的標籤；勾了就馬上送出（跟原本一樣） #}
+    <label class="btn tag {% if only_open %}primary{% endif %}">
+      <input type="checkbox" class="sr-only" name="only_open" value="1" {% if only_open %}checked{% endif %}
+             onchange="this.form.submit()">
+      只看營業中
+    </label>
+  </div>
+
+  {% if results_mode %}
+    <a class="btn outline back" href="{{ url_for('info') }}">‹ 返回</a>
   {% endif %}
-
-  {# ---------- Budgets：拉好後按「確定」才套用 ---------- #}
-  <div class="sec">Budgets（預算上限）：<output id="budget_out">{{ budget }}</output> 元</div>
-  <input type="range" name="budget" min="50" max="{{ budget_max }}" step="10" value="{{ budget }}"
-         oninput="budget_out.value = this.value; budget_ok.hidden = (this.value == '{{ budget }}')">
-  <button type="submit" id="budget_ok" class="btn primary wide" hidden>確定預算</button>
-
-  <label class="switch">
-    <input type="checkbox" name="only_open" value="1" {% if only_open %}checked{% endif %}
-           onchange="this.form.submit()">
-    <span class="slider"></span> 只看現在營業中
-  </label>
 
   {# 放在最後：按標籤時，被按的那顆按鈕的 cat 會排在前面，app.py 讀到的就是它 #}
   {% if cat %}<input type="hidden" name="cat" value="{{ cat }}">{% endif %}
@@ -70,12 +73,28 @@
   {# ---------- 幫我推薦（首頁狀態：從全部店家裡推薦） ---------- #}
   {% include "_rec_panel.html" %}
 
-  {# ---------- Fastest ---------- #}
-  <div class="sec">Fastest</div>
-  <div class="fastest">
-    <a class="btn dark" href="{{ url_for('info', q=fastest) }}">{{ fastest }}</a>
+  {# ---------- 熱門店家：跑馬燈（右 → 左），滑鼠移上去會暫停 ---------- #}
+  <section class="card info-hot">
+    <h3>熱門店家</h3>
+    {% if review_error %}<p class="caption">評論暫時讀取失敗，先顯示預設店家。</p>{% endif %}
+    <div class="hot">
+      <div class="hot-track" style="--marquee-seconds: {{ marquee_seconds }}s">
+        {% for name in hot %}
+          <a class="btn dark" href="{{ url_for('info', q=name) }}">{{ name }}</a>
+        {% endfor %}
+      </div>
+    </div>
+    <a class="btn wide" href="{{ url_for('info', all=1) }}">看全部店家</a>
+  </section>
+
+  {# ---------- 出餐最快 ---------- #}
+  <section class="card fastest">
+    <div>
+      <h3>出餐最快</h3>
+      <a class="btn dark" href="{{ url_for('info', q=fastest) }}">{{ fastest }}</a>
+    </div>
     {% if asset_url("fastest.png") %}<img src="{{ asset_url('fastest.png') }}" alt="">{% endif %}
-  </div>
+  </section>
 
 {% elif not shops %}
   <div class="notfound">找不到符合的項目</div>
@@ -92,15 +111,16 @@
     ---------- 排序選單＋定位按鈕：由 static/info.js 控制，全部在瀏覽器裡做 ----------
     一開始是 hidden：info.js 有載入才顯示（沒有 JS 時按了也沒用）。
   #}
-  <div id="geo-bar" hidden>
-    <label>排序：
-      <select id="sort-select">
+  <div id="geo-bar" class="geo-bar" hidden>
+    <div class="filter-row">
+      {# 排序選單長得像一顆標籤；選項（離我最近、人少優先）和 id 都不變，info.js 照常使用 #}
+      <select id="sort-select" class="chip-select" aria-label="排序">
         <option value="default">預設排序</option>
         <option value="near">離我最近</option>
         <option value="crowd">人少優先</option>
       </select>
-    </label>
-    <button type="button" id="locate-btn" class="btn wide">📍 定位</button>
+      <button type="button" id="locate-btn" class="btn tag">定位</button>
+    </div>
     {# 選「人少優先」時才顯示（info.js 控制）。放在 #geo-bar 裡：「幫我推薦」藏起排序列時會一起藏起來 #}
     <p id="sort-note" class="sort-note" hidden>依目前顯示的店家排序</p>
   </div>

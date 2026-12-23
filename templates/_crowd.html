@@ -16,14 +16,15 @@
   全部交給 crowd.js 處理；這樣「幫我推薦」用 JavaScript 塞進來的卡片也能用（crowd.js 用事件委派）。
   crowd_levels 是 report_service.CROWD_LEVELS（{1: "空", 2: "普通", 3: "擠"}），app.py 用 jinja_env.globals 設定成全域變數。
 #}
+{% from "_icons.html" import icon %}
 {% macro crowd_box(shop_id, crowd=None) %}
 <div class="crowd" data-crowd-shop="{{ shop_id }}">
   {% if crowd %}
     {% if crowd.status == "none" %}
-      <p class="crowd-label caption">👥 {{ crowd.text }}</p>
+      <p class="crowd-label caption">{{ icon("users", 16) }} {{ crowd.text }}</p>
     {% else %}
       <p class="crowd-label">
-        <span class="crowd-tag crowd-{{ crowd.status }}">👥 {{ crowd.text }}</span>
+        <span class="crowd-tag crowd-{{ crowd.status }}">{{ icon("users", 16) }} {{ crowd.text }}</span>
         {% if crowd.wait_minutes is not none %}<span class="crowd-wait-text">排隊約 {{ crowd.wait_minutes }} 分鐘</span>{% endif %}
         <span class="caption crowd-meta">{{ crowd.meta }}</span>
       </p>

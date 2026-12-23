@@ -412,7 +412,53 @@ p { margin: 4px 0; }
 }
 
 .fastest { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.fastest img { width: 50%; }
+.fastest img { width: 40%; }
+.fastest h3, .info-hot h3 { margin-bottom: 8px; }
+/* 熱門跑馬燈在卡片裡：卡片左右內距 16px，跑馬燈要「出血」到卡片邊緣才不會被切得很怪 */
+.info-hot .hot { margin: 0 -16px; padding: 0 16px; }
+
+/* ---------- 02 找店家（info.html）：第二列標籤、預算展開框、排序選單 ---------- */
+.filter-row { position: relative; display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 10px; }
+/* 預算：<details> 展開後，下面浮出一張白色小卡片（position: absolute：不推擠下面的內容） */
+.chip-pop > summary { list-style: none; gap: 4px; }   /* gap：「預算」「300」「元內」之間留一點空 */
+.chip-pop > summary::-webkit-details-marker { display: none; }   /* 拿掉瀏覽器預設的小三角形 */
+.chip-pop[open] > summary { background: var(--text); border-color: var(--text); color: #fff; }
+.chip-pop-body {
+  position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 20;
+  padding: 14px 16px; background: var(--surface); border: 1px solid var(--line);
+  border-radius: var(--radius-card); box-shadow: 0 8px 20px rgb(31 26 23 / 12%);
+}
+.chip-pop-body .btn.wide { margin-bottom: 0; }
+/* 排序選單：長得跟標籤一樣（appearance: none 拿掉瀏覽器預設的外觀，自己畫一個 ▾） */
+.chip-select {
+  appearance: none; -webkit-appearance: none;
+  min-height: 36px; padding: 7px 30px 7px 14px; border: 1px solid var(--line); border-radius: 999px;
+  background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%231F1A17' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 12px center;
+  color: var(--text); font: inherit; font-size: 13px; cursor: pointer;
+}
+/* 「幫我推薦」：淡桃紅底＋桃紅字 */
+.btn.rec-soft { background: var(--rec-pink-bg); border-color: var(--rec-pink-bg); color: var(--rec-pink); }
+.btn.rec-soft:hover { background: #FFD6E8; }
+/* 找店家頁的推薦模式：四顆排成一列的小標籤（骰子頁維持 2×2 大按鈕） */
+.rec-panel .mode-picker { display: flex; flex-wrap: wrap; gap: 8px; }
+.rec-panel .mode-chip { min-height: 36px; padding: 7px 14px; border-radius: 999px; font-size: 13px; }
+.rec-panel .mode-name { font-weight: 400; }
+.rec-panel .mode-option input:checked + .mode-chip .mode-name { font-weight: 700; }
+
+/* ---------- 店家卡片（_shop_cards.html） ---------- */
+.shop-name { margin: 0; font-size: 16px; line-height: 1.4; }
+.shop-meta { margin: 2px 0 0; font-size: 13px; color: var(--text-sub); }
+.shop-status { margin: 2px 0 0; font-size: 13px; font-weight: 700; }
+.shop-status.open { color: var(--ok); }
+.shop-status.closed { color: var(--text-sub); }
+.shop-card .distance { margin: 2px 0 0; font-size: 13px; }
+.shop-info { display: grid; gap: 2px; margin: 10px 0 0; font-size: 13px; }
+.shop-info div { display: flex; gap: 8px; }
+.shop-info dt { flex: 0 0 4.5em; color: var(--text-sub); }
+.shop-info dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+/* 小按鈕：卡片底部的連結 */
+.btn.small { min-height: 36px; padding: 0 12px; font-size: 13px; border-radius: 999px; }
+.btn.subtle { border-color: transparent; background: transparent; color: var(--text-sub); font-weight: 400; }
 
 /* ---------- 預算滑桿、營業中開關 ---------- */
 /* 滑桿：深色填滿、淺灰軌道（accent-color 讓瀏覽器內建的滑桿換顏色） */
@@ -457,7 +503,7 @@ input[type="range"] { width: 100%; accent-color: var(--text); }
 .notfound { text-align: center; background: var(--surface); border: 1px solid var(--line);
             border-radius: var(--radius-card); padding: 12px 14px; margin: 24px 0 14px; color: var(--text-sub); }
 .notice { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-field);
-          padding: 10px 14px; margin: 8px 0; }
+          padding: 10px 14px; margin: 8px 0; font-size: 13px; }
 .center-img { display: block; width: 33%; margin: 0 auto; }
 
 /* ---------- 全站左側滑出導覽 ---------- */
@@ -875,7 +921,8 @@ body.menu-open { overflow: hidden; }
 .crowd-msg.error { color: #b00020; font-weight: 700; }
 /* 即時人潮標籤：人少綠、普通黃、人多紅（字旁邊都有文字，不只靠顏色分辨） */
 .crowd-label { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0 0 8px; }
-.crowd-tag { font-weight: 700; border-radius: 999px; padding: 2px 10px; }
+.crowd-tag { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; border-radius: 999px; padding: 2px 10px; }
+.crowd-label .icon { display: inline-block; vertical-align: -3px; }
 .crowd-low { background: #d7f5dc; color: #1b5e20; }
 .crowd-normal { background: #fff1c2; color: #6b4e00; }
 .crowd-high { background: #ffd6d6; color: #8e0000; }
