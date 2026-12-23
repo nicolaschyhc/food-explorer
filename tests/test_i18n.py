@@ -1,0 +1,185 @@
+"""多國語言（i18n.py、/lang/<代碼>、base.html 的 <html lang> 和 window.I18N）的自動測試。
+
+執行（在專案根目錄）：
+    python -m unittest tests.test_i18n -v
+
+用暫存的使用者資料庫，不會碰到真正的資料。
+"""
+import json
+import os
+import re
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))   # 讓 tests/ 裡 import 得到專案的檔案
+import app as food_app  # noqa: E402
+import auth_service  # noqa: E402
+import i18n  # noqa: E402
+
+EN_FILE = Path(__file__).resolve().parent.parent / "translations" / "en.json"
+PLACEHOLDER = re.compile(r"\{(\w*)\}")   # 找出 {n}、{name} 這種佔位符
+
+
+class TranslationFileTests(unittest.TestCase):
+    """translations/en.json 本身要寫對。"""
+
+    def test_en_json_is_valid(self):
+        with open(EN_FILE, encoding="utf-8") as f:
+            data = json.load(f)   # 不是正確的 JSON 這行就會出錯
+        self.assertIsInstance(data, dict)
+        for source, target in data.items():
+            self.assertIsInstance(source, str)
+            self.assertIsInstance(target, str)
+            self.assertTrue(target.strip(), f"「{source}」的英文是空的")
+
+    def test_placeholders_match(self):
+        # 中文有 {n}，英文也要有 {n}，不然填不進數字
+        with open(EN_FILE, encoding="utf-8") as f:
+            data = json.load(f)
+        for source, target in data.items():
+            self.assertEqual(sorted(PLACEHOLDER.findall(source)), sorted(PLACEHOLDER.findall(target)),
+                             f"「{source}」和「{target}」的佔位符不一樣")
+
+
+class TranslateTests(unittest.TestCase):
+    """translate() 的翻譯、退回中文、佔位符。用假的字典測，不受 en.json 內容影響。"""
+
+    def setUp(self):
+        fake = {"en": {"找店家": "Explore", "{n} 間店": "{n} places", "壞掉的句子 {n}": "Broken {m}"}}
+        self.patch = patch.object(i18n, "TRANSLATIONS", fake)
+        self.patch.start()
+
+    def tearDown(self):
+        self.patch.stop()
+
+    def test_translates_when_found(self):
+        self.assertEqual(i18n.translate("找店家", "en"), "Explore")
+
+    def test_falls_back_to_chinese(self):
+        self.assertEqual(i18n.translate("還沒翻譯的句子", "en"), "還沒翻譯的句子")
+
+    def test_chinese_mode_returns_original(self):
+        self.assertEqual(i18n.translate("找店家", "zh-Hant"), "找店家")
+
+    def test_placeholder(self):
+        self.assertEqual(i18n.translate("{n} 間店", "en", n=3), "3 places")
+        self.assertEqual(i18n.translate("{n} 間店", "zh-Hant", n=3), "3 間店")
+        self.assertEqual(i18n.translate("沒翻譯的 {n} 間店", "en", n=5), "沒翻譯的 5 間店")
+
+    def test_broken_translation_falls_back(self):
+        # 英文的佔位符打錯（{m}）時不能讓網頁出錯，退回中文
+        self.assertEqual(i18n.translate("壞掉的句子 {n}", "en", n=1), "壞掉的句子 1")
+
+    def test_text_with_braces_without_kwargs(self):
+        # 沒傳變數時不做替換，原文裡的大括號照樣顯示
+        self.assertEqual(i18n.translate("{n} 間店", "en"), "{n} places")
+
+
+class LanguageHelperTests(unittest.TestCase):
+    def test_normalize_lang(self):
+        self.assertEqual(i18n.normalize_lang("en"), "en")
+        self.assertEqual(i18n.normalize_lang("zh-Hant"), "zh-Hant")
+        for bad in (None, "", "fr", "EN", "<script>"):
+            self.assertEqual(i18n.normalize_lang(bad), "zh-Hant")
+
+    def test_get_lang_outside_request(self):
+        self.assertEqual(i18n.get_lang(), "zh-Hant")
+
+    def test_safe_next_url(self):
+        self.assertEqual(i18n.safe_next_url("/info?only_open=1"), "/info?only_open=1")
+        self.assertEqual(i18n.safe_next_url("/profile"), "/profile")
+        for bad in (None, "", "//evil.com", "/\\evil.com", "https://evil.com",
+                    "javascript:alert(1)", "evil.com", "/ok\r\nSet-Cookie: x=1"):
+            self.assertEqual(i18n.safe_next_url(bad), "/", f"{bad!r} 應該被擋掉")
+
+
+class LanguageRouteTests(unittest.TestCase):
+    """/lang/<代碼> 路由，以及頁面上的 <html lang>、window.I18N、切換連結。"""
+
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.database_path = os.path.join(self.temp_dir.name, "users.sqlite3")
+        self.database_path_patch = patch("app.config.auth_database_path", return_value=self.database_path)
+        self.database_path_patch.start()
+        auth_service.init_db(self.database_path)
+        food_app.app.config.update(TESTING=True, SECRET_KEY="test-secret")
+        self.client = food_app.app.test_client()
+
+    def tearDown(self):
+        self.database_path_patch.stop()
+        self.temp_dir.cleanup()
+
+    def lang_cookie(self):
+        cookie = self.client.get_cookie("lang")
+        return cookie.value if cookie else None
+
+    def test_switch_sets_cookie_and_redirects(self):
+        response = self.client.get("/lang/en?next=/offline")
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.headers["Location"], "/offline")
+        self.assertEqual(self.lang_cookie(), "en")
+        set_cookie = response.headers["Set-Cookie"]
+        self.assertIn("Max-Age=31536000", set_cookie)   # 一年
+        self.assertIn("SameSite=Lax", set_cookie)
+
+    def test_switch_keeps_query_string(self):
+        response = self.client.get("/lang/en", query_string={"next": "/info?only_open=1"})
+        self.assertEqual(response.headers["Location"], "/info?only_open=1")
+
+    def test_unsafe_next_goes_home(self):
+        for bad in ("//evil.com", "https://evil.com/", "/\\evil.com", ""):
+            response = self.client.get("/lang/en", query_string={"next": bad})
+            self.assertEqual(response.headers["Location"], "/", f"{bad!r} 應該導回首頁")
+        response = self.client.get("/lang/en")   # 沒有 next
+        self.assertEqual(response.headers["Location"], "/")
+
+    def test_unsupported_language_is_404(self):
+        response = self.client.get("/lang/fr?next=/offline")
+        self.assertEqual(response.status_code, 404)
+        self.assertIsNone(self.lang_cookie())
+
+    def test_default_page_is_chinese(self):
+        html = self.client.get("/offline").get_data(as_text=True)
+        self.assertIn('<html lang="zh-Hant">', html)
+        self.assertIn("window.I18N = {};", html)            # 繁中模式字典是空的
+        self.assertIn("/lang/en?next=", html)                # 側邊欄的切換連結指向英文
+        self.assertIn(">繁體中文</span>", html)
+
+    def test_english_page_after_switch(self):
+        self.client.get("/lang/en?next=/offline")
+        html = self.client.get("/offline").get_data(as_text=True)   # 重新整理後還記得
+        self.assertIn('<html lang="en">', html)
+        self.assertIn('"Switch language"', html)            # window.I18N 有英文字典
+        self.assertIn('title="Switch language"', html)      # 有翻譯的文字變英文
+        self.assertIn("/lang/zh-Hant?next=", html)           # 切換連結改成指向繁中
+        self.assertIn(">English</span>", html)
+        self.assertIn("連不上網站", html)                    # 沒翻譯的文字照常顯示中文
+
+    def test_switch_back_to_chinese(self):
+        self.client.get("/lang/en?next=/offline")
+        self.client.get("/lang/zh-Hant?next=/offline")
+        html = self.client.get("/offline").get_data(as_text=True)
+        self.assertIn('<html lang="zh-Hant">', html)
+
+    def test_bad_cookie_is_chinese(self):
+        self.client.set_cookie("lang", "fr")
+        html = self.client.get("/offline").get_data(as_text=True)
+        self.assertIn('<html lang="zh-Hant">', html)
+
+    def test_profile_page_has_switch(self):
+        user = auth_service.register_user(self.database_path, "tester", "測試同學", "safePass123")
+        with self.client.session_transaction() as browser_session:
+            browser_session["user_id"] = user["id"]
+        html = self.client.get("/profile").get_data(as_text=True)
+        self.assertIn("/lang/en?next=/profile", html)
+        self.client.get("/lang/en?next=/profile")
+        html = self.client.get("/profile").get_data(as_text=True)
+        self.assertIn('<html lang="en">', html)
+        self.assertIn("/lang/zh-Hant?next=/profile", html)
+
+
+if __name__ == "__main__":
+    unittest.main()

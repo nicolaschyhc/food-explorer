@@ -1,0 +1,98 @@
+"""多國語言（繁中／英文）的翻譯工具，不含畫面。
+
+做法：用「中文原文」當鑰匙查翻譯字典（translations/en.json）。
+    {"找店家": "Explore", "{n} 間店": "{n} places"}
+- 找不到翻譯就顯示中文原文，所以還沒翻到的頁面照常顯示中文，不會壞掉。
+- 有變數的句子用 {n} 這種「佔位符」：t("{n} 間店", n=3) → 中文「3 間店」、英文「3 places」。
+- 繁體中文是預設語言，不需要翻譯檔（字典是空的，直接顯示原文）。
+
+使用者選的語言存在 cookie「lang」裡（cookie：瀏覽器幫網站記住的一小段文字，每次開網頁都會一起送來）。
+詳細計畫見 docs/i18n-plan.md。
+"""
+import json
+from pathlib import Path
+
+from flask import has_request_context, request
+
+SUPPORTED = ("zh-Hant", "en")   # 支援的語言代碼；之後要加語言，在這裡加一個代碼＋一個翻譯檔
+DEFAULT = "zh-Hant"             # 預設一律繁中，不看瀏覽器的語言設定
+COOKIE_NAME = "lang"
+LANG_NAMES = {"zh-Hant": "繁體中文", "en": "English"}   # 語言名稱本身不翻譯，切換選單顯示用
+
+TRANSLATION_DIR = Path(__file__).resolve().parent / "translations"
+
+
+def load_translations(folder=TRANSLATION_DIR):
+    """讀 translations/ 裡的每個 .json，回傳 {"en": {中文: 英文, ...}}。
+
+    檔名（不含 .json）就是語言代碼，例如 en.json → "en"。
+    """
+    result = {}
+    for path in sorted(Path(folder).glob("*.json")):
+        with open(path, encoding="utf-8") as f:
+            result[path.stem] = json.load(f)
+    return result
+
+
+# 啟動網站時讀一次就好，不用每開一頁都讀檔案（改了翻譯檔要重新啟動 python app.py）
+TRANSLATIONS = load_translations()
+
+
+def translate(text, lang, **kwargs):
+    """把中文 text 翻成 lang 語言；找不到翻譯就回傳中文原文。
+
+    有 kwargs 時，把 {名稱} 換成對應的值，例如 translate("{n} 間店", "en", n=3) → "3 places"。
+    """
+    result = TRANSLATIONS.get(lang, {}).get(text, text)
+    if not kwargs:
+        return result
+    try:
+        return result.format(**kwargs)
+    except (KeyError, IndexError, ValueError):
+        # 翻譯檔打錯（例如佔位符名稱不一樣、少了大括號）時，退回中文原文，網頁不會因此出錯
+        try:
+            return text.format(**kwargs)
+        except (KeyError, IndexError, ValueError):
+            return text
+
+
+def normalize_lang(value):
+    """只接受 SUPPORTED 裡的語言代碼，其他值（空的、亂填的）一律當預設的繁中。"""
+    return value if value in SUPPORTED else DEFAULT
+
+
+def get_lang():
+    """目前這個網頁請求要用的語言（從 cookie 讀）。
+
+    不在網頁請求裡呼叫時（例如跑測試、工具腳本），沒有 cookie 可讀，回傳預設的繁中。
+    """
+    if not has_request_context():
+        return DEFAULT
+    return normalize_lang(request.cookies.get(COOKIE_NAME))
+
+
+def t(text, **kwargs):
+    """模板裡的 _()：用目前的語言翻譯 text。"""
+    return translate(text, get_lang(), **kwargs)
+
+
+def js_dict():
+    """目前語言的整個翻譯字典，base.html 會放進 window.I18N 給 JS 用；繁中是空字典。"""
+    return TRANSLATIONS.get(get_lang(), {})
+
+
+def safe_next_url(value, default="/"):
+    """切換語言後要導回的網址：只能是站內路徑，否則回傳 default。
+
+    為什麼要檢查？如果什麼網址都接受，壞人可以做一個「/lang/en?next=https://假網站」的連結，
+    看起來是我們的網站，點下去卻被帶到別的網站（這叫「開放重新導向」漏洞）。
+    """
+    if not value or not value.startswith("/"):
+        return default
+    # //evil.com 和 /\evil.com 會被瀏覽器當成「另一個網站」，要擋掉
+    if value.startswith("//") or value.startswith("/\\"):
+        return default
+    # 換行等看不見的控制字元可能被拿來偽造 HTTP 標頭，一律不接受
+    if any(ord(ch) < 32 for ch in value):
+        return default
+    return value

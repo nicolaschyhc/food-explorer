@@ -38,6 +38,7 @@ from flask import (
 import auth_service
 import chat_service
 import config
+import i18n
 import recommend
 import report_service
 import report_store
@@ -145,6 +146,10 @@ def asset_url(filename):
 # 這種寫法拿不到 inject_globals 給的變數，只拿得到 jinja_env.globals 裡的「全域變數」。
 app.jinja_env.globals["crowd_levels"] = report_service.CROWD_LEVELS
 
+# 多國語言：模板裡用 {{ _('找店家') }} 翻譯文字（i18n.py）。
+# 跟 crowd_levels 一樣放進全域變數，用 {% from ... import %} 載入的巨集裡也能用 _()。
+app.jinja_env.globals["_"] = i18n.t
+
 
 @app.context_processor
 def inject_globals():
@@ -155,7 +160,27 @@ def inject_globals():
         "current_user": g.current_user,
         "csrf_token": csrf_token,
         "is_admin": report_service.is_admin(g.current_user),   # 頁尾要不要顯示「後台」連結
+        "lang": i18n.get_lang(),               # 目前語言代碼，給 <html lang> 和語言切換用
+        "lang_names": i18n.LANG_NAMES,         # {"zh-Hant": "繁體中文", "en": "English"}
+        "i18n_dict": i18n.js_dict(),           # 放進 window.I18N 給 JS 的 t() 用
     }
+
+
+# ------------------------------------------------------------------
+# 多國語言：切換語言
+# ------------------------------------------------------------------
+@app.route("/lang/<code>")
+def set_language(code):
+    """把選的語言存進 cookie，再導回原本的頁面（?next=/原本的網址）。
+
+    用一般連結（GET）就好、不用表單和 CSRF：切換語言不會改到任何資料，沒登入也能用。
+    """
+    if code not in i18n.SUPPORTED:
+        abort(404)
+    response = redirect(i18n.safe_next_url(request.args.get("next"), url_for("home")))
+    # max_age 是 cookie 的有效秒數：一年；samesite="Lax" 是瀏覽器建議的安全設定
+    response.set_cookie(i18n.COOKIE_NAME, code, max_age=365 * 24 * 60 * 60, samesite="Lax")
+    return response
 
 
 # ------------------------------------------------------------------

@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="zh-Hant">
+<html lang="{{ lang }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>{% block title %}NTHU EAT{% endblock %}</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=32">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=33">
   {# ---------- PWA：讓手機可以「加到主畫面」 ---------- #}
   <link rel="manifest" href="{{ url_for('static', filename='manifest.webmanifest') }}">
   <meta name="theme-color" content="#FF896E">
@@ -14,6 +14,11 @@
   {# 地圖用的 Leaflet（Streamlit 版的 folium 背後也是它），從網路載入，不用 pip 安裝 #}
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  {# 多國語言：目前語言的翻譯字典（中文 → 英文）放進 window.I18N，static/i18n.js 提供 JS 用的 t()。
+     i18n.js 要比其他 JS 先載入：defer 的檔案照順序執行，所以放在最前面。
+     tojson 會把字典轉成安全的 JS 寫法（特殊字元會被跳脫，不怕翻譯文字裡有 </script>） #}
+  <script>window.I18N = {{ i18n_dict|tojson }};</script>
+  <script defer src="{{ url_for('static', filename='i18n.js') }}"></script>
   {# map.js 畫地圖、geo.js 處理 GPS 定位。defer：等 HTML 讀完才執行，才找得到頁面上的地圖 #}
   <script defer src="{{ url_for('static', filename='map.js') }}"></script>
   <script defer src="{{ url_for('static', filename='geo.js') }}"></script>
@@ -156,10 +161,14 @@
     {% endfor %}
 
     <div class="side-group">
-      {# 語言：多語言還沒做（另開分支），先只有樣式 #}
-      <div class="side-menu-item">
-        {{ icon("world") }}<span>語言 Language</span><span class="side-menu-value">繁體中文</span>
-      </div>
+      {# 語言：點一下換成另一種語言（/lang/<代碼>），next 帶目前網址，切換完回到同一頁。
+         右邊顯示目前的語言。「語言 Language」兩種語言都看得懂，所以不翻譯 #}
+      {% set other_lang = "en" if lang == "zh-Hant" else "zh-Hant" %}
+      <a class="side-menu-item"
+         href="{{ url_for('set_language', code=other_lang, next=request.full_path if request.query_string else request.path) }}"
+         title="{{ _('切換語言') }}">
+        {{ icon("world") }}<span>語言 Language</span><span class="side-menu-value" lang="{{ lang }}">{{ lang_names[lang] }}</span>
+      </a>
       {% if current_user %}
         {# 登出要用 POST 表單（附 CSRF），不能用一般連結 #}
         <form method="post" action="{{ url_for('logout') }}">
