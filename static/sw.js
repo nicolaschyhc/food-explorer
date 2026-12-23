@@ -9,7 +9,7 @@
 
   ⚠️ 改了 style.css 等檔案，手機卻沒更新時：把下面的 VERSION 數字加 1。
 */
-const VERSION = "v22";  // v19（main）：好友對話框；v20～v21（feature-user-report）：人潮回報按鈕、即時標籤；v22：合併兩邊（比兩邊都大，手機才一定會更新）
+const VERSION = "v23";  // v19（main）：好友對話框；v20～v21（feature-user-report）：人潮回報按鈕、即時標籤；v22：合併兩邊（比兩邊都大，手機才一定會更新）；v23：/info「人少優先」排序
 const CACHE = `nthu-eat-${VERSION}`;
 const OFFLINE_URL = "/offline";
 const PRECACHE = [

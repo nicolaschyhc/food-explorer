@@ -372,6 +372,7 @@ input[type="range"] { width: 100%; accent-color: var(--text); }
 .badge { font-size: 0.85rem; font-weight: normal; margin-left: 6px; }
 .map { border-radius: 10px; margin-top: 10px; }
 .distance { font-weight: 700; color: #1a73e8; }   /* 依距離排序時的「直線約 X m／步行 Y 分鐘」 */
+.sort-note { font-size: 12px; opacity: 0.75; margin: 0 0 8px; }   /* 選「人少優先」時的說明小字（info.js） */
 .btn:disabled { opacity: 0.6; cursor: wait; }     /* 正在定位時，按鈕變淡 */
 .score { font-size: 1.4rem; font-weight: bold; }
 
