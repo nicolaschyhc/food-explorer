@@ -15,7 +15,7 @@
       const status = form.querySelector("[data-offline-status]");
       if (!navigator.onLine) {
         event.preventDefault();   // 取消這次送出
-        if (status) status.textContent = "目前離線，請連線後再送";
+        if (status) status.textContent = t("目前離線，請連線後再送");
         return;
       }
       if (status) status.textContent = "";

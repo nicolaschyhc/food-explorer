@@ -5,6 +5,7 @@ import string
 from pathlib import Path
 
 from werkzeug.security import check_password_hash, generate_password_hash
+from i18n import t   # 翻譯：錯誤訊息在網頁請求裡會變成使用者選的語言
 
 
 class AuthValidationError(ValueError):
@@ -83,13 +84,13 @@ def validate_registration(username, display_name, password):
     password = password or ""
 
     if not 2 <= len(username) <= 20 or any(char.isspace() for char in username):
-        raise AuthValidationError("使用者名稱需為 2 到 20 個字，且不可包含空白。")
+        raise AuthValidationError(t("使用者名稱需為 2 到 20 個字，且不可包含空白。"))
     if not display_name:
-        raise AuthValidationError("請輸入顯示名稱。")
+        raise AuthValidationError(t("請輸入顯示名稱。"))
     has_english_letter = any(char.isalpha() and char.isascii() for char in password)
     has_ascii_digit = any(char.isdigit() and char.isascii() for char in password)
     if len(password) < 8 or not has_english_letter or not has_ascii_digit:
-        raise AuthValidationError("密碼至少 8 碼，並須包含英文字母與數字。")
+        raise AuthValidationError(t("密碼至少 8 碼，並須包含英文字母與數字。"))
     return username, display_name
 
 
@@ -141,7 +142,7 @@ def register_user(database_path, username, display_name, password):
             "SELECT 1 FROM users WHERE username = ? COLLATE NOCASE", (username,)
         ).fetchone()
         if exists is not None:
-            raise UsernameTakenError("這個使用者名稱已被註冊，請換一個名稱。")
+            raise UsernameTakenError(t("這個使用者名稱已被註冊，請換一個名稱。"))
 
         friend_code = _new_friend_code(connection)
         cursor = connection.execute(
@@ -183,7 +184,7 @@ def update_display_name(database_path, user_id, display_name):
     """修改登入者的顯示名稱；顯示名稱不可空白。"""
     display_name = (display_name or "").strip()
     if not display_name:
-        raise AuthValidationError("請輸入顯示名稱。")
+        raise AuthValidationError(t("請輸入顯示名稱。"))
     connection = _connect(database_path)
     try:
         connection.execute(
@@ -210,7 +211,7 @@ def update_password(database_path, user_id, current_password, new_password):
     has_english_letter = any(char.isalpha() and char.isascii() for char in new_password)
     has_ascii_digit = any(char.isdigit() and char.isascii() for char in new_password)
     if len(new_password) < 8 or not has_english_letter or not has_ascii_digit:
-        raise AuthValidationError("密碼至少 8 碼，並須包含英文字母與數字。")
+        raise AuthValidationError(t("密碼至少 8 碼，並須包含英文字母與數字。"))
 
     connection = _connect(database_path)
     try:
@@ -219,7 +220,7 @@ def update_password(database_path, user_id, current_password, new_password):
             (user_id,),
         ).fetchone()
         if row is None or not check_password_hash(row["password_hash"], current_password or ""):
-            raise AuthValidationError("目前密碼不正確。")
+            raise AuthValidationError(t("目前密碼不正確。"))
         connection.execute(
             "UPDATE users SET password_hash = ? WHERE id = ?",
             (generate_password_hash(new_password), user_id),
@@ -265,10 +266,10 @@ def send_friend_request(database_path, sender_id, friend_code):
             ((friend_code or "").strip().upper(),),
         ).fetchone()
         if recipient is None:
-            raise FriendActionError("找不到這個好友代碼。")
+            raise FriendActionError(t("找不到這個好友代碼。"))
         recipient_id = recipient["id"]
         if recipient_id == sender_id:
-            raise FriendActionError("不能加自己為好友。")
+            raise FriendActionError(t("不能加自己為好友。"))
 
         user_a_id, user_b_id = sorted((sender_id, recipient_id))
         existing_friend = connection.execute(
@@ -276,7 +277,7 @@ def send_friend_request(database_path, sender_id, friend_code):
             (user_a_id, user_b_id),
         ).fetchone()
         if existing_friend is not None:
-            raise FriendActionError("你們已經是好友了。")
+            raise FriendActionError(t("你們已經是好友了。"))
 
         pending = connection.execute(
             "SELECT sender_id FROM friend_requests "
@@ -286,8 +287,8 @@ def send_friend_request(database_path, sender_id, friend_code):
         ).fetchone()
         if pending is not None:
             if pending["sender_id"] == sender_id:
-                raise FriendActionError("已送出好友邀請。")
-            raise FriendActionError("對方已傳送邀請，請到「好友邀請」分頁處理。")
+                raise FriendActionError(t("已送出好友邀請。"))
+            raise FriendActionError(t("對方已傳送邀請，請到「好友邀請」分頁處理。"))
 
         connection.execute(
             "INSERT INTO friend_requests (sender_id, recipient_id) VALUES (?, ?)",
@@ -312,7 +313,7 @@ def respond_to_friend_request(database_path, request_id, recipient_id, accept):
             (request_id, recipient_id),
         ).fetchone()
         if invite is None:
-            raise FriendActionError("找不到這筆待處理的好友邀請。")
+            raise FriendActionError(t("找不到這筆待處理的好友邀請。"))
 
         status = "accepted" if accept else "declined"
         connection.execute(

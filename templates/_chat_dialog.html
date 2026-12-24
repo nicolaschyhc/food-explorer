@@ -9,14 +9,15 @@
 <dialog class="chat-dialog" data-chat-dialog aria-labelledby="chat-title">
   {# 介面改版：頁首是「‹ 返回」＋好友名稱（‹ 就是原本的關閉按鈕，data-chat-close 不變） #}
   <div class="chat-head">
-    <button class="header-back" type="button" data-chat-close aria-label="關閉對話框">{{ icon("chevron-left", 24) }}</button>
-    {# autofocus＋tabindex="-1"：打開對話框時，焦點放在標題（而不是「‹」按鈕上，才不會一打開就出現焦點外框） #}
-    <h2 id="chat-title" tabindex="-1" autofocus><span class="sr-only">和 </span><span data-chat-name></span><span class="sr-only"> 的對話</span></h2>
+    <button class="header-back" type="button" data-chat-close aria-label="{{ _('關閉對話框') }}">{{ icon("chevron-left", 24) }}</button>
+    {# autofocus＋tabindex="-1"：打開對話框時，焦點放在標題（而不是「‹」按鈕上，才不會一打開就出現焦點外框）。
+       畫面上只顯示好友名字；螢幕閱讀器念的「和 ○○ 的對話」由 chat.js 放進 aria-label（整句翻譯，英文字順不同） #}
+    <h2 id="chat-title" tabindex="-1" autofocus><span data-chat-name></span></h2>
   </div>
 
   {# 訊息列表：chat.js 會把訊息一則一則放進來。aria-live 讓螢幕閱讀器念出新訊息 #}
   <div class="chat-log" data-chat-log aria-live="polite">
-    <p class="chat-hint" data-chat-empty>還沒有訊息，從下方選一句打招呼吧！</p>
+    <p class="chat-hint" data-chat-empty>{{ _("還沒有訊息，從下方選一句打招呼吧！") }}</p>
   </div>
   <p class="chat-error" data-chat-error role="alert" hidden></p>
 
@@ -24,18 +25,18 @@
   <div class="chat-sheet" id="chat-sheet-messages" data-chat-sheet>
     {% for group_name, options in chat_groups %}
       <div class="chat-group">
-        <span class="chat-group-name">{{ group_name }}</span>
+        <span class="chat-group-name">{{ _(group_name) }}</span>
         <div class="chat-options">
           {% for key, text in options %}
-            <button class="chat-option" type="button" data-message-key="{{ key }}">{{ text }}</button>
+            <button class="chat-option" type="button" data-message-key="{{ key }}">{{ _(text) }}</button>
           {% endfor %}
         </div>
       </div>
     {% endfor %}
     <div class="chat-group">
-      <span class="chat-group-name">推薦</span>
+      <span class="chat-group-name">{{ _("推薦|聊天選單") }}</span>
       <div class="chat-options">
-        <button class="chat-option" type="button" data-open-sheet="chat-sheet-shop">🍽️ 推薦一間店…</button>
+        <button class="chat-option" type="button" data-open-sheet="chat-sheet-shop">🍽️ {{ _("推薦一間店…") }}</button>
       </div>
     </div>
   </div>
@@ -49,18 +50,18 @@
   </div>
 
   <div class="chat-sheet" id="chat-sheet-shop" data-chat-sheet data-shop-key="{{ recommend_shop_key }}">
-    <label class="sr-only" for="chat-shop-search">搜尋店名</label>
+    <label class="sr-only" for="chat-shop-search">{{ _("搜尋店名") }}</label>
     <input id="chat-shop-search" class="chat-shop-search" type="search"
-           placeholder="搜尋店名" autocomplete="off" data-chat-shop-search>
+           placeholder="{{ _('搜尋店名') }}" autocomplete="off" data-chat-shop-search>
     <div class="chat-shop-list" data-chat-shop-list>
-      <p class="chat-hint">載入中…</p>
+      <p class="chat-hint">{{ _("載入中…") }}</p>
     </div>
   </div>
 
   <div class="chat-bar">
     <button class="chat-bar-btn" type="button" data-open-sheet="chat-sheet-messages"
-            aria-controls="chat-sheet-messages" aria-expanded="false">▲ 選擇訊息</button>
+            aria-controls="chat-sheet-messages" aria-expanded="false">▲ {{ _("選擇訊息") }}</button>
     <button class="chat-bar-btn" type="button" data-open-sheet="chat-sheet-emoji"
-            aria-controls="chat-sheet-emoji" aria-expanded="false">😊 表情</button>
+            aria-controls="chat-sheet-emoji" aria-expanded="false">😊 {{ _("表情") }}</button>
   </div>
 </dialog>

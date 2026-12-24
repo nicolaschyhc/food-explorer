@@ -105,7 +105,7 @@
       if (result.messages.length && (firstLoad || nearBottom)) scrollToBottom();
       showError("");
     } catch (error) {
-      showError(error.message || "網路連線失敗，稍後會再試。");
+      showError(error.message || t("網路連線失敗，稍後會再試。"));
     } finally {
       loading = false;
     }
@@ -129,7 +129,7 @@
       closeSheets();
       showError("");
     } catch (error) {
-      showError(error.message || "網路連線失敗，請稍後再試。");
+      showError(error.message || t("網路連線失敗，請稍後再試。"));
     } finally {
       sending = false;
       dialog.classList.remove("chat-sending");
@@ -162,7 +162,7 @@
         if (!response.ok || !result.success) throw new Error(result.message);
         shops = result.shops;
       } catch (error) {
-        shopList.replaceChildren(hint(error.message || "暫時讀不到店家資料。"));
+        shopList.replaceChildren(hint(error.message || t("暫時讀不到店家資料。")));
         return;
       }
     }
@@ -183,7 +183,7 @@
       .filter((shop) => shop.name.toLowerCase().includes(keyword))
       .slice(0, MAX_SHOP_RESULTS);
     if (!matched.length) {
-      shopList.replaceChildren(hint("找不到符合的店家。"));
+      shopList.replaceChildren(hint(t("找不到符合的店家。")));
       return;
     }
     shopList.replaceChildren(...matched.map((shop) => {
@@ -205,6 +205,8 @@
     friendCode = button.dataset.friendCode;
     lastId = 0;
     nameEl.textContent = button.dataset.friendName;
+    // 螢幕閱讀器念整句「和 ○○ 的對話」（畫面上只顯示名字）
+    nameEl.parentElement.setAttribute("aria-label", t("和 {name} 的對話", { name: button.dataset.friendName }));
     log.querySelectorAll(".chat-bubble").forEach((el) => el.remove());
     emptyHint.hidden = false;
     showError("");

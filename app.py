@@ -279,10 +279,10 @@ def register():
         return redirect(url_for("home"))
     if request.method == "POST":
         if not valid_csrf_token():
-            return auth_error("register.html", "表單已過期，請重新整理後再試。")
+            return auth_error("register.html", i18n.t("表單已過期，請重新整理後再試。"))
         password = request.form.get("password", "")
         if password != request.form.get("confirm_password", ""):
-            return auth_error("register.html", "兩次輸入的密碼不一致。")
+            return auth_error("register.html", i18n.t("兩次輸入的密碼不一致。"))
         try:
             auth_service.register_user(
                 config.auth_database_path(),
@@ -296,10 +296,10 @@ def register():
             return auth_error("register.html", str(error), 409)
         except sqlite3.Error:
             app.logger.exception("註冊時無法存取使用者資料庫")
-            return auth_error("register.html", "伺服器暫時無法處理註冊，請稍後再試。", 500)
+            return auth_error("register.html", i18n.t("伺服器暫時無法處理註冊，請稍後再試。"), 500)
         if is_auth_ajax():
-            return jsonify(success=True, message="註冊成功，請使用新帳號登入。", redirect=url_for("login"))
-        flash("註冊成功，請使用新帳號登入。")
+            return jsonify(success=True, message=i18n.t("註冊成功，請使用新帳號登入。"), redirect=url_for("login"))
+        flash(i18n.t("註冊成功，請使用新帳號登入。"))
         return redirect(url_for("login"))
     return render_template("register.html")
 
@@ -310,7 +310,7 @@ def login():
         return redirect(url_for("home"))
     if request.method == "POST":
         if not valid_csrf_token():
-            return auth_error("login.html", "表單已過期，請重新整理後再試。")
+            return auth_error("login.html", i18n.t("表單已過期，請重新整理後再試。"))
         try:
             user = auth_service.authenticate_user(
                 config.auth_database_path(),
@@ -319,15 +319,15 @@ def login():
             )
         except sqlite3.Error:
             app.logger.exception("登入時無法存取使用者資料庫")
-            return auth_error("login.html", "伺服器暫時無法處理登入，請稍後再試。", 500)
+            return auth_error("login.html", i18n.t("伺服器暫時無法處理登入，請稍後再試。"), 500)
         if user is None:
-            return auth_error("login.html", "帳號或密碼錯誤。", 401)
+            return auth_error("login.html", i18n.t("帳號或密碼錯誤。"), 401)
         session.clear()
         session["user_id"] = user["id"]
         session.permanent = True
         if is_auth_ajax():
-            return jsonify(success=True, message="登入成功。", redirect=url_for("home"))
-        flash("登入成功。")
+            return jsonify(success=True, message=i18n.t("登入成功。"), redirect=url_for("home"))
+        flash(i18n.t("登入成功。"))
         return redirect(url_for("home"))
     return render_template("login.html")
 
@@ -335,10 +335,10 @@ def login():
 @app.route("/logout", methods=["POST"])
 def logout():
     if not valid_csrf_token():
-        flash("表單已過期，請重新整理後再試。")
+        flash(i18n.t("表單已過期，請重新整理後再試。"))
         return redirect(url_for("home"))
     session.clear()
-    flash("已登出。")
+    flash(i18n.t("已登出。"))
     return redirect(url_for("home"))
 
 
@@ -348,7 +348,7 @@ def profile():
         return redirect(url_for("login"))
     if request.method == "POST":
         if not valid_csrf_token():
-            flash("表單已過期，請重新整理後再試。")
+            flash(i18n.t("表單已過期，請重新整理後再試。"))
             return redirect(url_for("profile"))
         action = request.form.get("action", "")
         try:
@@ -358,7 +358,7 @@ def profile():
                     g.current_user["id"],
                     request.form.get("display_name", ""),
                 )
-                flash("顯示名稱已更新。")
+                flash(i18n.t("顯示名稱已更新。"))
             elif action == "password":
                 new_password = request.form.get("new_password", "")
                 if new_password != request.form.get("confirm_password", ""):
@@ -369,14 +369,14 @@ def profile():
                     request.form.get("current_password", ""),
                     new_password,
                 )
-                flash("密碼已更新。")
+                flash(i18n.t("密碼已更新。"))
             else:
-                flash("無法辨識個人資料操作。")
+                flash(i18n.t("無法辨識個人資料操作。"))
         except auth_service.AuthValidationError as error:
             flash(str(error))
         except sqlite3.Error:
             app.logger.exception("更新個人資料時無法存取使用者資料庫")
-            flash("伺服器暫時無法更新個人資料，請稍後再試。")
+            flash(i18n.t("伺服器暫時無法更新個人資料，請稍後再試。"))
         return redirect(url_for("profile"))
 
     try:
@@ -414,7 +414,7 @@ def rooms():
         return response
     if request.method == "POST":
         if not valid_csrf_token():
-            return room_error_redirect("表單已過期，請重新整理後再試。")
+            return room_error_redirect(i18n.t("表單已過期，請重新整理後再試。"))
         action = request.form.get("action", "")
         try:
             if action == "create":
@@ -423,7 +423,7 @@ def rooms():
                     g.current_user["id"],
                     request.form.get("name", ""),
                 )
-                flash("房間已建立。")
+                flash(i18n.t("房間已建立。"))
                 return redirect(url_for("room_detail", room_id=room_id))
             if action == "accept_invite":
                 room_service.respond_room_invite(
@@ -432,7 +432,7 @@ def rooms():
                     g.current_user["id"],
                     True,
                 )
-                flash("已接受房間邀請。")
+                flash(i18n.t("已接受房間邀請。"))
             elif action == "decline_invite":
                 room_service.respond_room_invite(
                     config.auth_database_path(),
@@ -440,14 +440,14 @@ def rooms():
                     g.current_user["id"],
                     False,
                 )
-                flash("已婉拒房間邀請。")
+                flash(i18n.t("已婉拒房間邀請。"))
             else:
-                flash("無法辨識房間操作。")
+                flash(i18n.t("無法辨識房間操作。"))
         except room_service.RoomError as error:
             flash(str(error))
         except sqlite3.Error:
             app.logger.exception("處理房間時無法存取資料庫")
-            flash("伺服器暫時無法處理房間，請稍後再試。")
+            flash(i18n.t("伺服器暫時無法處理房間，請稍後再試。"))
         return redirect(url_for("rooms"))
 
     try:
@@ -457,7 +457,7 @@ def rooms():
     except sqlite3.Error:
         app.logger.exception("讀取房間資料時無法存取資料庫")
         rooms_list, invites = [], []
-        flash("暫時讀不到房間資料，請稍後再試。")
+        flash(i18n.t("暫時讀不到房間資料，請稍後再試。"))
     response = app.make_response(render_template(
         "rooms.html", unauthenticated=False,
         rooms_list=rooms_list, invites=invites,
@@ -472,7 +472,7 @@ def room_detail(room_id):
         return redirect(url_for("login"))
     if request.method == "POST":
         if not valid_csrf_token():
-            return room_error_redirect("表單已過期，請重新整理後再試。", "room_detail", room_id=room_id)
+            return room_error_redirect(i18n.t("表單已過期，請重新整理後再試。"), "room_detail", room_id=room_id)
         action = request.form.get("action", "")
         try:
             if action == "invite":
@@ -480,26 +480,26 @@ def room_detail(room_id):
                     config.auth_database_path(), room_id, g.current_user["id"],
                     request.form.get("friend_code", ""),
                 )
-                flash("已送出房間邀請。")
+                flash(i18n.t("已送出房間邀請。"))
             elif action == "leave":
                 room_service.leave_room(
                     config.auth_database_path(), room_id, g.current_user["id"]
                 )
-                flash("已離開房間。")
+                flash(i18n.t("已離開房間。"))
                 return redirect(url_for("rooms"))
             elif action == "dissolve":
                 room_service.dissolve_room(
                     config.auth_database_path(), room_id, g.current_user["id"]
                 )
-                flash("房間已解散。")
+                flash(i18n.t("房間已解散。"))
                 return redirect(url_for("rooms"))
             else:
-                flash("無法辨識房間操作。")
+                flash(i18n.t("無法辨識房間操作。"))
         except room_service.RoomError as error:
             flash(str(error))
         except sqlite3.Error:
             app.logger.exception("處理房間成員時無法存取資料庫")
-            flash("伺服器暫時無法處理房間成員，請稍後再試。")
+            flash(i18n.t("伺服器暫時無法處理房間成員，請稍後再試。"))
         return redirect(url_for("room_detail", room_id=room_id))
 
     try:
@@ -514,7 +514,7 @@ def room_detail(room_id):
         return redirect(url_for("rooms"))
     except sqlite3.Error:
         app.logger.exception("讀取房間內頁時無法存取資料庫")
-        flash("暫時讀不到房間內容，請稍後再試。")
+        flash(i18n.t("暫時讀不到房間內容，請稍後再試。"))
         return redirect(url_for("rooms"))
 
     room = data["room"]
@@ -547,7 +547,7 @@ def create_room_poll(room_id):
         return redirect(url_for("login"))
     if request.method == "POST":
         if not valid_csrf_token():
-            return room_error_redirect("表單已過期，請重新整理後再試。", "create_room_poll", room_id=room_id)
+            return room_error_redirect(i18n.t("表單已過期，請重新整理後再試。"), "create_room_poll", room_id=room_id)
         store_ids = request.form.getlist("store_id")
         try:
             df = load_restaurants()
@@ -570,13 +570,13 @@ def create_room_poll(room_id):
                 request.form.get("note", ""),
                 store_ids,
             )
-            flash("投票已發起。")
+            flash(i18n.t("投票已發起。"))
             return redirect(url_for("room_detail", room_id=room_id))
         except room_service.RoomError as error:
             flash(str(error))
         except sqlite3.Error:
             app.logger.exception("建立投票時無法存取資料庫")
-            flash("伺服器暫時無法建立投票，請稍後再試。")
+            flash(i18n.t("伺服器暫時無法建立投票，請稍後再試。"))
         return redirect(url_for("create_room_poll", room_id=room_id))
 
     try:
@@ -584,7 +584,7 @@ def create_room_poll(room_id):
             config.auth_database_path(), room_id, g.current_user["id"]
         )
         if data["room"]["host_id"] != g.current_user["id"]:
-            flash("只有主辦人可以建立投票。")
+            flash(i18n.t("只有主辦人可以建立投票。"))
             return redirect(url_for("room_detail", room_id=room_id))
     except room_service.RoomError as error:
         flash(str(error))
@@ -605,21 +605,21 @@ def create_room_poll(room_id):
 @app.route("/rooms/<int:room_id>/poll/<int:poll_id>/vote", methods=["POST"])
 def cast_room_vote(room_id, poll_id):
     if not g.current_user:
-        return jsonify(success=False, message="請先登入。"), 401
+        return jsonify(success=False, message=i18n.t("請先登入。")), 401
     if not valid_csrf_token():
-        return jsonify(success=False, message="表單已過期，請重新整理後再試。"), 400
+        return jsonify(success=False, message=i18n.t("表單已過期，請重新整理後再試。")), 400
     try:
         room_service.cast_vote(
             config.auth_database_path(), room_id, poll_id,
             request.form.get("option_id", type=int),
             g.current_user["id"], request.form.get("choice", ""),
         )
-        return jsonify(success=True, message="投票已更新。")
+        return jsonify(success=True, message=i18n.t("投票已更新。"))
     except room_service.RoomError as error:
         return jsonify(success=False, message=str(error)), 403
     except sqlite3.Error:
         app.logger.exception("寫入房間投票時無法存取資料庫")
-        return jsonify(success=False, message="暫時無法寫入投票。"), 500
+        return jsonify(success=False, message=i18n.t("暫時無法寫入投票。")), 500
 
 
 @app.route("/rooms/<int:room_id>/poll/<int:poll_id>/close", methods=["POST"])
@@ -627,17 +627,17 @@ def close_room_poll(room_id, poll_id):
     if not g.current_user:
         return redirect(url_for("login"))
     if not valid_csrf_token():
-        return room_error_redirect("表單已過期，請重新整理後再試。", "room_detail", room_id=room_id)
+        return room_error_redirect(i18n.t("表單已過期，請重新整理後再試。"), "room_detail", room_id=room_id)
     try:
         room_service.close_poll(
             config.auth_database_path(), room_id, poll_id, g.current_user["id"]
         )
-        flash("投票已終止。")
+        flash(i18n.t("投票已終止。"))
     except room_service.RoomError as error:
         flash(str(error))
     except sqlite3.Error:
         app.logger.exception("終止投票時無法存取資料庫")
-        flash("伺服器暫時無法終止投票，請稍後再試。")
+        flash(i18n.t("伺服器暫時無法終止投票，請稍後再試。"))
     return redirect(url_for("room_detail", room_id=room_id))
 
 
@@ -646,13 +646,13 @@ def set_room_poll_tie(room_id, poll_id):
     if not g.current_user:
         return redirect(url_for("login"))
     if not valid_csrf_token():
-        return room_error_redirect("表單已過期，請重新整理後再試。", "room_detail", room_id=room_id)
+        return room_error_redirect(i18n.t("表單已過期，請重新整理後再試。"), "room_detail", room_id=room_id)
     try:
         room_service.set_tie_winner(
             config.auth_database_path(), room_id, poll_id, g.current_user["id"],
             request.form.get("store_id", type=int),
         )
-        flash("已指定勝出店家。")
+        flash(i18n.t("已指定勝出店家。"))
     except room_service.RoomError as error:
         flash(str(error))
     return redirect(url_for("room_detail", room_id=room_id))
@@ -661,7 +661,7 @@ def set_room_poll_tie(room_id, poll_id):
 @app.route("/api/notifications")
 def api_notifications():
     if not g.current_user:
-        return jsonify(success=False, message="請先登入。"), 401
+        return jsonify(success=False, message=i18n.t("請先登入。")), 401
     try:
         notifications, unread = room_service.get_notifications(
             config.auth_database_path(), g.current_user["id"]
@@ -675,15 +675,15 @@ def api_notifications():
         return jsonify(success=True, unread=unread, notifications=notifications, chats=chats)
     except sqlite3.Error:
         app.logger.exception("讀取通知時無法存取資料庫")
-        return jsonify(success=False, message="暫時無法讀取通知。"), 500
+        return jsonify(success=False, message=i18n.t("暫時無法讀取通知。")), 500
 
 
 @app.route("/api/notifications/read", methods=["POST"])
 def mark_notifications_read():
     if not g.current_user:
-        return jsonify(success=False, message="請先登入。"), 401
+        return jsonify(success=False, message=i18n.t("請先登入。")), 401
     if not valid_csrf_token():
-        return jsonify(success=False, message="表單已過期，請重新整理後再試。"), 400
+        return jsonify(success=False, message=i18n.t("表單已過期，請重新整理後再試。")), 400
     try:
         room_service.mark_notifications_read(
             config.auth_database_path(), g.current_user["id"]
@@ -691,7 +691,7 @@ def mark_notifications_read():
         return jsonify(success=True, unread=0)
     except sqlite3.Error:
         app.logger.exception("更新通知已讀時無法存取資料庫")
-        return jsonify(success=False, message="暫時無法更新通知。"), 500
+        return jsonify(success=False, message=i18n.t("暫時無法更新通知。")), 500
 
 
 @app.route("/friends", methods=["GET", "POST"])
@@ -711,7 +711,7 @@ def friends():
     user_id = g.current_user["id"]
     if request.method == "POST":
         if not valid_csrf_token():
-            flash("表單已過期，請重新整理後再試。")
+            flash(i18n.t("表單已過期，請重新整理後再試。"))
             return redirect(url_for("friends", tab=tab))
         action = request.form.get("action", "")
         try:
@@ -719,7 +719,7 @@ def friends():
                 auth_service.send_friend_request(
                     config.auth_database_path(), user_id, request.form.get("friend_code", "")
                 )
-                flash("已送出好友邀請。")
+                flash(i18n.t("已送出好友邀請。"))
                 tab = "add"
             elif action in ("accept", "decline"):
                 request_id = request.form.get("request_id", type=int)
@@ -728,15 +728,15 @@ def friends():
                 auth_service.respond_to_friend_request(
                     config.auth_database_path(), request_id, user_id, action == "accept"
                 )
-                flash("已成為好友。" if action == "accept" else "已拒絕好友邀請。")
+                flash(i18n.t("已成為好友。") if action == "accept" else i18n.t("已拒絕好友邀請。"))
                 tab = "requests"
             else:
-                flash("無法辨識這個好友操作。")
+                flash(i18n.t("無法辨識這個好友操作。"))
         except auth_service.FriendActionError as error:
             flash(str(error))
         except sqlite3.Error:
             app.logger.exception("處理好友邀請時無法存取使用者資料庫")
-            flash("伺服器暫時無法處理好友操作，請稍後再試。")
+            flash(i18n.t("伺服器暫時無法處理好友操作，請稍後再試。"))
         return redirect(url_for("friends", tab=tab))
 
     query = request.args.get("q", "").strip()[:40] if tab == "add" else ""
@@ -752,7 +752,7 @@ def friends():
         ) if query else []
     except sqlite3.Error:
         app.logger.exception("讀取好友資料時無法存取使用者資料庫")
-        flash("暫時讀不到好友資料，請稍後再試。")
+        flash(i18n.t("暫時讀不到好友資料，請稍後再試。"))
         requests_list, friends_list, search_results = [], [], []
     # 好友對話的未讀數：{好友代碼: 幾則}，好友列表每一列的 💬 旁邊會顯示。
     # 分開 try：就算讀不到未讀數，好友列表也照常顯示
@@ -782,14 +782,14 @@ def friends():
 @app.route("/api/presence", methods=["POST"])
 def api_presence():
     if not g.current_user:
-        return jsonify(success=False, message="請先登入。"), 401
+        return jsonify(success=False, message=i18n.t("請先登入。")), 401
     if not valid_csrf_token():
-        return jsonify(success=False, message="表單已過期，請重新整理後再試。"), 400
+        return jsonify(success=False, message=i18n.t("表單已過期，請重新整理後再試。")), 400
     try:
         auth_service.record_presence(config.auth_database_path(), g.current_user["id"])
     except sqlite3.Error:
         app.logger.exception("更新在線狀態時無法存取使用者資料庫")
-        return jsonify(success=False, message="暫時無法更新在線狀態。"), 500
+        return jsonify(success=False, message=i18n.t("暫時無法更新在線狀態。")), 500
     response = jsonify(success=True)
     response.headers["Cache-Control"] = "no-store"
     return response
@@ -811,7 +811,7 @@ def no_store_json(status=200, **data):
 @app.route("/api/chat/shops")
 def api_chat_shops():
     if not g.current_user:
-        return no_store_json(401, success=False, message="請先登入。")
+        return no_store_json(401, success=False, message=i18n.t("請先登入。"))
     try:
         df = load_restaurants()
         shops = [
@@ -820,7 +820,7 @@ def api_chat_shops():
         ]
     except Exception:
         app.logger.exception("讀取推薦店家清單失敗")
-        return no_store_json(500, success=False, message="暫時讀不到店家資料。")
+        return no_store_json(500, success=False, message=i18n.t("暫時讀不到店家資料。"))
     return no_store_json(success=True, shops=shops)
 
 
@@ -830,7 +830,7 @@ def chat_shop_name(shop_id):
         df = load_restaurants()
     except Exception:
         app.logger.exception("推薦店家時讀不到店家資料")
-        raise chat_service.ChatError("暫時讀不到店家資料，請稍後再試。")
+        raise chat_service.ChatError(i18n.t("暫時讀不到店家資料，請稍後再試。"))
     row = df[pd.to_numeric(df["shop_id"], errors="coerce") == shop_id]
     return None if row.empty else str(row.iloc[0]["name"])
 
@@ -838,19 +838,19 @@ def chat_shop_name(shop_id):
 @app.route("/api/chat/<friend_code>", methods=["GET", "POST"])
 def api_chat(friend_code):
     if not g.current_user:
-        return no_store_json(401, success=False, message="請先登入。")
+        return no_store_json(401, success=False, message=i18n.t("請先登入。"))
     user_id = g.current_user["id"]
     try:
         if request.method == "POST":
             if not valid_csrf_token():
-                return no_store_json(400, success=False, message="表單已過期，請重新整理後再試。")
+                return no_store_json(400, success=False, message=i18n.t("表單已過期，請重新整理後再試。"))
             message_key = request.form.get("message_key", "")
             shop_id, shop_name = None, None
             if message_key == chat_service.RECOMMEND_SHOP_KEY:
                 shop_id = request.form.get("shop_id", type=int)
                 shop_name = chat_shop_name(shop_id) if shop_id is not None else None
                 if shop_name is None:
-                    raise chat_service.ChatError("找不到這間店，請重新選擇。")
+                    raise chat_service.ChatError(i18n.t("找不到這間店，請重新選擇。"))
             sent = chat_service.send_message(
                 config.auth_database_path(), user_id, friend_code,
                 message_key, shop_id, shop_name,
@@ -866,7 +866,7 @@ def api_chat(friend_code):
         return no_store_json(400, success=False, message=str(error))
     except sqlite3.Error:
         app.logger.exception("好友對話無法存取使用者資料庫")
-        return no_store_json(500, success=False, message="伺服器暫時無法處理訊息，請稍後再試。")
+        return no_store_json(500, success=False, message=i18n.t("伺服器暫時無法處理訊息，請稍後再試。"))
 
 
 # ------------------------------------------------------------------
@@ -1342,13 +1342,13 @@ def report_page(template, status=200, **extra):
 def handle_report(template, submit, **extra):
     """三種回報共用的 POST 流程：CSRF → report_service 驗證並存檔 → 成功就回到來源頁。"""
     if not valid_csrf_token():
-        flash("表單已過期，請重新整理後再試。")
+        flash(i18n.t("表單已過期，請重新整理後再試。"))
         return report_page(template, 400, **extra)
     try:
         ok, message = submit(request.form, report_context())
     except Exception:
         app.logger.exception("儲存回報失敗")
-        ok, message = False, "目前無法儲存回報，請稍後再試"
+        ok, message = False, i18n.t("目前無法儲存回報，請稍後再試")
     flash(message)
     if not ok:
         return report_page(template, 400, **extra)
@@ -1371,7 +1371,7 @@ def report_shop(shop_id):
         df = load_restaurants()
     except Exception:
         return render_template("message.html", label="Report",
-                               message="暫時讀不到店家資料，請檢查網路連線後重新整理頁面。")
+                               message=i18n.t("暫時讀不到店家資料，請檢查網路連線後重新整理頁面。"))
     row = df[df["shop_id"] == shop_id]
     if row.empty:
         abort(404)

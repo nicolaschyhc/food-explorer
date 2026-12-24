@@ -8,8 +8,10 @@
 import json
 import os
 import re
+import sqlite3
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -21,11 +23,13 @@ import pandas as pd  # noqa: E402
 
 import app as food_app  # noqa: E402
 import auth_service  # noqa: E402
+import chat_service  # noqa: E402
 import i18n  # noqa: E402
 import places_api  # noqa: E402
 import recommend  # noqa: E402
 import report_service  # noqa: E402
 import report_store  # noqa: E402
+import room_service  # noqa: E402
 import utils  # noqa: E402
 from time_utils import now_utc, utc_text  # noqa: E402
 
@@ -509,3 +513,399 @@ class MarkupPlaceholderTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SocialLanguageTests(unittest.TestCase):
+    """階段 3a：帳號、好友、聊天、房間的訊息在英文模式是英文；資料庫存的東西不受語言影響。"""
+
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.db = os.path.join(self.temp_dir.name, "users.sqlite3")
+        auth_service.init_db(self.db)
+        room_service.init_db(self.db)
+        chat_service.init_db(self.db)
+        self.alice = auth_service.register_user(self.db, "alice", "小艾", "safePass123")
+        self.bob = auth_service.register_user(self.db, "bob", "小柏", "safePass123")
+        auth_service.send_friend_request(self.db, self.alice["id"], self.bob["friend_code"])
+        request_id = auth_service.get_friend_requests(self.db, self.bob["id"])[0]["id"]
+        auth_service.respond_to_friend_request(self.db, request_id, self.bob["id"], True)
+
+    def tearDown(self):
+        self.temp_dir.cleanup()
+
+    def error_text(self, error_class, func, *args):
+        with self.assertRaises(error_class) as caught:
+            func(*args)
+        return str(caught.exception)
+
+    def test_service_errors_follow_language(self):
+        with in_lang("en"):
+            self.assertEqual(
+                self.error_text(auth_service.AuthValidationError, auth_service.validate_registration, "a b", "x", "safePass123"),
+                "Username must be 2–20 characters with no spaces.")
+            self.assertEqual(
+                self.error_text(auth_service.FriendActionError, auth_service.send_friend_request, self.db, self.alice["id"], self.alice["friend_code"]),
+                "You can't add yourself as a friend.")
+            self.assertEqual(
+                self.error_text(room_service.RoomError, room_service.create_room, self.db, self.alice["id"], ""),
+                "Please enter a group name.")
+        with in_lang("zh-Hant"):
+            self.assertEqual(
+                self.error_text(room_service.RoomError, room_service.create_room, self.db, self.alice["id"], ""),
+                "請輸入房間名稱。")
+
+    def test_chat_message_shown_in_readers_language(self):
+        chat_service.send_message(self.db, self.alice["id"], self.bob["friend_code"], "invite_meal")
+        with in_lang("en"):
+            _, messages = chat_service.get_conversation(self.db, self.bob["id"], self.alice["friend_code"])
+        self.assertEqual(messages[-1]["text"], "Want to grab a meal?")
+        with in_lang("zh-Hant"):
+            _, messages = chat_service.get_conversation(self.db, self.alice["id"], self.bob["friend_code"])
+        self.assertEqual(messages[-1]["text"], "要一起吃飯嗎？")
+        # 資料庫只存代號，沒有存任何一種語言的句子
+        connection = sqlite3.connect(self.db)
+        stored = connection.execute("SELECT message_key FROM friend_messages").fetchone()[0]
+        connection.close()
+        self.assertEqual(stored, "invite_meal")
+
+    def test_notification_built_when_read(self):
+        room_id = room_service.create_room(self.db, self.alice["id"], "午餐團")
+        room_service.invite_friend(self.db, room_id, self.alice["id"], self.bob["friend_code"])
+        with in_lang("en"):
+            items, unread = room_service.get_notifications(self.db, self.bob["id"])
+        self.assertEqual(unread, 1)
+        self.assertEqual(items[0]["message"], "You're invited to join 午餐團")   # 房間名稱不翻
+        self.assertNotIn("room_name", items[0])
+        with in_lang("zh-Hant"):
+            items, _ = room_service.get_notifications(self.db, self.bob["id"])
+        self.assertEqual(items[0]["message"], "午餐團 收到一則房間邀請")
+
+    def test_old_notification_falls_back_to_stored_text(self):
+        connection = sqlite3.connect(self.db)
+        connection.execute(
+            "INSERT INTO notifications (user_id, type, message) VALUES (?, 'poll_closed', ?)",
+            (self.bob["id"], "舊房間 的投票已結束"),
+        )
+        connection.commit()
+        connection.close()
+        with in_lang("en"):
+            items, _ = room_service.get_notifications(self.db, self.bob["id"])
+        self.assertEqual(items[0]["message"], "舊房間 的投票已結束")
+
+    def test_api_message_in_english(self):
+        food_app.app.config.update(TESTING=True, SECRET_KEY="test-secret")
+        client = food_app.app.test_client()
+        client.set_cookie("lang", "en")
+        response = client.get("/api/notifications")   # 沒登入
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.get_json()["message"], "Please log in first.")
+
+
+class AccountPagesEnglishTests(unittest.TestCase):
+    """階段 3b：登入、註冊、個人資料頁在英文模式沒有中文。"""
+
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.database_path = os.path.join(self.temp_dir.name, "users.sqlite3")
+        self.database_path_patch = patch("app.config.auth_database_path", return_value=self.database_path)
+        self.database_path_patch.start()
+        auth_service.init_db(self.database_path)
+        food_app.app.config.update(TESTING=True, SECRET_KEY="test-secret")
+        self.client = food_app.app.test_client()
+
+    def tearDown(self):
+        self.database_path_patch.stop()
+        self.temp_dir.cleanup()
+
+    def chinese_in(self, html):
+        html = re.sub(r"<script>window\.I18N = .*?</script>", "", html, flags=re.S)
+        return re.findall(r"[\u4e00-\u9fff]+", html.replace("語言 Language", ""))
+
+    def page(self, path):
+        """拿掉 window.I18N 字典（裡面本來就有英文和中文），剩下的才是畫面上的東西。"""
+        html = self.client.get(path).get_data(as_text=True)
+        return re.sub(r"<script>window\.I18N = .*?</script>", "", html, flags=re.S)
+
+    def log_in(self, display_name):
+        user = auth_service.register_user(self.database_path, "tester", display_name, "safePass123")
+        with self.client.session_transaction() as browser_session:
+            browser_session["user_id"] = user["id"]
+
+    def test_login_and_register_in_english(self):
+        self.client.set_cookie("lang", "en")
+        login = self.page("/login")
+        self.assertIn('placeholder="Username"', login)
+        self.assertIn('aria-label="Show password"', login)
+        self.assertEqual(self.chinese_in(login), [])
+        register = self.page("/register")
+        self.assertIn("At least 8 characters, with letters and numbers", register)
+        self.assertIn('placeholder="Confirm password"', register)
+        self.assertEqual(self.chinese_in(register), [])
+
+    def test_login_error_in_english(self):
+        self.client.set_cookie("lang", "en")
+        with self.client.session_transaction() as browser_session:
+            browser_session["_csrf_token"] = "token"
+        response = self.client.post(
+            "/login", data={"csrf_token": "token", "username": "nobody", "password": "wrongPass1"},
+            headers={"X-Requested-With": "XMLHttpRequest"},
+        )
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.get_json()["message"], "Incorrect username or password.")
+
+    def test_profile_in_english(self):
+        self.log_in("Tester")   # 顯示名稱用英文，才檢查得出畫面上有沒有中文
+        self.client.set_cookie("lang", "en")
+        html = self.page("/profile")
+        for english in ("Change display name", "Save password", "My friends", "<strong>0 friends</strong>", "Log out"):
+            self.assertIn(english, html)
+        self.assertEqual(self.chinese_in(html), [])
+
+    def test_profile_in_chinese(self):
+        self.log_in("測試同學")
+        html = self.page("/profile")
+        self.assertIn("好友 <strong>0 人</strong>", html)
+        self.assertIn("變更顯示名稱", html)
+
+
+class FriendsPageEnglishTests(unittest.TestCase):
+    """階段 3c：好友頁（含對話框、通知）在英文模式沒有中文；顯示名稱不翻。"""
+
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.database_path = os.path.join(self.temp_dir.name, "users.sqlite3")
+        self.database_path_patch = patch("app.config.auth_database_path", return_value=self.database_path)
+        self.database_path_patch.start()
+        auth_service.init_db(self.database_path)
+        room_service.init_db(self.database_path)
+        chat_service.init_db(self.database_path)
+        food_app.app.config.update(TESTING=True, SECRET_KEY="test-secret")
+        self.client = food_app.app.test_client()
+        db = self.database_path
+        self.alice = auth_service.register_user(db, "alice", "Alice", "safePass123")
+        self.bob = auth_service.register_user(db, "bob", "Bob", "safePass123")
+        self.carol = auth_service.register_user(db, "carol", "Carol", "safePass123")
+        auth_service.send_friend_request(db, self.alice["id"], self.bob["friend_code"])
+        request_id = auth_service.get_friend_requests(db, self.bob["id"])[0]["id"]
+        auth_service.respond_to_friend_request(db, request_id, self.bob["id"], True)
+        auth_service.send_friend_request(db, self.carol["id"], self.alice["friend_code"])   # 待處理的邀請
+        chat_service.send_message(db, self.bob["id"], self.alice["friend_code"], "invite_meal")
+        with self.client.session_transaction() as browser_session:
+            browser_session["user_id"] = self.alice["id"]
+
+    def tearDown(self):
+        self.database_path_patch.stop()
+        self.temp_dir.cleanup()
+
+    def chinese_in(self, html):
+        html = re.sub(r"<script>window\.I18N = .*?</script>", "", html, flags=re.S)
+        return re.findall(r"[\u4e00-\u9fff]+", html.replace("語言 Language", ""))
+
+    def test_friend_tabs_in_english(self):
+        self.client.set_cookie("lang", "en")
+        expected = {
+            "list": ("Messages", "Group chat", "Offline", 'aria-label="Chat with Bob, 1 unread"',
+                     "Want to grab a meal?", "Recommend a place…", "No messages yet"),
+            "requests": ('aria-label="Accept friend request from Carol"', "Decline"),
+            "add": ("Search by friend code or part of a display name.", 'placeholder="Friend code or display name"'),
+        }
+        for tab, words in expected.items():
+            html = self.client.get(f"/friends?tab={tab}").get_data(as_text=True)
+            html = re.sub(r"<script>window\.I18N = .*?</script>", "", html, flags=re.S)   # 字典裡本來就有英文，先拿掉
+            for english in words:
+                self.assertIn(english, html, f"tab={tab}")
+            self.assertEqual(self.chinese_in(html), [], f"tab={tab}")
+
+    def test_friend_list_in_chinese(self):
+        html = self.client.get("/friends?tab=list").get_data(as_text=True)
+        for chinese in ("好友私訊", "離線", 'aria-label="和 Bob 對話，1 則未讀"', "要一起吃飯嗎？", "推薦一間店…"):
+            self.assertIn(chinese, html)
+
+
+class RoomPagesEnglishTests(unittest.TestCase):
+    """階段 3d：群組（房間）列表、房間內頁、發起投票頁在英文模式沒有中文；房間名稱、店名不翻。"""
+
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        db = self.database_path = os.path.join(self.temp_dir.name, "users.sqlite3")
+        self.patches = [patch("app.config.auth_database_path", return_value=db),
+                        patch("app.load_restaurants", return_value=FAKE_SHOPS.copy())]
+        for p in self.patches:
+            p.start()
+        auth_service.init_db(db)
+        room_service.init_db(db)
+        chat_service.init_db(db)
+        food_app.app.config.update(TESTING=True, SECRET_KEY="test-secret")
+        self.client = food_app.app.test_client()
+        self.alice = auth_service.register_user(db, "alice", "Alice", "safePass123")
+        self.bob = auth_service.register_user(db, "bob", "Bob", "safePass123")
+        auth_service.send_friend_request(db, self.alice["id"], self.bob["friend_code"])
+        request_id = auth_service.get_friend_requests(db, self.bob["id"])[0]["id"]
+        auth_service.respond_to_friend_request(db, request_id, self.bob["id"], True)
+        self.room_id = room_service.create_room(db, self.alice["id"], "Lunch Club")
+        room_service.create_poll(db, self.room_id, self.alice["id"], "Friday lunch", "12:00", "", [1, 2])
+        room_service.invite_friend(db, self.room_id, self.alice["id"], self.bob["friend_code"])
+        self.client.set_cookie("lang", "en")
+
+    def tearDown(self):
+        for p in self.patches:
+            p.stop()
+        self.temp_dir.cleanup()
+
+    def log_in(self, user):
+        with self.client.session_transaction() as browser_session:
+            browser_session["user_id"] = user["id"]
+
+    def page(self, path):
+        html = self.client.get(path).get_data(as_text=True)
+        return re.sub(r"<script>window\.I18N = .*?</script>", "", html, flags=re.S)
+
+    def chinese_in(self, html):
+        return re.findall(r"[\u4e00-\u9fff]+", html.replace("語言 Language", ""))
+
+    def test_room_list_in_english(self):
+        self.log_in(self.bob)   # Bob 有一個待處理的房間邀請
+        html = self.page("/rooms")
+        for english in ("Group invites", "Alice invited you", "Accept", "Decline", "New group", "e.g. Wednesday lunch"):
+            self.assertIn(english, html)
+        self.assertEqual(self.chinese_in(html), [])
+        self.log_in(self.alice)
+        html = self.page("/rooms")
+        self.assertIn("1/20 member", html)
+        self.assertIn("Voting", html)
+        self.assertEqual(self.chinese_in(html), [])
+
+    def test_room_detail_in_english(self):
+        self.log_in(self.alice)
+        html = self.page(f"/rooms/{self.room_id}")
+        for english in ("Members", "1/20", "Start a poll", "Invite friends", "Active", "Meal at 12:00",
+                        "0/1 voted", "Taiwanese / Bento", "Yes 0", "No 0", ">Yes</button>", ">No</button>",
+                        "End poll", "Delete group"):
+            self.assertIn(english, html)
+        self.assertEqual(self.chinese_in(html), [])
+
+    def test_poll_create_in_english(self):
+        self.log_in(self.alice)
+        html = self.page(f"/rooms/{self.room_id}/poll/create")
+        for english in ("Options (1 to 10 places)", "Meal time (optional)", "Taiwanese, Bento", "View details for Test Bento"):
+            self.assertIn(english, html)
+        self.assertEqual(self.chinese_in(html), [])
+
+    def test_room_detail_in_chinese(self):
+        self.client.set_cookie("lang", "zh-Hant")
+        self.log_in(self.alice)
+        html = self.page(f"/rooms/{self.room_id}")
+        for chinese in ("成員", "1/20 人", "用餐 12:00", "已投票 0/1 人", "附議 0", ">附議</button>", ">拒絕</button>"):
+            self.assertIn(chinese, html)
+        self.assertNotIn("覆議", html)
+
+
+class ReportMessageLanguageTests(unittest.TestCase):
+    """階段 4a：回報表單的驗證、限頻、成功訊息在英文模式是英文；資料庫存的選項值維持中文。"""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        os.environ["REPORTS_DB_PATH"] = os.path.join(self.tmp.name, "reports.db")
+        report_store.init_db()
+
+    def tearDown(self):
+        del os.environ["REPORTS_DB_PATH"]
+        self.tmp.cleanup()
+
+    def form(self, **fields):
+        data = {"form_token": report_service.make_form_token(time.time() - 60), "website": ""}
+        data.update(fields)
+        return data
+
+    def ctx(self):
+        return {"device_id": "device-en", "user_id": None, "page_url": "/info", "user_agent": "test"}
+
+    def test_validation_in_english(self):
+        with in_lang("en"):
+            self.assertEqual(report_service.submit_bug(self.form(bug_type="亂填"), self.ctx()),
+                             (False, "Please choose a problem type"))
+            self.assertEqual(report_service.submit_bug(self.form(bug_type="畫面跑版", description="壞了"), self.ctx()),
+                             (False, "Description needs 10–500 characters (currently 2)"))
+            ok, message = report_service.submit_new_shop(self.form(shop_name="", place="x"), self.ctx())
+            self.assertEqual(message, "Place name is required and can be at most 50 characters")
+        with in_lang("zh-Hant"):
+            ok, message = report_service.submit_bug(self.form(bug_type="畫面跑版", description="壞了"), self.ctx())
+            self.assertEqual(message, "問題描述需要 10～500 字（目前 2 字）")
+            # 選填的聯絡方式太長：只說不能超過，不能說「必填」
+            long_contact = self.form(bug_type="畫面跑版", description="骰子頁的按鈕按了沒有反應", contact="x" * 101)
+            self.assertEqual(report_service.submit_bug(long_contact, self.ctx())[1], "聯絡方式不能超過 100 字")
+        with in_lang("en"):
+            self.assertEqual(report_service.submit_bug(long_contact, self.ctx())[1],
+                             "Contact can be at most 100 characters")
+
+    def test_success_and_limit_in_english(self):
+        with in_lang("en"):
+            ok, message = report_service.submit_shop_fix(1, self.form(field="價位", suggestion="漲到 120 元"), self.ctx())
+            self.assertTrue(ok)
+            self.assertEqual(message, "Thanks, we got your report! We'll update the info after checking it.")
+            ok, message = report_service.submit_shop_fix(1, self.form(field="價位", suggestion="漲到 130 元"), self.ctx())
+            self.assertFalse(ok)
+            self.assertIn("You already reported “Price” for this place in the last 24 hours", message)
+            # 機器人（honeypot 有填）看到一樣的成功句子
+            bot = self.form(field="價位", suggestion="漲到 120 元", website="spam")
+            self.assertEqual(report_service.submit_shop_fix(1, bot, self.ctx())[1],
+                             "Thanks, we got your report! We'll update the info after checking it.")
+        # 存進資料庫的「哪裡不對」還是中文（後台和程式判斷用）
+        connection = sqlite3.connect(os.environ["REPORTS_DB_PATH"])
+        try:
+            stored = connection.execute("SELECT field FROM feedback_reports").fetchall()
+        finally:
+            connection.close()
+        self.assertEqual(stored, [("價位",)])
+
+
+class ReportPagesEnglishTests(unittest.TestCase):
+    """階段 4b：三個回報頁在英文模式沒有中文（選項的 value 除外）；離線頁中英並列。"""
+
+    def setUp(self):
+        self.patch = patch("app.load_restaurants", return_value=FAKE_SHOPS.copy())
+        self.patch.start()
+        food_app.app.config.update(TESTING=True, SECRET_KEY="test-secret")
+        self.client = food_app.app.test_client()
+
+    def tearDown(self):
+        self.patch.stop()
+
+    def page(self, path):
+        html = self.client.get(path).get_data(as_text=True)
+        return re.sub(r"<script>window\.I18N = .*?</script>", "", html, flags=re.S)
+
+    def chinese_in(self, html):
+        """畫面上剩下的中文：選單的 value 是中文（資料庫用），畫面上看不到，所以先拿掉。"""
+        html = re.sub(r'value="[^"]*"', "", html)
+        return re.findall(r"[\u4e00-\u9fff]+", html.replace("語言 Language", ""))
+
+    def test_report_pages_in_english(self):
+        self.client.set_cookie("lang", "en")
+        expected = {
+            "/report/bug?page=/info": ("Problem type", '<option value="畫面跑版" >Layout looks broken</option>',
+                                      "Description (10–500 characters)", "From page: /info",
+                                      "We don&#39;t record your location or IP.", "Know a place we haven&#39;t listed?"),
+            "/report/shop/1": ("What&#39;s wrong", '<option value="營業時間" >Hours</option>', "Current info",
+                               "Price: NT$80–120", "Mon–Fri 11:00-20:00", "← Back to place"),
+            "/report/new-shop": ("Place name", "Category (optional)", "e.g. bento, noodles, drinks"),
+        }
+        for path, words in expected.items():
+            html = self.page(path)
+            for english in words:
+                self.assertIn(english, html, path)
+            self.assertEqual(self.chinese_in(html), [], path)
+
+    def test_report_page_in_chinese(self):
+        html = self.page("/report/shop/1")
+        for chinese in ("哪裡不對", '<option value="營業時間" >營業時間</option>', "目前資料", "一～五 11:00-20:00"):
+            self.assertIn(chinese, html)
+
+    def test_offline_page_is_bilingual(self):
+        # 不管 cookie 是什麼語言，中英文都在（service worker 存下來後不會跟著切換）
+        for lang in ("zh-Hant", "en"):
+            self.client.set_cookie("lang", lang)
+            html = self.page("/offline")
+            self.assertIn("暫時連不上網站", html)
+            self.assertIn("Can&#39;t reach the site", html)
+            self.assertIn('lang="en"', html)

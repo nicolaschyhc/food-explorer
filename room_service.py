@@ -2,6 +2,8 @@
 import sqlite3
 from pathlib import Path
 
+from i18n import t   # 翻譯：錯誤訊息在網頁請求裡會變成使用者選的語言
+
 
 class RoomError(ValueError):
     """房間操作不符合權限或資料規則。"""
@@ -111,9 +113,9 @@ def _member_count(connection, room_id):
 def create_room(database_path, host_id, name):
     name = (name or "").strip()
     if not name:
-        raise RoomError("請輸入房間名稱。")
+        raise RoomError(t("請輸入房間名稱。"))
     if len(name) > 30:
-        raise RoomError("房間名稱最多 30 字。")
+        raise RoomError(t("房間名稱最多 30 字。"))
     connection = _connect(database_path)
     try:
         connection.execute("BEGIN IMMEDIATE")
@@ -174,9 +176,9 @@ def get_room(database_path, room_id, user_id):
     try:
         room = _room(connection, room_id)
         if room is None:
-            raise RoomError("找不到這個房間。")
+            raise RoomError(t("找不到這個房間。"))
         if not _is_member(connection, room_id, user_id):
-            raise RoomError("你不是這個房間的成員。")
+            raise RoomError(t("你不是這個房間的成員。"))
         members = connection.execute(
             """
             SELECT u.id, u.display_name, u.friend_code
@@ -211,7 +213,7 @@ def dissolve_room(database_path, room_id, host_id):
     try:
         room = _room(connection, room_id)
         if room is None or room["host_id"] != host_id:
-            raise RoomError("只有主辦人可以解散房間。")
+            raise RoomError(t("只有主辦人可以解散房間。"))
         connection.execute("DELETE FROM rooms WHERE id = ?", (room_id,))
         connection.commit()
     except Exception:
@@ -226,9 +228,9 @@ def leave_room(database_path, room_id, user_id):
     try:
         room = _room(connection, room_id)
         if room is None:
-            raise RoomError("找不到這個房間。")
+            raise RoomError(t("找不到這個房間。"))
         if room["host_id"] == user_id:
-            raise RoomError("主辦人只能解散房間，不能離開。")
+            raise RoomError(t("主辦人只能解散房間，不能離開。"))
         connection.execute(
             "DELETE FROM room_members WHERE room_id = ? AND user_id = ?",
             (room_id, user_id),
@@ -244,15 +246,15 @@ def invite_friend(database_path, room_id, host_id, friend_code):
         connection.execute("BEGIN IMMEDIATE")
         room = _room(connection, room_id)
         if room is None:
-            raise RoomError("找不到這個房間。")
+            raise RoomError(t("找不到這個房間。"))
         if room["host_id"] != host_id:
-            raise RoomError("只有主辦人可以邀請好友。")
+            raise RoomError(t("只有主辦人可以邀請好友。"))
         invitee = connection.execute(
             "SELECT id FROM users WHERE friend_code = ? COLLATE NOCASE",
             ((friend_code or "").strip().upper(),),
         ).fetchone()
         if invitee is None:
-            raise RoomError("找不到這個好友代碼。")
+            raise RoomError(t("找不到這個好友代碼。"))
         invitee_id = invitee["id"]
         user_a_id, user_b_id = sorted((host_id, invitee_id))
         friendship = connection.execute(
@@ -260,18 +262,18 @@ def invite_friend(database_path, room_id, host_id, friend_code):
             (user_a_id, user_b_id),
         ).fetchone()
         if friendship is None:
-            raise RoomError("只能邀請已經是好友的帳號。")
+            raise RoomError(t("只能邀請已經是好友的帳號。"))
         if _is_member(connection, room_id, invitee_id):
-            raise RoomError("對方已經是房間成員。")
+            raise RoomError(t("對方已經是房間成員。"))
         pending = connection.execute(
             "SELECT 1 FROM room_invites "
             "WHERE room_id = ? AND invitee_id = ? AND status = 'pending'",
             (room_id, invitee_id),
         ).fetchone()
         if pending:
-            raise RoomError("已經邀請過對方了。")
+            raise RoomError(t("已經邀請過對方了。"))
         if _member_count(connection, room_id) >= 20:
-            raise RoomError("房間已滿。")
+            raise RoomError(t("房間已滿。"))
         cursor = connection.execute(
             "INSERT INTO room_invites (room_id, invitee_id, status) "
             "VALUES (?, ?, 'pending')",
@@ -301,11 +303,11 @@ def respond_room_invite(database_path, invite_id, user_id, accept):
             (invite_id, user_id),
         ).fetchone()
         if invite is None:
-            raise RoomError("找不到這筆待處理的房間邀請。")
+            raise RoomError(t("找不到這筆待處理的房間邀請。"))
         room_id = invite["room_id"]
         room = _room(connection, room_id)
         if room is None:
-            raise RoomError("這個房間已不存在。")
+            raise RoomError(t("這個房間已不存在。"))
         if accept:
             if _member_count(connection, room_id) >= 20:
                 connection.execute(
@@ -315,7 +317,7 @@ def respond_room_invite(database_path, invite_id, user_id, accept):
                     (invite_id,),
                 )
                 connection.commit()
-                raise RoomError("房間已滿")
+                raise RoomError(t("房間已滿"))
             connection.execute(
                 "INSERT INTO room_members (room_id, user_id) VALUES (?, ?) "
                 "ON CONFLICT(room_id, user_id) DO NOTHING",
@@ -341,7 +343,7 @@ def respond_room_invite(database_path, invite_id, user_id, accept):
 def create_poll(database_path, room_id, host_id, title, meal_time, note, store_ids):
     title = (title or "").strip()
     if not title:
-        raise RoomError("請輸入投票標題。")
+        raise RoomError(t("請輸入投票標題。"))
     unique_ids = []
     for value in store_ids:
         try:
@@ -351,21 +353,21 @@ def create_poll(database_path, room_id, host_id, title, meal_time, note, store_i
         if store_id not in unique_ids:
             unique_ids.append(store_id)
     if not 1 <= len(unique_ids) <= 10:
-        raise RoomError("候選店家需為 1 到 10 間。")
+        raise RoomError(t("候選店家需為 1 到 10 間。"))
     connection = _connect(database_path)
     try:
         connection.execute("BEGIN IMMEDIATE")
         room = _room(connection, room_id)
         if room is None:
-            raise RoomError("找不到這個房間。")
+            raise RoomError(t("找不到這個房間。"))
         if room["host_id"] != host_id:
-            raise RoomError("只有主辦人可以建立投票。")
+            raise RoomError(t("只有主辦人可以建立投票。"))
         active = connection.execute(
             "SELECT 1 FROM polls WHERE room_id = ? AND status = 'active'",
             (room_id,),
         ).fetchone()
         if active:
-            raise RoomError("這個房間已有進行中的投票。")
+            raise RoomError(t("這個房間已有進行中的投票。"))
         cursor = connection.execute(
             "INSERT INTO polls (room_id, title, meal_time, note, status) "
             "VALUES (?, ?, ?, ?, 'active')",
@@ -401,7 +403,7 @@ def get_room_polls(database_path, room_id, user_id):
     connection = _connect(database_path)
     try:
         if not _is_member(connection, room_id, user_id):
-            raise RoomError("你不是這個房間的成員。")
+            raise RoomError(t("你不是這個房間的成員。"))
         polls = connection.execute(
             "SELECT * FROM polls WHERE room_id = ? ORDER BY created_at DESC, id DESC",
             (room_id,),
@@ -454,26 +456,26 @@ def get_room_polls(database_path, room_id, user_id):
 
 def cast_vote(database_path, room_id, poll_id, option_id, user_id, choice):
     if choice not in ("approve", "reject"):
-        raise RoomError("請選擇覆議或拒絕。")
+        raise RoomError(t("請選擇附議或拒絕。"))
     connection = _connect(database_path)
     try:
         connection.execute("BEGIN IMMEDIATE")
         if not _is_member(connection, room_id, user_id):
-            raise RoomError("你不是這個房間的成員。")
+            raise RoomError(t("你不是這個房間的成員。"))
         poll = connection.execute(
             "SELECT * FROM polls WHERE id = ? AND room_id = ?",
             (poll_id, room_id),
         ).fetchone()
         if poll is None:
-            raise RoomError("找不到這個投票。")
+            raise RoomError(t("找不到這個投票。"))
         if poll["status"] != "active":
-            raise RoomError("投票已結束，不能再修改。")
+            raise RoomError(t("投票已結束，不能再修改。"))
         option = connection.execute(
             "SELECT id FROM poll_options WHERE id = ? AND poll_id = ?",
             (option_id, poll_id),
         ).fetchone()
         if option is None:
-            raise RoomError("找不到這個候選店家。")
+            raise RoomError(t("找不到這個候選店家。"))
         connection.execute(
             "INSERT INTO votes (option_id, user_id, choice) VALUES (?, ?, ?) "
             "ON CONFLICT(option_id, user_id) "
@@ -495,15 +497,15 @@ def close_poll(database_path, room_id, poll_id, host_id):
         connection.execute("BEGIN IMMEDIATE")
         room = _room(connection, room_id)
         if room is None or room["host_id"] != host_id:
-            raise RoomError("只有主辦人可以終止投票。")
+            raise RoomError(t("只有主辦人可以終止投票。"))
         poll = connection.execute(
             "SELECT * FROM polls WHERE id = ? AND room_id = ?",
             (poll_id, room_id),
         ).fetchone()
         if poll is None:
-            raise RoomError("找不到這個投票。")
+            raise RoomError(t("找不到這個投票。"))
         if poll["status"] != "active":
-            raise RoomError("投票已經結束。")
+            raise RoomError(t("投票已經結束。"))
         options = connection.execute(
             "SELECT o.id, o.store_id, "
             "SUM(CASE WHEN m.user_id IS NOT NULL AND v.choice = 'approve' THEN 1 ELSE 0 END) AS approve_count, "
@@ -550,19 +552,19 @@ def set_tie_winner(database_path, room_id, poll_id, host_id, store_id):
     try:
         room = _room(connection, room_id)
         if room is None or room["host_id"] != host_id:
-            raise RoomError("只有主辦人可以指定並列勝出店家。")
+            raise RoomError(t("只有主辦人可以指定並列勝出店家。"))
         poll = connection.execute(
             "SELECT * FROM polls WHERE id = ? AND room_id = ? AND status = 'closed'",
             (poll_id, room_id),
         ).fetchone()
         if poll is None:
-            raise RoomError("只有已結束的投票可以指定勝出店家。")
+            raise RoomError(t("只有已結束的投票可以指定勝出店家。"))
         option = connection.execute(
             "SELECT 1 FROM poll_options WHERE poll_id = ? AND store_id = ?",
             (poll_id, store_id),
         ).fetchone()
         if option is None:
-            raise RoomError("這間店不是候選店家。")
+            raise RoomError(t("這間店不是候選店家。"))
         connection.execute(
             "UPDATE polls SET winner_store_id = ? WHERE id = ?",
             (store_id, poll_id),
@@ -575,10 +577,15 @@ def set_tie_winner(database_path, room_id, poll_id, host_id, store_id):
 def get_notifications(database_path, user_id, limit=50):
     connection = _connect(database_path)
     try:
+        # LEFT JOIN：順便查出房間名稱和投票標題，顯示時才組成句子（見 notification_text）
         rows = connection.execute(
-            "SELECT id, type, room_id, poll_id, message, read_at, created_at "
-            "FROM notifications WHERE user_id = ? "
-            "ORDER BY created_at DESC, id DESC LIMIT ?",
+            "SELECT n.id, n.type, n.room_id, n.poll_id, n.message, n.read_at, n.created_at, "
+            "r.name AS room_name, p.title AS poll_title "
+            "FROM notifications AS n "
+            "LEFT JOIN rooms AS r ON r.id = n.room_id "
+            "LEFT JOIN polls AS p ON p.id = n.poll_id "
+            "WHERE n.user_id = ? "
+            "ORDER BY n.created_at DESC, n.id DESC LIMIT ?",
             (user_id, max(1, min(limit, 100))),
         ).fetchall()
         unread = connection.execute(
@@ -586,9 +593,34 @@ def get_notifications(database_path, user_id, limit=50):
             "WHERE user_id = ? AND read_at IS NULL",
             (user_id,),
         ).fetchone()["n"]
-        return [dict(row) for row in rows], unread
+        notifications = []
+        for row in rows:
+            item = dict(row)
+            item["message"] = notification_text(item)
+            del item["room_name"], item["poll_title"]   # 只是組句子用，不用傳給瀏覽器
+            notifications.append(item)
+        return notifications, unread
     finally:
         connection.close()
+
+
+def notification_text(item):
+    """把一筆通知組成要顯示的句子（翻成使用者選的語言）。
+
+    資料庫的 message 欄位存的是寫入當下組好的中文句子，英文使用者看不懂，
+    所以改成依通知種類（type）加上房間名稱、投票標題，在顯示時才組句子。
+    房間或投票查不到（例如很舊的資料）時，退回顯示資料庫存的那句中文。
+    """
+    room = item.get("room_name")
+    if room is None:
+        return item["message"]
+    if item["type"] == "room_invite":
+        return t("{room} 收到一則房間邀請", room=room)
+    if item["type"] == "poll_started" and item.get("poll_title") is not None:
+        return t("{room} 開啟了一個投票 {title}", room=room, title=item["poll_title"])
+    if item["type"] == "poll_closed":
+        return t("{room} 的投票已結束", room=room)
+    return item["message"]
 
 
 def mark_notifications_read(database_path, user_id):

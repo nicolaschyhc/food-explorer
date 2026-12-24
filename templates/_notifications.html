@@ -10,7 +10,7 @@
 {% from "_icons.html" import icon %}
 
 {% macro notification_bell() -%}
-<button class="icon-btn room-bell" type="button" data-notification-bell aria-label="通知"
+<button class="icon-btn room-bell" type="button" data-notification-bell aria-label="{{ _('通知') }}"
         aria-haspopup="dialog">
   {{ icon("bell") }}<span class="notification-badge" data-notification-count hidden>0</span>
 </button>
@@ -20,11 +20,11 @@
 {# 打開後蓋滿整個畫面（跟設計圖一樣），上面是白色窄頁首「‹ 通知」 #}
 <aside class="notification-panel" data-notification-panel aria-labelledby="notification-title" hidden>
   <div class="notification-head">
-    <button class="header-back" type="button" data-close-notifications aria-label="關閉通知">{{ icon("chevron-left", 24) }}</button>
-    <h2 id="notification-title" tabindex="-1">通知</h2>
+    <button class="header-back" type="button" data-close-notifications aria-label="{{ _('關閉通知') }}">{{ icon("chevron-left", 24) }}</button>
+    <h2 id="notification-title" tabindex="-1">{{ _("通知") }}</h2>
   </div>
   <div class="notification-list" data-notification-list>
-    <p class="room-loading">載入中…</p>
+    <p class="room-loading">{{ _("載入中…") }}</p>
   </div>
   {#
     <template>：瀏覽器不會顯示裡面的東西，只是先放著給 JS 複製。

@@ -31,6 +31,10 @@ CJK = re.compile(r"[\u4e00-\u9fff]")
 IGNORE_TEXT = ["語言 Language", "繁體中文"]
 # JS 裡只有開發者會看到的訊息（印在瀏覽器的主控台、或丟出錯誤給 catch 接住），不用翻譯
 DEV_ONLY_JS = re.compile(r"console\.(log|warn|error|info)\(|new Error\(")
+# 拿字串做比較（例如 select.value !== "營業時間"）：比的是資料庫存的值，是給程式判斷的，不是畫面上的字
+COMPARISON = re.compile(r"[!=]==?\s*(['\"])[^'\"]*\1")
+# 故意中英並列、不用 _() 的檔案：離線頁會在 service worker 安裝時存進手機，之後不會跟著語言切換
+BILINGUAL_FILES = {"offline.html"}
 
 # 被翻譯函式包起來的字串：模板用 _('...')，JS 用 t('...')；單引號、雙引號都可以
 # \b：「單字邊界」，避免把 split('...') 的 t( 也算進來
@@ -53,6 +57,8 @@ def check_file(path, translations):
     沒包起來的行：[(行號, 那一行的內容), ...]
     沒翻譯的字串：[(行號, 中文字串), ...]
     """
+    if path.name in BILINGUAL_FILES:
+        return [], []
     is_js = path.suffix == ".js"
     comments = JS_COMMENTS if is_js else TEMPLATE_COMMENTS
     call = JS_CALL if is_js else TEMPLATE_CALL
@@ -68,7 +74,7 @@ def check_file(path, translations):
         # 再把包起來的部分和故意不翻的文字拿掉，剩下還有中文就是「沒包起來」
         if is_js and DEV_ONLY_JS.search(line):
             continue
-        rest = call.sub("", line)
+        rest = COMPARISON.sub("", call.sub("", line))
         for word in IGNORE_TEXT:
             rest = rest.replace(word, "")
         if CJK.search(rest):

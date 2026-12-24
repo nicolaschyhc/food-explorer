@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 
-{% block title %}建立投票｜NTHU EAT{% endblock %}
-{% block page_title %}發起投票{% endblock %}
+{% block title %}{{ _('建立投票') }}｜NTHU EAT{% endblock %}
+{% block page_title %}{{ _('發起投票') }}{% endblock %}
 {% block back_url %}{{ url_for('room_detail', room_id=room.id) }}{% endblock %}
 
 {% block content %}
@@ -12,22 +12,22 @@
 #}
 <form method="get" action="{{ url_for('create_room_poll', room_id=room.id) }}" id="poll-shop-search-form"></form>
 
-<section class="poll-create-page" aria-label="發起投票">
+<section class="poll-create-page" aria-label="{{ _('發起投票') }}">
   <form method="post" action="{{ url_for('create_room_poll', room_id=room.id) }}" class="poll-create-form">
     <div class="card">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <label class="field-label" for="poll-title">標題</label>
-      <input id="poll-title" class="search" name="title" required maxlength="100" placeholder="例如：今天午餐吃哪間？">
+      <label class="field-label" for="poll-title">{{ _("標題") }}</label>
+      <input id="poll-title" class="search" name="title" required maxlength="100" placeholder="{{ _('例如：今天午餐吃哪間？') }}">
 
-      <label class="field-label" for="meal-time">用餐時間（選填）</label>
-      <input id="meal-time" class="search" name="meal_time" placeholder="例如：12:00">
+      <label class="field-label" for="meal-time">{{ _("用餐時間（選填）") }}</label>
+      <input id="meal-time" class="search" name="meal_time" placeholder="{{ _('例如：12:00') }}">
 
-      <p class="field-label">選項（店家，1 到 10 間）</p>
+      <p class="field-label">{{ _("選項（店家，1 到 10 間）") }}</p>
       <div class="poll-shop-search">
-        <label class="sr-only" for="poll-shop-query">搜尋現有店家</label>
+        <label class="sr-only" for="poll-shop-query">{{ _("搜尋現有店家") }}</label>
         <input id="poll-shop-query" class="search" type="search" name="q" value="{{ keyword }}"
-               placeholder="搜尋店家" form="poll-shop-search-form">
-        <button class="btn" type="submit" form="poll-shop-search-form">搜尋</button>
+               placeholder="{{ _('搜尋店家') }}" form="poll-shop-search-form">
+        <button class="btn" type="submit" form="poll-shop-search-form">{{ _("搜尋") }}</button>
       </div>
       <div class="poll-shop-options">
         {% for shop in shops %}
@@ -35,21 +35,21 @@
             <input type="checkbox" name="store_id" value="{{ shop.id }}">
             <span>
               <strong>{{ shop.name }}</strong>
-              <small>{{ shop.tags | join("、") }}{% if shop.location %} · {{ shop.location }}{% endif %}</small>
+              <small>{{ shop.tags | map("t") | join(_("、")) }}{% if shop.location %} · {{ shop.location }}{% endif %}</small>
             </span>
             <a href="{{ url_for('shop_detail', shop_id=shop.id) }}" target="_blank"
-               rel="noopener" aria-label="查看 {{ shop.name }} 店家詳情">詳情</a>
+               rel="noopener" aria-label="{{ _('查看 {name} 店家詳情', name=shop.name) }}">{{ _("詳情") }}</a>
           </label>
         {% else %}
-          <p class="friend-empty">找不到符合的店家。</p>
+          <p class="friend-empty">{{ _("找不到符合的店家。") }}</p>
         {% endfor %}
       </div>
 
-      <label class="field-label" for="poll-note">內文（選填）</label>
+      <label class="field-label" for="poll-note">{{ _("內文（選填）") }}</label>
       <textarea id="poll-note" class="search" name="note" maxlength="500" rows="4"
-                placeholder="想說的話，例如地點、預算或注意事項"></textarea>
+                placeholder="{{ _('想說的話，例如地點、預算或注意事項') }}"></textarea>
     </div>
-    <button class="btn wheel wide poll-start" type="submit">發起投票</button>
+    <button class="btn wheel wide poll-start" type="submit">{{ _("發起投票") }}</button>
   </form>
 </section>
 <script defer src="{{ url_for('static', filename='rooms.js') }}"></script>

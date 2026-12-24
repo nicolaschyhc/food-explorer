@@ -13,10 +13,10 @@
 
   // 每種通知的圖示和第二行說明（第一行是通知內容本身）
   const KINDS = {
-    room_invite: { icon: "invite", hint: "到群組聊天接受或婉拒" },
-    poll_started: { icon: "vote", hint: "點一下去投票" },
-    poll_closed: { icon: "vote", hint: "點一下看投票結果" },
-    chat: { icon: "chat", hint: "點一下打開對話" },
+    room_invite: { icon: "invite", hint: t("到群組聊天接受或婉拒") },
+    poll_started: { icon: "vote", hint: t("點一下去投票") },
+    poll_closed: { icon: "vote", hint: t("點一下看投票結果") },
+    chat: { icon: "chat", hint: t("點一下打開對話") },
   };
 
   // 時間顯示成台北時間：今天的只顯示「時:分」，更早的顯示「月/日」。
@@ -89,7 +89,7 @@
       const chats = (result.chats || []).map((chat) => ({
         href: `/friends?tab=list&chat=${encodeURIComponent(chat.friend_code)}`,
         kind: "chat",
-        title: `${chat.display_name} 傳來 ${chat.count} 則訊息`,
+        title: t("{name} 傳來 {n} 則訊息", { name: chat.display_name, n: chat.count }),
         time: chat.latest_at,
         unread: true,
       }));
@@ -102,12 +102,12 @@
       }));
       const items = [...chats, ...rooms].sort((a, b) => String(b.time).localeCompare(String(a.time)));
       if (!items.length) {
-        showMessage("目前沒有通知。");
+        showMessage(t("目前沒有通知。"));
         return;
       }
       list.replaceChildren(...items.map(makeItem));
     } catch (error) {
-      showMessage("暫時無法讀取通知。");
+      showMessage(t("暫時無法讀取通知。"));
     }
   }
 
