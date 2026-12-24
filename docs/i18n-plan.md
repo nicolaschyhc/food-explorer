@@ -12,7 +12,7 @@
 | 切換位置 | 側邊欄的「語言 Language」、個人資料頁的「語言 Language」列（設計圖 06、14 已有） |
 | 不翻譯 | 店家名稱、地址、建築名稱（試算表資料；建築等確認學校官方英文名後再補）；使用者寫的內容（評論、暱稱、顯示名稱、房間名稱、投票標題與選項） |
 | 要翻譯 | 介面文字、按鈕、錯誤訊息、JS 產生的文字、好友對話的點選式訊息、店家類別標籤（14 個）、區域（3 個）、備註（大多是固定句子，用「；」切開逐句翻）、價格、營業時間與公休日、人潮文字、推薦理由；Google 即時資訊改用英文向 Google 查 |
-| 時程 | demo 當天會有外國人，demo 前做階段 0＋1＋2（除了店名、地址、建築，店家相關頁面都要有英文）；階段 3 等階段 2 做完再決定 |
+| 時程 | demo 當天會有外國人，demo 前做階段 0＋1＋2（除了店名、地址、建築，店家相關頁面都要有英文）；階段 2 做完後決定階段 3 也在 demo 前做 |
 
 ## 二、做法：用中文原文當「鑰匙」的翻譯字典
 
@@ -70,7 +70,12 @@
 | 聊天 | Chat |
 | 找朋友／好友 | Friends |
 | 個人資料 | Profile |
-| 房間 | Room |
+| 房間（畫面上叫「群組」） | Group |
+| 主辦人 | Host |
+| 附議／拒絕（投票） | Yes／No |
+| 好友代碼 | Friend code |
+| 好友邀請 | Friend requests（分頁名稱 Requests） |
+| 顯示名稱／使用者名稱 | Display name／Username |
 | 投票 | Poll |
 | 通知 | Notifications |
 | 營業中 | Open now |
@@ -94,7 +99,7 @@
 | 0 基礎 | 第二節的新檔案、路由、`base.html` 的 `_()` 和 `window.I18N`；側邊欄和個人資料頁的語言切換 | demo 前 |
 | 1 外框＋首頁 | `base.html`（頁首、底部導覽列、側邊欄）、`home.html` | demo 前 |
 | 2 店家相關（已完成） | 分四小步，每步各自 commit：<br>2a Python 顯示文字（`utils.py` 價格／營業時間／公休／區域／備註、`recommend.py`、`report_service.py` 人潮部分、`review_service.py`、`places_api.py`、`app.py` 店家頁面的訊息）<br>2b 找店家（`info.html`、`_shop_cards.html`、`_crowd.html`、`shop.html`、`_map.html`、`info.js`、`crowd.js`、`geo.js`；店家類別標籤）<br>2c 幫我決定（`dice.html`、`_dice_result.html`、`_mode_picker.html`、`_rec_*.html`、`recommend.js`、`wheel.js`）<br>2d 評分留言與地圖（`review.html`、`_review_card.html`、`map.html`、`message.html`、`map3d.js`、`map.js`） | demo 前 |
-| 3 帳號與社交 | `login.html`、`register.html`、`profile.html`、`friends.html`、`_chat_dialog.html`、`rooms.html`、`room_detail.html`、`poll_create.html`、`_notifications.html` 和對應 JS；`chat_service.py` 的點選式訊息（存的是代號，顯示時翻譯，所以雙方會各自看到自己的語言）；帳號、好友、房間的 Python 錯誤訊息 | 階段 2 做完再決定 |
+| 3 帳號與社交（已完成） | 分四小步，每步各自 commit：3a Python 訊息（`auth_service`、`room_service`、`chat_service`、`app.py` 相關路由；聊天訊息讀出來時才翻；通知讀取時依種類＋房間名稱、投票標題組句子，查不到時退回資料庫存的中文）、3b 帳號頁、3c 好友與聊天、3d 房間與投票。範圍：`login.html`、`register.html`、`profile.html`、`friends.html`、`_chat_dialog.html`、`rooms.html`、`room_detail.html`、`poll_create.html`、`_notifications.html` 和對應 JS；`chat_service.py` 的點選式訊息（存的是代號，顯示時翻譯，所以雙方會各自看到自己的語言）；帳號、好友、房間的 Python 錯誤訊息 | demo 前 |
 | 4 其他 | 回報頁和回報表單的訊息、`offline.html`；後台 `admin_reports.html` 只有組員用，可以不翻（公休日的星期已在 2a 做完） | 有空再做 |
 
 ## 五、demo 前的順序

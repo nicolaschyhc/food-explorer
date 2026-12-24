@@ -26,19 +26,19 @@ document.querySelectorAll("[data-close-invite]").forEach((button) => {
 
 document.querySelectorAll("[data-confirm-close]").forEach((form) => {
   form.addEventListener("submit", (event) => {
-    if (!window.confirm("確定要終止投票嗎？")) event.preventDefault();
+    if (!window.confirm(t("確定要終止投票嗎？"))) event.preventDefault();
   });
 });
 
 document.querySelectorAll("[data-confirm-leave]").forEach((form) => {
   form.addEventListener("submit", (event) => {
-    if (!window.confirm("確定要離開這個房間嗎？")) event.preventDefault();
+    if (!window.confirm(t("確定要離開這個房間嗎？"))) event.preventDefault();
   });
 });
 
 document.querySelectorAll("[data-confirm-dissolve]").forEach((form) => {
   form.addEventListener("submit", (event) => {
-    if (!window.confirm("確定要解散這個房間嗎？")) event.preventDefault();
+    if (!window.confirm(t("確定要解散這個房間嗎？"))) event.preventDefault();
   });
 });
 
@@ -58,12 +58,12 @@ document.querySelectorAll("[data-vote-url]").forEach((button) => {
       });
       const result = await response.json();
       if (!response.ok || !result.success) {
-        window.alert(result.message || "暫時無法寫入投票。");
+        window.alert(result.message || t("暫時無法寫入投票。"));
         return;
       }
       window.location.reload();
     } catch {
-      window.alert("網路連線失敗，請稍後再試。");
+      window.alert(t("網路連線失敗，請稍後再試。"));
     } finally {
       card?.classList.remove("poll-vote-loading");
     }

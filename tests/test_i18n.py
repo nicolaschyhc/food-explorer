@@ -719,3 +719,81 @@ class FriendsPageEnglishTests(unittest.TestCase):
         html = self.client.get("/friends?tab=list").get_data(as_text=True)
         for chinese in ("好友私訊", "離線", 'aria-label="和 Bob 對話，1 則未讀"', "要一起吃飯嗎？", "推薦一間店…"):
             self.assertIn(chinese, html)
+
+
+class RoomPagesEnglishTests(unittest.TestCase):
+    """階段 3d：群組（房間）列表、房間內頁、發起投票頁在英文模式沒有中文；房間名稱、店名不翻。"""
+
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        db = self.database_path = os.path.join(self.temp_dir.name, "users.sqlite3")
+        self.patches = [patch("app.config.auth_database_path", return_value=db),
+                        patch("app.load_restaurants", return_value=FAKE_SHOPS.copy())]
+        for p in self.patches:
+            p.start()
+        auth_service.init_db(db)
+        room_service.init_db(db)
+        chat_service.init_db(db)
+        food_app.app.config.update(TESTING=True, SECRET_KEY="test-secret")
+        self.client = food_app.app.test_client()
+        self.alice = auth_service.register_user(db, "alice", "Alice", "safePass123")
+        self.bob = auth_service.register_user(db, "bob", "Bob", "safePass123")
+        auth_service.send_friend_request(db, self.alice["id"], self.bob["friend_code"])
+        request_id = auth_service.get_friend_requests(db, self.bob["id"])[0]["id"]
+        auth_service.respond_to_friend_request(db, request_id, self.bob["id"], True)
+        self.room_id = room_service.create_room(db, self.alice["id"], "Lunch Club")
+        room_service.create_poll(db, self.room_id, self.alice["id"], "Friday lunch", "12:00", "", [1, 2])
+        room_service.invite_friend(db, self.room_id, self.alice["id"], self.bob["friend_code"])
+        self.client.set_cookie("lang", "en")
+
+    def tearDown(self):
+        for p in self.patches:
+            p.stop()
+        self.temp_dir.cleanup()
+
+    def log_in(self, user):
+        with self.client.session_transaction() as browser_session:
+            browser_session["user_id"] = user["id"]
+
+    def page(self, path):
+        html = self.client.get(path).get_data(as_text=True)
+        return re.sub(r"<script>window\.I18N = .*?</script>", "", html, flags=re.S)
+
+    def chinese_in(self, html):
+        return re.findall(r"[\u4e00-\u9fff]+", html.replace("語言 Language", ""))
+
+    def test_room_list_in_english(self):
+        self.log_in(self.bob)   # Bob 有一個待處理的房間邀請
+        html = self.page("/rooms")
+        for english in ("Group invites", "Alice invited you", "Accept", "Decline", "New group", "e.g. Wednesday lunch"):
+            self.assertIn(english, html)
+        self.assertEqual(self.chinese_in(html), [])
+        self.log_in(self.alice)
+        html = self.page("/rooms")
+        self.assertIn("1/20 member", html)
+        self.assertIn("Voting", html)
+        self.assertEqual(self.chinese_in(html), [])
+
+    def test_room_detail_in_english(self):
+        self.log_in(self.alice)
+        html = self.page(f"/rooms/{self.room_id}")
+        for english in ("Members", "1/20", "Start a poll", "Invite friends", "Active", "Meal at 12:00",
+                        "0/1 voted", "Taiwanese / Bento", "Yes 0", "No 0", ">Yes</button>", ">No</button>",
+                        "End poll", "Delete group"):
+            self.assertIn(english, html)
+        self.assertEqual(self.chinese_in(html), [])
+
+    def test_poll_create_in_english(self):
+        self.log_in(self.alice)
+        html = self.page(f"/rooms/{self.room_id}/poll/create")
+        for english in ("Options (1 to 10 places)", "Meal time (optional)", "Taiwanese, Bento", "View details for Test Bento"):
+            self.assertIn(english, html)
+        self.assertEqual(self.chinese_in(html), [])
+
+    def test_room_detail_in_chinese(self):
+        self.client.set_cookie("lang", "zh-Hant")
+        self.log_in(self.alice)
+        html = self.page(f"/rooms/{self.room_id}")
+        for chinese in ("成員", "1/20 人", "用餐 12:00", "已投票 0/1 人", "附議 0", ">附議</button>", ">拒絕</button>"):
+            self.assertIn(chinese, html)
+        self.assertNotIn("覆議", html)

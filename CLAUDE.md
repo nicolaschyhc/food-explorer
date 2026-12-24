@@ -15,7 +15,7 @@
 - 下一階段（還沒做）：recommend.py 加入人潮因素（要重用 crowd_summary / crowd_labels，不要另寫一套）；等正式站有足夠的人潮回報再做
 - 時間：一律用 time_utils.py（存 UTC、顯示和判斷營業時段用台北時間），不要直接寫 datetime.now()
 - 加權推薦：店家資訊頁「✨ 幫我推薦」、骰子頁「🎡 轉盤」（伺服器算評價、預算符合度：recommend.py；瀏覽器算距離、排名、抽籤：static/recommend.js、static/wheel.js；四個模式的權重在 recommend.py 上方）
-- 多國語言（繁中／英文）：計畫在 docs/i18n-plan.md，階段 0（基礎、語言切換）、1（外框、首頁）、2（店家相關頁面，除了店名、地址、建築名稱都有英文）已完成；階段 3（帳號與社交）還沒決定要不要在 demo 前做。規則見下方「多國語言」
+- 多國語言（繁中／英文）：計畫在 docs/i18n-plan.md，階段 0（基礎、語言切換）、1（外框、首頁）、2（店家相關頁面，除了店名、地址、建築名稱都有英文）、3（帳號、好友、聊天、群組投票、通知）已完成；階段 4（回報頁、離線頁）有空再做。規則見下方「多國語言」
 
 ## 檔案結構（Flask 版）
 - app.py：路由（網址 → 函式 → 模板）
@@ -68,6 +68,7 @@
 - 預設一律繁中（不看瀏覽器語言）；語言存在 cookie lang，切換用 /lang/<代碼>?next=...，next 只能是站內路徑（i18n.safe_next_url）
 - Python 給使用者看的句子：產生的地方用 i18n.t('…{n}…', n=…)；不在網頁請求裡時回傳中文
 - 有快取的資料不能存翻譯後的句子：快取存中文，顯示前才翻（例如 report_service.crowd_display）；Google 即時資訊的快取依語言分開
+- 資料庫也一樣不存翻譯後的句子：聊天訊息存代號、讀出來時才翻（chat_service._message_dict）；通知讀取時才組句子（room_service.notification_text）
 - 給程式判斷用的值（標籤、篩選條件、資料庫代號）維持中文，只翻顯示的文字
 - 不翻譯：店家名稱、地址、建築名稱（試算表資料）和使用者寫的內容；備註用 utils.note_text 逐句翻、區域用 utils.location_label 翻
 - 英文照 docs/i18n-plan.md 第三節的對照表；改完跑 python tools/i18n_check.py 檔名 檢查有沒有漏掉
