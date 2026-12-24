@@ -343,5 +343,89 @@ class EnglishMessageRouteTests(unittest.TestCase):
         self.assertIn("Page not found", html)
 
 
+
+# 假的店家資料：店名用英文，這樣「畫面上不能有中文」才檢查得出來（店名本來就不翻譯）
+FAKE_SHOPS = pd.DataFrame({
+    "shop_id": [1, 2], "name": ["Test Bento", "Test Noodles"], "tags": ["台式;便當", "麵類"],
+    "hours": ["00:00-23:59", None], "closed_days": ["日", None], "price_min": [80, None],
+    "price_max": [120, None], "address": [None, None], "area": ["清大校內", "校外"],
+    "building": [None, None], "note": ["價格暫定", None], "place_id": [None, None],
+    "lat": [24.79, None], "lon": [120.99, None],
+})
+
+
+class ShopPagesEnglishTests(unittest.TestCase):
+    """階段 2b：英文模式下，找店家的搜尋結果和店家頁沒有中文。"""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        os.environ["REPORTS_DB_PATH"] = str(Path(self.tmp.name) / "reports.db")
+        os.environ["REVIEWS_DB_PATH"] = str(Path(self.tmp.name) / "reviews.db")
+        self.patches = [patch("app.load_restaurants", return_value=FAKE_SHOPS.copy()),
+                        patch("review_service.load_restaurants", return_value=FAKE_SHOPS.copy())]
+        for p in self.patches:
+            p.start()
+        report_service.clear_crowd_cache()
+        food_app.app.config.update(TESTING=True, SECRET_KEY="test-secret")
+        self.client = food_app.app.test_client()
+        self.client.set_cookie("lang", "en")
+
+    def tearDown(self):
+        for p in self.patches:
+            p.stop()
+        del os.environ["REPORTS_DB_PATH"], os.environ["REVIEWS_DB_PATH"]
+        report_service.clear_crowd_cache()
+        self.tmp.cleanup()
+
+    def chinese_in(self, html):
+        """畫面上剩下的中文：拿掉 window.I18N 字典、故意不翻的「語言 Language」，
+        以及表單送出的 value（類別按鈕的 value 是中文標籤，給程式篩選用，畫面上看不到）。"""
+        html = re.sub(r"<script>window\.I18N = .*?</script>", "", html, flags=re.S)
+        html = re.sub(r'value="[^"]*"', "", html)
+        return re.findall(r"[\u4e00-\u9fff]+", html.replace("語言 Language", ""))
+
+    def section(self, html, start_marker, end_marker):
+        start = html.index(start_marker)
+        return html[start:html.index(end_marker, start)]
+
+    def test_search_results_in_english(self):
+        html = self.client.get("/info?all=1").get_data(as_text=True)
+        for english in ("Taiwanese, Bento", "NT$80–120", "Open now", "Location", "NTHU campus",
+                        "Prices tentative", "Busy right now?", "Quiet", "Report wrong info", "2 places",
+                        "Under NT$<output", "No map location for this place yet"):
+            self.assertIn(english, html)
+        # 「幫我推薦」面板（_rec_panel.html）是 2c 的範圍，先只檢查篩選表單和卡片
+        filters = self.section(html, '<form method="get"', "</form>")
+        cards = html[html.index('<div id="shop-list">'):]
+        self.assertEqual(self.chinese_in(filters), [])
+        self.assertEqual(self.chinese_in(cards), [])
+
+    def test_shop_page_in_english(self):
+        html = self.client.get("/shop/1").get_data(as_text=True)
+        for english in ("Category: Taiwanese / Bento", "Price: NT$80–120", "Closed: Sun", "Popular times",
+                        "No reviews yet. Be the first!", "Write a review"):
+            self.assertIn(english, html)
+        self.assertEqual(self.chinese_in(html), [])
+
+    def test_chinese_still_works(self):
+        self.client.set_cookie("lang", "zh-Hant")
+        html = self.client.get("/info?all=1").get_data(as_text=True)
+        for chinese in ("台式、便當", "80–120 元", "營業中", "位置", "清大校內", "價格暫定", "現在人多嗎？", "共 2 間店",
+                        '預算 <output id="budget_out">'):
+            self.assertIn(chinese, html)
+
+
+class MarkupPlaceholderTests(unittest.TestCase):
+    """句子裡放 HTML 元素（Markup）時，HTML 保留、其他值照樣跳脫。"""
+
+    def test_markup_kept_and_text_escaped(self):
+        from markupsafe import Markup
+        with patch.object(i18n, "TRANSLATIONS", {"en": {"預算 {amount} 元內": "Under <b>NT$</b>{amount}"}}):
+            result = i18n.translate("預算 {amount} 元內", "en", amount=Markup("<output>150</output>"))
+            self.assertEqual(str(result), "Under &lt;b&gt;NT$&lt;/b&gt;<output>150</output>")
+            plain = i18n.translate("{n} 間店", "en", n="<script>")
+            self.assertEqual(plain, "{n} 間店".format(n="<script>"))   # 沒有 Markup 時照舊回傳一般字串，交給 Jinja 跳脫
+
+
 if __name__ == "__main__":
     unittest.main()

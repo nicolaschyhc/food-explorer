@@ -8,25 +8,26 @@
 {% endblock %}
 
 {% block content %}
-<a class="btn outline back" href="javascript:history.back()">← 返回</a>
+<a class="btn outline back" href="javascript:history.back()">← {{ _('返回') }}</a>
 
 <article class="card">
   <h3>
     {{ shop.name }}
-    {% if shop.open is true %}<span class="badge">🟢 營業中</span>
-    {% elif shop.open is false %}<span class="badge">🔴 休息中</span>{% endif %}
+    {% if shop.open is true %}<span class="badge">🟢 {{ _('營業中') }}</span>
+    {% elif shop.open is false %}<span class="badge">🔴 {{ _('休息中') }}</span>{% endif %}
   </h3>
-  <p>類別：{{ shop.tags | join(" / ") }}<br>
-     價位：{{ shop.price }}<br>
-     位置：{{ shop.location }}<br>
-     營業時間：{{ shop.hours }}
-     {% if shop.closed %}<br>公休：{{ shop.closed }}{% endif %}
-     {% if shop.note %}<br>備註：{{ shop.note }}{% endif %}</p>
+  {# 「類別：」這種「名稱＋冒號」用 {value} 佔位符，英文會變成「Category: 」 #}
+  <p>{{ _('類別：{value}', value=shop.tags | map("t") | join(" / ")) }}<br>
+     {{ _('價位：{value}', value=shop.price) }}<br>
+     {{ _('位置：{value}', value=shop.location) }}<br>
+     {{ _('營業時間：{value}', value=shop.hours) }}
+     {% if shop.closed %}<br>{{ _('公休：{value}', value=shop.closed) }}{% endif %}
+     {% if shop.note %}<br>{{ _('備註：{value}', value=shop.note) }}{% endif %}</p>
   {{ shop_map("map-shop", shop.points, 220) }}
   {{ crowd_box(shop.id, shop.crowd) }}
   <div class="actions">
-    <a class="btn dark" href="{{ shop.map_url }}" target="_blank" rel="noopener">在Google地圖開啟</a>
-    <a class="btn outline report-btn" href="{{ url_for('report_shop', shop_id=shop.id) }}">回報資訊有誤</a>
+    <a class="btn dark" href="{{ shop.map_url }}" target="_blank" rel="noopener">{{ _('在 Google 地圖開啟') }}</a>
+    <a class="btn outline report-btn" href="{{ url_for('report_shop', shop_id=shop.id) }}">{{ _('回報資訊有誤') }}</a>
   </div>
 </article>
 
@@ -42,7 +43,7 @@
 #}
 {% if chart %}
 <article class="card crowd-stats">
-  <h3>熱門時段</h3>
+  <h3>{{ _('熱門時段') }}</h3>
   {% if chart.enough %}
     <div class="crowd-stats-body">
       {% for tab in chart.tabs %}
@@ -54,7 +55,7 @@
         <div class="crowd-chart crowd-chart-{{ tab.key }}">
           {% if tab.bars %}
             {# role="list"：螢幕閱讀器會一條一條念出 aria-label，例如「12 點：人多（6 筆），現在」 #}
-            <div class="crowd-bars" role="list" aria-label="{{ tab.label }}各時段人潮">
+            <div class="crowd-bars" role="list" aria-label="{{ _('{tab}各時段人潮', tab=tab.label) }}">
               {% for bar in tab.bars %}
                 <div class="crowd-bar-col{% if bar.now %} now{% endif %}" role="listitem" aria-label="{{ bar.aria }}">
                   <div class="crowd-bar-area">
@@ -65,17 +66,17 @@
                 </div>
               {% endfor %}
             </div>
-            <p class="crowd-chart-note">長條越高越擠；灰色 = 回報不到 {{ chart.min_reports }} 筆；桃紅色 = 現在</p>
+            <p class="crowd-chart-note">{{ _('長條越高越擠；灰色 = 回報不到 {n} 筆；桃紅色 = 現在', n=chart.min_reports) }}</p>
           {% else %}
-            <p class="caption">這段時間沒有營業</p>
+            <p class="caption">{{ _('這段時間沒有營業') }}</p>
           {% endif %}
         </div>
       {% endfor %}
     </div>
-    <p class="crowd-chart-note">根據最近 {{ chart.weeks }} 週 {{ chart.total }} 筆回報</p>
+    <p class="crowd-chart-note">{{ _('根據最近 {weeks} 週 {n} 筆回報', weeks=chart.weeks, n=chart.total) }}</p>
   {% else %}
     {# 整張圖都沒有足夠資料：不畫圖，請大家幫忙回報（跟上面卡片的按鈕是同一套，crowd.js 都認得） #}
-    <p>資料還不夠，幫忙回報一下</p>
+    <p>{{ _('資料還不夠，幫忙回報一下') }}</p>
     {{ crowd_box(shop.id) }}
   {% endif %}
 </article>
@@ -84,34 +85,34 @@
 {# ---------- Google 即時資訊（原本 places_api.show_google_info 的畫面部分） ---------- #}
 {% if shop.has_place_id %}
 <article class="card">
-  <h3>Google 即時資訊</h3>
+  <h3>{{ _('Google 即時資訊') }}</h3>
   {% if google %}
     {% set hours = google.get("regularOpeningHours", {}) %}
-    {% if "openNow" in hours %}<p>Google 顯示：{{ "現在營業中" if hours.openNow else "現在休息中" }}</p>{% endif %}
-    {% if google.rating %}<p>Google 評分：{{ google.rating }}（{{ google.get("userRatingCount", 0) }} 則評論）</p>{% endif %}
+    {% if "openNow" in hours %}<p>{{ _('Google 顯示：現在營業中') if hours.openNow else _('Google 顯示：現在休息中') }}</p>{% endif %}
+    {% if google.rating %}<p>{{ _('Google 評分：{rating}（{n} 則評論）', rating=google.rating, n=google.get("userRatingCount", 0)) }}</p>{% endif %}
     {% if hours.weekdayDescriptions %}
-      <details><summary>營業時間</summary>
+      <details><summary>{{ _('營業時間') }}</summary>
         <ul>{% for line in hours.weekdayDescriptions %}<li>{{ line }}</li>{% endfor %}</ul>
       </details>
     {% endif %}
     {% if google.googleMapsUri %}
-      <div class="actions"><a class="btn dark" href="{{ google.googleMapsUri }}" target="_blank" rel="noopener">在 Google Maps 開啟</a></div>
+      <div class="actions"><a class="btn dark" href="{{ google.googleMapsUri }}" target="_blank" rel="noopener">{{ _('在 Google Maps 開啟') }}</a></div>
     {% endif %}
-    <p class="caption">以上資料來源：Google Maps</p>  {# Google 規定要標示來源 #}
+    <p class="caption">{{ _('以上資料來源：Google Maps') }}</p>  {# Google 規定要標示來源 #}
   {% else %}
-    <p class="caption">暫時查不到 Google 上的資料</p>
+    <p class="caption">{{ _('暫時查不到 Google 上的資料') }}</p>
   {% endif %}
 </article>
 {% endif %}
 
 {# ---------- 評論（資料來自 review_service.comment_data → review_store） ---------- #}
-<div class="sec">評論</div>
+<div class="sec">{{ _('評論') }}</div>
 {% if review_error %}<div class="notice">{{ review_error }}</div>{% endif %}
 {% if count %}
-  <p class="score">{{ avg }} / 5　<span class="caption">{{ count }} 則評論</span></p>
+  <p class="score">{{ avg }} / 5　<span class="caption">{{ _('{n} 則評論', n=count) }}</span></p>
   {% for r in comments %}{% include "_review_card.html" %}{% endfor %}
 {% else %}
-  <p class="caption">還沒有評論，來當第一個吧</p>
+  <p class="caption">{{ _('還沒有評論，來當第一個吧') }}</p>
 {% endif %}
-<a class="btn wide" href="{{ url_for('review', view=shop.id) }}">我要評分留言</a>
+<a class="btn wide" href="{{ url_for('review', view=shop.id) }}">{{ _('我要評分留言') }}</a>
 {% endblock %}

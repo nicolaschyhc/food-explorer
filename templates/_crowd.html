@@ -4,7 +4,7 @@
       {% from "_crowd.html" import crowd_box %}
       {{ crowd_box(shop.id, shop.crowd) }}
 
-  crowd 是 report_service.crowd_summary() 算好的 dict（app.py 的 attach_crowd 放進卡片）：
+  crowd 是 report_service.crowd_labels() 算好的 dict（app.py 的 attach_crowd 放進卡片；text、meta 已經翻譯好）：
     status：none／low／normal／high，text：人少／普通／人多／尚無即時回報，
     wait_minutes：排隊分鐘中位數（可能是 None），meta：「N 人回報 · 最近一筆 X 分鐘前」
   沒有 crowd（例如資料庫讀不到）時，只顯示按鈕、不顯示標籤。
@@ -25,23 +25,23 @@
     {% else %}
       <p class="crowd-label">
         <span class="crowd-tag crowd-{{ crowd.status }}">{{ icon("users", 16) }} {{ crowd.text }}</span>
-        {% if crowd.wait_minutes is not none %}<span class="crowd-wait-text">排隊約 {{ crowd.wait_minutes }} 分鐘</span>{% endif %}
+        {% if crowd.wait_minutes is not none %}<span class="crowd-wait-text">{{ _('排隊約 {n} 分鐘', n=crowd.wait_minutes) }}</span>{% endif %}
         <span class="caption crowd-meta">{{ crowd.meta }}</span>
       </p>
     {% endif %}
   {% endif %}
-  <p class="crowd-q">現在人多嗎？</p>
-  <div class="crowd-buttons" role="group" aria-label="回報現在的人潮">
+  <p class="crowd-q">{{ _('現在人多嗎？') }}</p>
+  <div class="crowd-buttons" role="group" aria-label="{{ _('回報現在的人潮') }}">
     {% for level, text in crowd_levels.items() %}
-      <button type="button" class="btn outline crowd-btn" data-level="{{ level }}">{{ text }}</button>
+      <button type="button" class="btn outline crowd-btn" data-level="{{ level }}">{{ _(text) }}</button>
     {% endfor %}
   </div>
   {# 送出成功後才出現：選填排隊分鐘數（不填也算回報完成） #}
   <form class="crowd-wait" hidden>
-    <label>排隊大約幾分鐘？（選填）
+    <label>{{ _('排隊大約幾分鐘？（選填）') }}
       <input class="search" type="number" name="wait_minutes" min="0" max="120" step="1" inputmode="numeric">
     </label>
-    <button type="submit" class="btn dark">補填</button>
+    <button type="submit" class="btn dark">{{ _('補填') }}</button>
   </form>
   {# 訊息：感謝回報、被擋的原因、離線…；aria-live：螢幕閱讀器會念出新訊息 #}
   <p class="crowd-msg" role="status" aria-live="polite"></p>

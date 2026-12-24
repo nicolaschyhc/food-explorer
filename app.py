@@ -149,6 +149,9 @@ app.jinja_env.globals["crowd_levels"] = report_service.CROWD_LEVELS
 # 多國語言：模板裡用 {{ _('找店家') }} 翻譯文字（i18n.py）。
 # 跟 crowd_levels 一樣放進全域變數，用 {% from ... import %} 載入的巨集裡也能用 _()。
 app.jinja_env.globals["_"] = i18n.t
+# 也可以當「篩選器」用，翻譯一整個清單：{{ shop.tags | map("t") | join(_("、")) }}
+#（類別標籤要給程式比對，資料裡維持中文，只在顯示時翻譯）
+app.jinja_env.filters["t"] = i18n.t
 
 
 @app.context_processor

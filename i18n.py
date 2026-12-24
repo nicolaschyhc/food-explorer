@@ -13,6 +13,7 @@ import json
 from pathlib import Path
 
 from flask import has_request_context, request
+from markupsafe import escape   # Flask 內建的套件：把文字裡的 < > 等符號轉成安全的寫法
 
 SUPPORTED = ("zh-Hant", "en")   # 支援的語言代碼；之後要加語言，在這裡加一個代碼＋一個翻譯檔
 DEFAULT = "zh-Hant"             # 預設一律繁中，不看瀏覽器的語言設定
@@ -48,12 +49,15 @@ def translate(text, lang, /, **kwargs):
     result = TRANSLATIONS.get(lang, {}).get(text, text)
     if not kwargs:
         return result
+    # 要把 HTML 元素放進句子時（例如預算那句的 <output>），模板會傳 Markup（Jinja 標成「安全的 HTML」的字串）。
+    # 這時句子本身也要轉成 Markup，format 才會保留那段 HTML、同時把其他一般的值跳脫（避免被塞進奇怪的 HTML）。
+    has_html = any(hasattr(value, "__html__") for value in kwargs.values())
     try:
-        return result.format(**kwargs)
+        return escape(result).format(**kwargs) if has_html else result.format(**kwargs)
     except (KeyError, IndexError, ValueError):
         # 翻譯檔打錯（例如佔位符名稱不一樣、少了大括號）時，退回中文原文，網頁不會因此出錯
         try:
-            return text.format(**kwargs)
+            return escape(text).format(**kwargs) if has_html else text.format(**kwargs)
         except (KeyError, IndexError, ValueError):
             return text
 
