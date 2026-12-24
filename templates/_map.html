@@ -15,6 +15,6 @@
     <div id="{{ map_id }}" class="map" style="height: {{ height }}px"
          data-points="{{ points | tojson | forceescape }}"></div>
   {% else %}
-    <p class="caption">這間店還沒有地圖座標</p>
+    <p class="caption">{{ _('這間店還沒有地圖座標') }}</p>
   {% endif %}
 {% endmacro %}

@@ -1,29 +1,30 @@
 {% extends "base.html" %}
 {# 首頁（介面改版 01）：深色「幫我決定」大卡片 → 2×2 功能卡片 → 登入／註冊（沒登入才顯示） #}
 
-{% block page_title %}今天吃哪一間？{% endblock %}
+{% block page_title %}{{ _('今天吃哪一間？') }}{% endblock %}
 {% block header_actions %}
   {# 登入後右上角顯示頭像（顯示名稱的第一個字），點了到個人資料；沒登入時改用頁面最下面的「登入／註冊」 #}
   {% if current_user %}
-    <a class="avatar" href="{{ url_for('profile') }}" aria-label="開啟個人資料">{{ current_user.display_name[:1] }}</a>
+    <a class="avatar" href="{{ url_for('profile') }}" aria-label="{{ _('開啟個人資料') }}">{{ current_user.display_name[:1] }}</a>
   {% endif %}
 {% endblock %}
 
 {% block content %}
 {# ---------- 深色大卡片：幫我決定 ---------- #}
 <section class="hero-card">
-  <h2>幫我決定</h2>
-  <p>骰子或加權轉盤，幫你選一間</p>
-  <a class="btn wheel wide" href="{{ url_for('dice') }}">開始抽</a>
+  <h2>{{ _('幫我決定') }}</h2>
+  <p>{{ _('骰子或加權轉盤，幫你選一間') }}</p>
+  <a class="btn wheel wide" href="{{ url_for('dice') }}">{{ _('開始抽') }}</a>
 </section>
 
 {# ---------- 2×2 功能卡片：整張卡片都可以點 ---------- #}
-<nav class="home-grid" aria-label="功能">
+<nav class="home-grid" aria-label="{{ _('功能') }}">
+  {# _("找店家")：清單裡的文字直接翻譯好，下面顯示時就不用再翻 #}
   {% for endpoint, name, desc in [
-       ("info", "找店家", "搜尋、分類、預算"),
-       ("campus_map", "校園地圖", "清大與交大光復"),
-       ("review", "評分留言", "看看大家怎麼說"),
-       ("friends", "找朋友", "好友清單")] %}
+       ("info", _("找店家"), _("搜尋、分類、預算")),
+       ("campus_map", _("校園地圖"), _("清大與交大光復")),
+       ("review", _("評分留言"), _("看看大家怎麼說")),
+       ("friends", _("找朋友"), _("好友清單"))] %}
     <a class="home-tile" href="{{ url_for(endpoint) }}">
       <strong>{{ name }}</strong>
       <span>{{ desc }}</span>
@@ -32,6 +33,6 @@
 </nav>
 
 {% if not current_user %}
-  <a class="btn wide home-login" href="{{ url_for('login') }}">登入／註冊</a>
+  <a class="btn wide home-login" href="{{ url_for('login') }}">{{ _('登入／註冊') }}</a>
 {% endif %}
 {% endblock %}

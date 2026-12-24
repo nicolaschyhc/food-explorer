@@ -38,6 +38,7 @@ from flask import (
 import auth_service
 import chat_service
 import config
+import i18n
 import recommend
 import report_service
 import report_store
@@ -47,8 +48,8 @@ from places_api import get_place_details
 from review_service import add_comment, comment_data
 from utils import (
     all_tags, data_source, filter_by_tags, format_closed_days, format_hours,
-    format_review_time, is_open_now, load_restaurants, location_text, map_link,
-    map_points, price_text, shops_geojson, split_tags,
+    format_review_time, is_open_now, load_restaurants, location_label, location_text, map_link,
+    map_points, note_text, price_text, shops_geojson, split_tags,
 )
 
 # 有些 Windows 電腦會把 .js 誤認成純文字，瀏覽器就拒絕註冊 service worker；這裡明確指定檔案類型
@@ -145,6 +146,13 @@ def asset_url(filename):
 # 這種寫法拿不到 inject_globals 給的變數，只拿得到 jinja_env.globals 裡的「全域變數」。
 app.jinja_env.globals["crowd_levels"] = report_service.CROWD_LEVELS
 
+# 多國語言：模板裡用 {{ _('找店家') }} 翻譯文字（i18n.py）。
+# 跟 crowd_levels 一樣放進全域變數，用 {% from ... import %} 載入的巨集裡也能用 _()。
+app.jinja_env.globals["_"] = i18n.t
+# 也可以當「篩選器」用，翻譯一整個清單：{{ shop.tags | map("t") | join(_("、")) }}
+#（類別標籤要給程式比對，資料裡維持中文，只在顯示時翻譯）
+app.jinja_env.filters["t"] = i18n.t
+
 
 @app.context_processor
 def inject_globals():
@@ -155,7 +163,27 @@ def inject_globals():
         "current_user": g.current_user,
         "csrf_token": csrf_token,
         "is_admin": report_service.is_admin(g.current_user),   # 頁尾要不要顯示「後台」連結
+        "lang": i18n.get_lang(),               # 目前語言代碼，給 <html lang> 和語言切換用
+        "lang_names": i18n.LANG_NAMES,         # {"zh-Hant": "繁體中文", "en": "English"}
+        "i18n_dict": i18n.js_dict(),           # 放進 window.I18N 給 JS 的 t() 用
     }
+
+
+# ------------------------------------------------------------------
+# 多國語言：切換語言
+# ------------------------------------------------------------------
+@app.route("/lang/<code>")
+def set_language(code):
+    """把選的語言存進 cookie，再導回原本的頁面（?next=/原本的網址）。
+
+    用一般連結（GET）就好、不用表單和 CSRF：切換語言不會改到任何資料，沒登入也能用。
+    """
+    if code not in i18n.SUPPORTED:
+        abort(404)
+    response = redirect(i18n.safe_next_url(request.args.get("next"), url_for("home")))
+    # max_age 是 cookie 的有效秒數：一年；samesite="Lax" 是瀏覽器建議的安全設定
+    response.set_cookie(i18n.COOKIE_NAME, code, max_age=365 * 24 * 60 * 60, samesite="Lax")
+    return response
 
 
 # ------------------------------------------------------------------
@@ -183,7 +211,6 @@ def assets(filename):
 def shop_card(shop):
     """把一列 pandas 資料整理成模板好用的 dict。
     模板裡不適合寫太多 Python 邏輯，所以先在這裡算好。"""
-    note = shop.get("note")
     points = map_points(pd.DataFrame([shop]))   # 有座標 → [{name, lat, lon}]；沒有座標 → []
     return {
         "id": int(shop["shop_id"]),
@@ -191,11 +218,11 @@ def shop_card(shop):
         "open": is_open_now(shop),                    # True / False / None
         "tags": split_tags(shop["tags"]),
         "price": price_text(shop),
-        "location": location_text(shop),
+        "location": location_label(shop),          # 畫面用：區域會翻譯
         "hours": format_hours(shop["hours"]),
         "closed": format_closed_days(shop["closed_days"]),
-        "note": note if str(note) not in ("", "nan", "None") else None,
-        "map_url": map_link(shop["name"], location_text(shop)),
+        "note": note_text(shop.get("note")),       # 備註：固定的幾句會翻譯，沒有備註是 None
+        "map_url": map_link(shop["name"], location_text(shop)),   # Google 地圖搜尋要用中文地址
         "points": points,
         # 給 static/info.js 在瀏覽器裡算距離用（卡片的 data-lat、data-lng）；沒有座標就是 None
         "lat": points[0]["lat"] if points else None,
@@ -878,9 +905,9 @@ def info():
         df = load_restaurants()
     except Exception:
         return render_template("message.html", label="Search",
-                               message="暫時讀不到店家資料，請檢查網路連線後重新整理頁面。")
+                               message=i18n.t("暫時讀不到店家資料，請檢查網路連線後重新整理頁面。"))
     if df.empty:
-        return render_template("message.html", label="Search", message="目前還沒有店家資料，請稍後再試。")
+        return render_template("message.html", label="Search", message=i18n.t("目前還沒有店家資料，請稍後再試。"))
 
     # Streamlit 用 st.session_state 記住篩選條件；網頁版改放在網址上，例如
     #   /info?q=牛肉&cat=台式&budget=150&only_open=1
@@ -944,7 +971,7 @@ def shop_detail(shop_id):
         "shop.html",
         label="Search",
         shop=attach_crowd([shop_card(shop)])[0],
-        google=get_place_details(shop.get("place_id")),
+        google=get_place_details(shop.get("place_id"), i18n.get_lang()),   # 英文模式向 Google 要英文資料
         chart=chart,
         avg=avg, count=count, comments=comments,
         review_error=review_store.last_error(),
@@ -967,7 +994,7 @@ def api_shops():
     try:
         data = shops_geojson(load_restaurants())
     except Exception:
-        return jsonify(error="暫時讀不到店家資料"), 500   # 500 = 伺服器這邊出問題
+        return jsonify(error=i18n.t("暫時讀不到店家資料")), 500   # 500 = 伺服器這邊出問題
     return jsonify(data)
 
 
@@ -1015,9 +1042,9 @@ def dice():
         df = load_restaurants()
     except Exception:
         return render_template("message.html", label="No Idea?",
-                               message="暫時讀不到店家資料，請檢查網路連線後重新整理頁面。")
+                               message=i18n.t("暫時讀不到店家資料，請檢查網路連線後重新整理頁面。"))
     if df is None or df.empty:
-        return render_template("message.html", label="No Idea?", message="目前還沒有店家資料，請稍後再試。")
+        return render_template("message.html", label="No Idea?", message=i18n.t("目前還沒有店家資料，請稍後再試。"))
 
     # 條件放在網址上，例如 /dice?tags=台式&tags=日式&budget=150&only_open=1&include_unknown=1&roll=1
     # getlist：同一個名字出現好幾次時（類別可複選），全部拿出來變成 list
@@ -1057,7 +1084,7 @@ def dice():
         only_open=only_open, include_unknown=include_unknown,
         tag_error=tag_error, roll_error=roll_error, empty=empty, shop=shop,
         modes=recommend.mode_options(), mode=mode,
-        note=NO_POSITION_NOTE if shop else None,
+        note=i18n.t(NO_POSITION_NOTE) if shop else None,
     )
 
 
@@ -1072,7 +1099,7 @@ def dice():
 #          page=dice（用骰子頁的條件：tags、budget、only_open、include_unknown）
 #          mode=balanced / hurry / quality / save
 # ------------------------------------------------------------------
-NO_POSITION_NOTE = "沒有取得你的位置，這次推薦分數不含距離（只看評價和預算）。"
+NO_POSITION_NOTE = "沒有取得你的位置，這次推薦分數不含距離（只看評價和預算）。"   # 顯示時用 i18n.t() 翻譯
 REC_MAX_IDS = 20   # /api/recommend/cards 一次最多回傳幾間（跟 MAX_CARDS 一樣）
 
 
@@ -1105,7 +1132,7 @@ def api_recommend():
         pool, budget = recommend_pool()
         scored = recommend.partial_scores(pool, review_store.load_reviews(), budget)
     except Exception:
-        return jsonify(error="暫時讀不到店家資料"), 500
+        return jsonify(error=i18n.t("暫時讀不到店家資料")), 500
     response = jsonify(weights=recommend.weights_of(mode), candidates=recommend.candidates(scored))
     response.headers["Cache-Control"] = "no-store"   # 評論隨時會變，不要讓瀏覽器存舊的結果
     return response
@@ -1119,20 +1146,20 @@ def api_recommend_cards():
     try:
         ids = [int(x) for x in request.args.get("ids", "").split(",") if x.strip()][:REC_MAX_IDS]
     except ValueError:
-        return jsonify(error="店家代號格式不正確"), 400   # 400 = 請求內容有問題
+        return jsonify(error=i18n.t("店家代號格式不正確")), 400   # 400 = 請求內容有問題
     try:
         df = load_restaurants()
         _, budget = recommend_pool()
         rows = [df[df["shop_id"] == i].iloc[0] for i in ids if (df["shop_id"] == i).any()]
         if not rows:
-            return jsonify(error="找不到這些店家"), 404
+            return jsonify(error=i18n.t("找不到這些店家")), 404
         cards = attach_crowd([scored_card(row, mode, budget) for row in rows])
         if request.args.get("page") == "dice":
-            html = render_template("_dice_result.html", shop=cards[0], note=NO_POSITION_NOTE)
+            html = render_template("_dice_result.html", shop=cards[0], note=i18n.t(NO_POSITION_NOTE))
         else:
             html = render_template("_shop_cards.html", shops=cards)
     except Exception:
-        return jsonify(error="暫時讀不到店家資料"), 500
+        return jsonify(error=i18n.t("暫時讀不到店家資料")), 500
     return jsonify(html=html)
 
 
@@ -1192,9 +1219,9 @@ def review():
         id_to_name = dict(zip(shops["shop_id"].astype(int), shops["name"]))
     except Exception:
         return render_template("message.html", label="Review",
-                               message="暫時讀不到店家資料，請檢查網路連線後重新整理頁面。")
+                               message=i18n.t("暫時讀不到店家資料，請檢查網路連線後重新整理頁面。"))
     if not id_to_name:
-        return render_template("message.html", label="Review", message="目前還沒有店家資料，請稍後再試。")
+        return render_template("message.html", label="Review", message=i18n.t("目前還沒有店家資料，請稍後再試。"))
 
     # 表單上次填的內容（送出失敗時要填回去，使用者才不用重打）
     form = {"nickname": "", "score": 4, "comment": "", "open_today": ""}
@@ -1214,19 +1241,19 @@ def review():
         if not valid_csrf_token():
             # 表單裡沒有 csrf_token，或跟 session 裡的對不上（可能是別的網站偽造的請求，
             # 也可能是頁面開太久 session 過期）。不存評論，請使用者重新整理再送一次。
-            ok, message = False, "表單已過期，請重新整理後再試。"
+            ok, message = False, i18n.t("表單已過期，請重新整理後再試。")
             status = 400
         elif shop_id is None:
-            ok, message = False, "找不到這家餐廳"
+            ok, message = False, i18n.t("找不到這家餐廳")
         elif score is None:
-            ok, message = False, "評分必須是 1~5 的整數"
+            ok, message = False, i18n.t("評分必須是 1~5 的整數")
         else:
             try:
                 # 暱稱照使用者輸入的傳進去（不自動補「匿名」），空白時 add_comment 會回傳錯誤訊息
                 ok, message = add_comment(shop_id, form["nickname"], form["score"],
                                           form["comment"], session["session_key"])
             except Exception:
-                ok, message = False, "送出失敗，請檢查網路連線後再試一次。"
+                ok, message = False, i18n.t("送出失敗，請檢查網路連線後再試一次。")
         flash(message)   # 取代 st.success / st.warning；base.html 會顯示出來
         if ok and request.form.get("open_today") == "no":
             # 評論勾了「今天沒營業」：另外寫一筆店家資料回報（營業時間），給組員確認營業時間是不是要改。
@@ -1380,19 +1407,19 @@ def api_crowd(shop_id):
     """送出一筆人潮回報。表單欄位：csrf_token、level（1～3）、wait_minutes（選填）。
     成功時多回傳 report_id，讓 crowd.js 之後補填排隊分鐘數用。"""
     if not valid_csrf_token():
-        return crowd_error("頁面已過期，請重新整理後再試。")
+        return crowd_error(i18n.t("頁面已過期，請重新整理後再試。"))
     try:
         df = load_restaurants()
     except Exception:
-        return crowd_error("暫時讀不到店家資料，請稍後再試。", 500)
+        return crowd_error(i18n.t("暫時讀不到店家資料，請稍後再試。"), 500)
     row = df[df["shop_id"] == shop_id]
     if row.empty:
-        return crowd_error("找不到這間店。", 404)
+        return crowd_error(i18n.t("找不到這間店。"), 404)
     try:
         ok, message, report_id = report_service.submit_crowd(row.iloc[0], request.form, report_context())
     except Exception:
         app.logger.exception("儲存人潮回報失敗")
-        return crowd_error("目前無法儲存回報，請稍後再試。", 500)
+        return crowd_error(i18n.t("目前無法儲存回報，請稍後再試。"), 500)
     if not ok:
         return crowd_error(message)
     return jsonify(success=True, message=message, report_id=report_id)
@@ -1402,12 +1429,12 @@ def api_crowd(shop_id):
 def api_crowd_wait(report_id):
     """補填剛剛那筆人潮回報的「排隊大約幾分鐘」。表單欄位：csrf_token、wait_minutes。"""
     if not valid_csrf_token():
-        return crowd_error("頁面已過期，請重新整理後再試。")
+        return crowd_error(i18n.t("頁面已過期，請重新整理後再試。"))
     try:
         ok, message = report_service.submit_crowd_wait(report_id, request.form, report_context())
     except Exception:
         app.logger.exception("補填排隊分鐘數失敗")
-        return crowd_error("目前無法儲存，請稍後再試。", 500)
+        return crowd_error(i18n.t("目前無法儲存，請稍後再試。"), 500)
     if not ok:
         return crowd_error(message)
     return jsonify(success=True, message=message)
@@ -1463,7 +1490,7 @@ def admin_update_report(report_id):
 
 @app.errorhandler(404)
 def not_found(e):
-    return render_template("message.html", label=None, message="找不到這個頁面"), 404
+    return render_template("message.html", label=None, message=i18n.t("找不到這個頁面")), 404
 
 
 if __name__ == "__main__":

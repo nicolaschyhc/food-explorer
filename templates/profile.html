@@ -64,11 +64,14 @@
       </form>
     </details>
 
-    {# 語言：多語言還沒做（另開分支），先只有樣式 #}
-    <div class="profile-setting setting-static">
+    {# 語言：點一下換成另一種語言，切換完回到個人資料頁；右邊顯示目前的語言 #}
+    {% set other_lang = "en" if lang == "zh-Hant" else "zh-Hant" %}
+    <a class="profile-setting setting-static setting-link"
+       href="{{ url_for('set_language', code=other_lang, next=url_for('profile')) }}"
+       title="{{ _('切換語言') }}">
       <span>語言 Language</span>
-      <span class="setting-value">繁體中文 <span class="setting-arrow" aria-hidden="true">›</span></span>
-    </div>
+      <span class="setting-value" lang="{{ lang }}">{{ lang_names[lang] }} <span class="setting-arrow" aria-hidden="true">›</span></span>
+    </a>
   </div>
 
   {# ---------- 我的好友：整張卡片連到好友頁 ---------- #}

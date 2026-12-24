@@ -20,8 +20,8 @@
         radius: 8, color: "#fff", weight: 3, fillColor: "#1a73e8", fillOpacity: 1,
         pane: "markerPane",
       }).addTo(map)
-        .bindTooltip("我的位置")   // 電腦：滑鼠移上去顯示
-        .bindPopup("我的位置");    // 手機沒有「滑鼠移上去」，改成點一下顯示（跟店家標記一樣）
+        .bindTooltip(t("我的位置"))   // t()：static/i18n.js 的翻譯函式   // 電腦：滑鼠移上去顯示
+        .bindPopup(t("我的位置"));    // 手機沒有「滑鼠移上去」，改成點一下顯示（跟店家標記一樣）
     }
   }
 

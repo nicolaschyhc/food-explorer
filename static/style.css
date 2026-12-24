@@ -211,6 +211,8 @@ p { margin: 4px 0; }
   min-height: 52px; padding: 12px 0; font-size: 15px; cursor: pointer; list-style: none;
 }
 .setting-static { cursor: default; }
+/* 可以點的設定列（例如語言切換）：整列是連結，游標變手指、不要底線 */
+.setting-link { cursor: pointer; color: inherit; text-decoration: none; }
 .profile-setting summary::-webkit-details-marker { display: none; }
 .setting-value { display: inline-flex; align-items: center; gap: 6px; color: var(--text-sub); font-size: 14px; }
 .setting-arrow { color: var(--text-sub); font-size: 20px; line-height: 1; transition: transform .2s; }

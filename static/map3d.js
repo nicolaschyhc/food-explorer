@@ -49,7 +49,14 @@ const START_PITCH = 50;        // 一開始的傾斜角度（0 = 正上方往下
 const FIT_PADDING = 40;        // 視角對準店家範圍時，四周留的空白（像素）
 const MAX_BOUNDS_MARGIN = 0.01; // 可以拖動的範圍：在店家範圍外再多留多少度（0.01 度約 1 公里）
 
-const STATUS_TEXT = { true: "營業中", false: "休息中", null: "營業時間未知" };
+// t()：static/i18n.js 的翻譯函式（base.html 讓它比這個檔案先載入）。
+// 注意：這個檔案裡不要把變數取名叫 t，不然會蓋掉翻譯函式
+const STATUS_TEXT = { true: t("營業中"), false: t("休息中"), null: t("營業時間未知") };
+
+// 店家類別：/api/shops 給的是中文「台式、便當」（篩選要用中文比對），顯示時才逐一翻譯
+function categoryLabel(category) {
+  return category ? category.split("、").map(function (tag) { return t(tag); }).join(t("、")) : "";
+}
 
 // 第 2 階段：建築互動用的設定
 const CUSTOM_BUILDINGS_URL = "/static/campus_buildings.geojson"; // 自己畫的建築（可有可無）
@@ -96,7 +103,7 @@ const TOAST_MS = 4000;            // 提示文字顯示 4 秒
   }
 
   if (typeof maplibregl === "undefined") {   // CDN 沒載到（例如沒網路）
-    showFallback("地圖程式載入失敗，請檢查網路連線後重新整理。");
+    showFallback(t("地圖程式載入失敗，請檢查網路連線後重新整理。"));
     return;
   }
   if (!supportsWebGL()) {
@@ -218,10 +225,10 @@ const TOAST_MS = 4000;            // 提示文字顯示 4 秒
       name.textContent = p.name;
       const info = document.createElement("div");
       info.className = "caption";
-      info.textContent = (p.category ? p.category + "｜" : "") + STATUS_TEXT[p.open];
+      info.textContent = (p.category ? categoryLabel(p.category) + "｜" : "") + STATUS_TEXT[p.open];
       const link = document.createElement("a");
       link.href = "/shop/" + p.id;
-      link.textContent = "看店家 →";
+      link.textContent = t("看店家") + " →";
 
       item.append(name, info, link);
       box.append(item);
@@ -558,7 +565,7 @@ const TOAST_MS = 4000;            // 提示文字顯示 4 秒
     if (state.categories.size > 0) {
       // 多選：只要符合「其中一個」選到的類別就算
       const tags = tagsOf(shop);
-      if (!tags.some(function (t) { return state.categories.has(t); })) return false;
+      if (!tags.some(function (tag) { return state.categories.has(tag); })) return false;
     }
     return true;
   }
@@ -567,18 +574,19 @@ const TOAST_MS = 4000;            // 提示文字顯示 4 秒
   function buildFilters() {
     const counts = new Map();   // 類別 → 幾間店
     for (const f of shopFeatures) {
-      for (const t of tagsOf(f.properties)) counts.set(t, (counts.get(t) || 0) + 1);
+      for (const tag of tagsOf(f.properties)) counts.set(tag, (counts.get(tag) || 0) + 1);
     }
     const tags = Array.from(counts.keys()).sort(function (a, b) {
       return counts.get(b) - counts.get(a) || a.localeCompare(b, "zh-Hant");
     });
 
     const row = document.getElementById("map-filters");
-    row.replaceChildren(makeChip("營業中", function (on) { state.openOnly = on; }));
-    for (const t of tags) {
-      row.append(makeChip(t, function (on) {
-        if (on) state.categories.add(t);
-        else state.categories.delete(t);
+    row.replaceChildren(makeChip(t("營業中"), function (on) { state.openOnly = on; }));
+    for (const tag of tags) {
+      // 按鈕上顯示翻譯過的類別；篩選用的 state.categories 存中文，跟資料比對
+      row.append(makeChip(t(tag), function (on) {
+        if (on) state.categories.add(tag);
+        else state.categories.delete(tag);
       }));
     }
   }
@@ -640,9 +648,10 @@ const TOAST_MS = 4000;            // 提示文字顯示 4 秒
     let list = visible;
     if (state.building) {
       list = visible.filter(function (f) { return state.building.shopIds.has(f.properties.id); });
-      drawerTitle.textContent = (state.building.name || "這棟建築") + " · " + list.length + " 間";
+      // 建築名稱不翻譯（試算表資料）；沒有名稱時才用「這棟建築」
+      drawerTitle.textContent = t("{name} · {n} 間", { name: state.building.name || t("這棟建築"), n: list.length });
     } else {
-      drawerTitle.textContent = "全部店家 · " + list.length + " 間";
+      drawerTitle.textContent = t("全部店家 · {n} 間", { n: list.length });
     }
     backBtn.hidden = !state.building;
 
@@ -665,7 +674,7 @@ const TOAST_MS = 4000;            // 提示文字顯示 4 秒
     if (!list.length) {
       const li = document.createElement("li");
       li.className = "drawer-empty caption";
-      li.textContent = "沒有符合篩選的店家";
+      li.textContent = t("沒有符合篩選的店家");
       drawerList.append(li);
       return;
     }
@@ -680,7 +689,7 @@ const TOAST_MS = 4000;            // 提示文字顯示 4 秒
       dot.style.background = statusColor(s.open);
       const meta = document.createElement("div");
       meta.className = "caption";
-      meta.append(dot, (s.category ? s.category + "｜" : "") + STATUS_TEXT[s.open]);
+      meta.append(dot, (s.category ? categoryLabel(s.category) + "｜" : "") + STATUS_TEXT[s.open]);
       li.append(name, meta);
       if (state.userPos) {
         const d = document.createElement("div");
@@ -692,7 +701,7 @@ const TOAST_MS = 4000;            // 提示文字顯示 4 秒
       // （校內店家通常沒有 place_id，點進去只有我們自己的評論）
       const link = document.createElement("a");
       link.href = "/shop/" + s.id;
-      link.textContent = s.has_place_id ? "Google 即時資訊與評論 →" : "查看評論 →";
+      link.textContent = (s.has_place_id ? t("Google 即時資訊與評論") : t("查看評論")) + " →";
       li.append(link);
       drawerList.append(li);
     }
@@ -884,7 +893,7 @@ const TOAST_MS = 4000;            // 提示文字顯示 4 秒
   //          fly = false：進頁面時自動抓（之前已允許過）→ 只畫藍點、排序，失敗也不吵
   function locate(fly) {
     if (!window.FoodGeo) {   // geo.js 沒載到（理論上不會發生）
-      if (fly) showToast("這個瀏覽器不支援定位。");
+      if (fly) showToast(t("這個瀏覽器不支援定位。"));
       return;
     }
     locateBtn.disabled = true;
@@ -897,7 +906,7 @@ const TOAST_MS = 4000;            // 提示文字顯示 4 秒
         const bounds = map.getMaxBounds();
         if (bounds && !bounds.contains([pos.lon, pos.lat])) {
           // 人在地圖範圍外（例如在家）：飛不過去，但清單一樣依距離排
-          showToast("你目前在地圖範圍外，清單已依距離排序。");
+          showToast(t("你目前在地圖範圍外，清單已依距離排序。"));
           return;
         }
         // 新觀念：flyTo 會用動畫「飛」到新的位置；pitch 保持傾斜，維持 3D 的樣子。
@@ -909,7 +918,7 @@ const TOAST_MS = 4000;            // 提示文字顯示 4 秒
       })
       .catch(function (reason) {
         // reason 是 geo.js 給的錯誤代碼（1 拒絕、2 抓不到、3 逾時、unsupported、insecure）
-        if (fly) showToast(window.FoodGeo.ERROR_TEXT[reason] || "暫時抓不到你的位置，請稍後再試。");
+        if (fly) showToast(window.FoodGeo.ERROR_TEXT[reason] || t("暫時抓不到你的位置，請稍後再試。"));
       })
       .finally(function () { locateBtn.disabled = false; });
   }
@@ -933,8 +942,8 @@ const TOAST_MS = 4000;            // 提示文字顯示 4 秒
     btn.addEventListener("click", onClick);
     return btn;
   }
-  const locateBtn = makeMapButton("📍", "我的位置", function () { locate(true); });
-  const resetBtn = makeMapButton("↺", "重設視角", resetView);
+  const locateBtn = makeMapButton("📍", t("我的位置"), function () { locate(true); });
+  const resetBtn = makeMapButton("↺", t("重設視角"), resetView);
   map.addControl({
     onAdd: function () {
       const box = document.createElement("div");
@@ -969,7 +978,7 @@ const TOAST_MS = 4000;            // 提示文字顯示 4 秒
       })
       .catch(function (err) {
         console.error(err);
-        showFallback("暫時讀不到店家資料，請檢查網路連線後重新整理。");
+        showFallback(t("暫時讀不到店家資料，請檢查網路連線後重新整理。"));
       });
   });
 })();

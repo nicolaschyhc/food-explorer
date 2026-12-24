@@ -16,7 +16,8 @@
   這裡不會讀取、也不會送出使用者的位置（CLAUDE.md 的規則）。
 */
 (function () {
-  const OFFLINE_TEXT = "目前離線，請連線後再送";
+  // t()：static/i18n.js 的翻譯函式；伺服器回傳的 message 已經是使用者的語言，不用再翻
+  const OFFLINE_TEXT = t("目前離線，請連線後再送");
 
   // 顯示訊息；isError = true 時用紅字
   function showMessage(box, text, isError) {
@@ -36,7 +37,7 @@
       response = await fetch(url, { method: "POST", body: body });
     } catch (error) {
       // fetch 失敗 = 根本沒連上伺服器（斷線、伺服器關掉…）
-      return { ok: false, message: navigator.onLine ? "連不上伺服器，請稍後再試" : OFFLINE_TEXT };
+      return { ok: false, message: navigator.onLine ? t("連不上伺服器，請稍後再試") : OFFLINE_TEXT };
     }
     let data = {};
     try {
@@ -45,7 +46,7 @@
       // 伺服器回的不是 JSON（例如出錯時的 HTML 頁面）
     }
     if (response.ok && data.success) return { ok: true, message: data.message, data: data };
-    return { ok: false, message: data.message || "送出失敗，請稍後再試" };
+    return { ok: false, message: data.message || t("送出失敗，請稍後再試") };
   }
 
   function setButtonsDisabled(box, disabled) {
@@ -58,7 +59,7 @@
     if (!button) return;                       // 按的不是人潮按鈕，不處理
     const box = button.closest(".crowd");
     setButtonsDisabled(box, true);             // 送出中先變灰，避免連按送出好幾筆
-    showMessage(box, "送出中…", false);
+    showMessage(box, t("送出中…"), false);
 
     const result = await post("/api/crowd/" + box.dataset.crowdShop, { level: button.dataset.level });
     if (!result.ok) {
@@ -69,7 +70,7 @@
     // 成功：按鈕維持灰色（20 分鐘內不能再回報同一間店），標出剛剛選的那顆
     button.classList.add("chosen");
     box.dataset.reportId = result.data.report_id;
-    showMessage(box, result.message + "要的話可以補填排隊時間。", false);
+    showMessage(box, t("{message}要的話可以補填排隊時間。", { message: result.message }), false);
     const waitForm = box.querySelector(".crowd-wait");
     waitForm.hidden = false;
   });
@@ -82,7 +83,7 @@
     const box = form.closest(".crowd");
     const input = form.querySelector("input[name='wait_minutes']");
     if (input.value.trim() === "") {
-      showMessage(box, "沒填也沒關係，已經算回報完成了。", false);
+      showMessage(box, t("沒填也沒關係，已經算回報完成了。"), false);
       return;
     }
     const submit = form.querySelector("[type='submit']");

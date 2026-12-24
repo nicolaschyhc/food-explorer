@@ -115,7 +115,7 @@
       const percent = Math.round(result.distanceScore * 100);
       gauge.classList.remove("off");
       gauge.querySelector(".gauge-text").textContent =
-        result.meters === null ? "這家店還沒有座標" : window.FoodGeo.distanceText(result.meters);
+        result.meters === null ? t("這家店還沒有座標") : window.FoodGeo.distanceText(result.meters);   // t()：static/i18n.js
       gauge.querySelector(".gauge-fill").style.width = percent + "%";
       gauge.querySelector(".gauge-track").setAttribute("aria-valuenow", percent);
     });
@@ -179,14 +179,14 @@
     const cancel = document.getElementById("rec-cancel");
     const checked = panel.querySelector('input[name="mode"]:checked');
     const mode = checked ? checked.value : "balanced";
-    const modeName = checked ? checked.parentElement.querySelector(".mode-name").textContent : "平衡";
+    const modeName = checked ? checked.parentElement.querySelector(".mode-name").textContent : t("平衡");
     btn.disabled = true;
 
     try {
-      showStatus("正在取得你的位置…");
+      showStatus(t("正在取得你的位置…"));
       const pos = await positionForButton();
 
-      showStatus("正在計算推薦分數…");
+      showStatus(t("正在計算推薦分數…"));
       // location.search：網址上目前的篩選條件（關鍵字、類別、預算…），只從這些店裡推薦
       const params = new URLSearchParams(window.location.search);
       params.set("page", "info");
@@ -195,7 +195,7 @@
       try {
         data = await getJSON(btn.dataset.url + "?" + params);
         if (!data.candidates.length) {
-          showStatus("沒有符合篩選條件的店，放寬一點條件再試試看。");
+          showStatus(t("沒有符合篩選條件的店，放寬一點條件再試試看。"));
           return;
         }
         const maxDist = pos ? await maxDistance() : null;
@@ -205,7 +205,7 @@
         list.innerHTML = cards.html;
         enhance(list, pos, maxDist);   // 補上距離、換成含距離的分數（跟排名用的是同一個算法）
       } catch (error) {
-        showStatus("推薦失敗，請檢查網路連線後再試一次。");
+        showStatus(t("推薦失敗，請檢查網路連線後再試一次。"));
         return;
       }
 
@@ -213,8 +213,9 @@
       list.hidden = false;
       cancel.hidden = false;
       try { if (window.FoodMap) window.FoodMap.initMaps(); } catch (e) {}   // 新卡片的小地圖
-      showStatus("已用「" + modeName + "」模式排序，分數越高越推薦。" +
-                 (pos ? "" : " 沒有取得你的位置，這次推薦分數不含距離（只看評價和預算）。"));
+      // 兩句分開翻譯，再用空格接起來（有位置時只顯示第一句）
+      showStatus(t("已用「{mode}」模式排序，分數越高越推薦。", { mode: modeName }) +
+                 (pos ? "" : " " + t("沒有取得你的位置，這次推薦分數不含距離（只看評價和預算）。")));
       list.scrollIntoView({ behavior: "smooth", block: "start" });
     } finally {
       btn.disabled = false;

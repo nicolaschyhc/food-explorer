@@ -18,8 +18,8 @@
      data-wd="{{ rec.data.wd }}" data-wr="{{ rec.data.wr }}" data-wb="{{ rec.data.wb }}"
      {%- if rec.data.lat is not none %} data-lat="{{ rec.data.lat }}" data-lng="{{ rec.data.lng }}"{% endif %}>
   <div class="rec-score">
-    <span class="rec-num">{{ rec.score }}</span><span class="rec-unit">分</span>
-    <span class="rec-mode">「{{ rec.mode_label }}」模式推薦分數</span>
+    <span class="rec-num">{{ rec.score }}</span><span class="rec-unit">{{ _('分') }}</span>
+    <span class="rec-mode">{{ _('「{mode}」模式推薦分數', mode=rec.mode_label) }}</span>
   </div>
   {% for bar in rec.bars %}
     <div class="gauge gauge-{{ bar.key }} {% if not bar.active %}off{% endif %}">

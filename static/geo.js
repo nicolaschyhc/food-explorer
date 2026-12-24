@@ -26,12 +26,13 @@
   const SAVE_MAX_AGE_MS = 5 * 60 * 1000;   // 存起來的位置 5 分鐘內有效（毫秒）
 
   // 錯誤代碼 → 給使用者看的說明（代碼是瀏覽器規定的：1 拒絕、2 抓不到、3 逾時）
+  // t()：static/i18n.js 的翻譯函式（base.html 讓 i18n.js 比這個檔案先載入）
   const ERROR_TEXT = {
-    1: "你沒有允許定位，已維持原本排序。想開啟的話，可以到瀏覽器的網站設定把「位置」改成允許。",
-    2: "暫時抓不到你的位置（可能是 GPS 訊號不好），已維持原本排序。",
-    3: "定位太久沒有回應，已維持原本排序，可以再按一次試試。",
-    unsupported: "這個瀏覽器不支援定位，已維持原本排序。",
-    insecure: "定位只能在 https 網站使用，已維持原本排序。",
+    1: t("你沒有允許定位，已維持原本排序。想開啟的話，可以到瀏覽器的網站設定把「位置」改成允許。"),
+    2: t("暫時抓不到你的位置（可能是 GPS 訊號不好），已維持原本排序。"),
+    3: t("定位太久沒有回應，已維持原本排序，可以再按一次試試。"),
+    unsupported: t("這個瀏覽器不支援定位，已維持原本排序。"),
+    insecure: t("定位只能在 https 網站使用，已維持原本排序。"),
   };
 
   // ---------- 存位置／讀位置（sessionStorage） ----------
@@ -139,7 +140,8 @@
     if (!Number.isFinite(meters)) return "";
     const rounded = Math.round(meters / 10) * 10;   // 取到 10 公尺，例如 347 → 350
     const dist = rounded >= 1000 ? (meters / 1000).toFixed(1) + " km" : rounded + " m";
-    return "直線約 " + dist + " · 步行 " + walkMinutes(meters) + " 分鐘";
+    // 整句交給 t() 翻譯，距離和分鐘數放進 {dist}、{min} 佔位符
+    return t("直線約 {dist} · 步行 {min} 分鐘", { dist: dist, min: walkMinutes(meters) });
   }
 
   // 把函式掛到 window 上，其他 JS 檔才叫得到

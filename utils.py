@@ -9,6 +9,7 @@ from urllib.parse import quote
 import pandas as pd
 
 import config
+from i18n import t   # 多國語言：t('中文') 依使用者選的語言翻譯，找不到就回傳中文
 from time_utils import to_taipei, now_taipei
 
 DATA_DIR = Path(__file__).parent / "data"
@@ -140,6 +141,31 @@ def location_text(shop):
     parts = [shop.get("area"), shop.get("building")]
     return " ".join(str(p) for p in parts if pd.notna(p))
 
+def location_label(shop):
+    """店家卡片上顯示的位置：跟 location_text 一樣，但「區域」會翻譯（建築名稱、地址不翻）。
+
+    location_text 還要拿去組 Google 地圖的搜尋網址，必須維持中文，所以另外寫一個給畫面用。
+    """
+    address = shop.get("address")
+    if pd.notna(address):
+        return address
+    area, building = shop.get("area"), shop.get("building")
+    parts = [t(str(area)) if pd.notna(area) else None, building]
+    return " ".join(str(p) for p in parts if pd.notna(p))
+
+
+def note_text(note):
+    """試算表的備註：用「；」切開，每一句各自翻譯，再接回去；空的回傳 None。
+
+    備註大多是固定的幾句話（例如「資料來源：OpenStreetMap」「價格暫定」），en.json 有的就換成英文，
+    沒有的那一句照樣顯示中文。
+    """
+    if note is None or str(note).strip() in ("", "nan", "None"):
+        return None
+    parts = [part.strip() for part in str(note).split("；") if part.strip()]
+    return t("；").join(t(part) for part in parts)
+
+
 def split_hours(value):
     """'11:00-14:00;17:00-20:00' → [('11:00','14:00'), ('17:00','20:00')]"""
     if pd.isna(value):
@@ -158,7 +184,7 @@ def format_hours(value):
     """顯示用：多個時段用 ' / ' 連接，沒資料顯示「未提供」。"""
     periods = split_hours(value)
     if not periods:
-        return "未提供"
+        return t("未提供")
     return " / ".join(f"{s}-{e}" for s, e in periods)
 
 
@@ -170,11 +196,15 @@ def split_closed_days(value):
 
 
 def format_closed_days(value):
-    """'六,日' → '週六、日'；沒有公休回傳 None。"""
+    """'六,日' → '週六、週日'（英文 'Sat, Sun'）；沒有公休回傳 None。
+
+    每一天各自翻譯（en.json 裡有「週一」到「週日」），再用「、」接起來；
+    「、」本身也查翻譯檔，英文會換成「, 」。
+    """
     days = split_closed_days(value)
     if not days:
         return None
-    return "週" + "、".join(days)
+    return t("、").join(t("週" + d) for d in days)
 
 
 def _to_minutes(text):
@@ -210,11 +240,12 @@ def price_text(shop):
     # 表單裡的價格可能是文字（例如 "100"）或空白，先統一轉成數字；轉不了就當作沒填
     low = pd.to_numeric(shop.get("price_min"), errors="coerce")
     high = pd.to_numeric(shop.get("price_max"), errors="coerce")
+    # 句子裡的數字用 {low}、{high} 佔位符，英文才能把數字放在不同位置（NT$100–200）
     if pd.isna(low):
-        return "價格未提供"
+        return t("價格未提供")
     if pd.isna(high):
-        return f"{int(low)} 元起"
-    return f"{int(low)}–{int(high)} 元"
+        return t("{low} 元起", low=int(low))
+    return t("{low}–{high} 元", low=int(low), high=int(high))
 
 
 # ------------------------------------------------------------------

@@ -8,10 +8,12 @@
   距離用 static/geo.js 的 window.FoodGeo 算，位置不會傳給伺服器。
   沒有取得位置時不計距離，評價和預算的權重按比例放大（score_without_distance 就是這個算法）。
 
-這個檔案只做計算，不碰畫面（沒有 HTML、沒有 Flask），所以可以直接用 Python 測試。
+這個檔案只做計算，不碰畫面（沒有 HTML），所以可以直接用 Python 測試。
+給畫面用的文字（模式名稱、量尺說明）用 i18n.t() 翻譯；不在網頁請求裡（例如跑測試）時 t() 回傳中文。
 """
 import pandas as pd
 
+from i18n import t
 from utils import price_text
 
 # ============ 可自行調整 ============
@@ -42,7 +44,7 @@ def get_mode(name):
 
 def mode_options():
     """給模板畫「模式」按鈕用：[(代號, 名稱, 權重字典), ...]"""
-    return [(key, m["label"], m) for key, m in MODES.items()]
+    return [(key, t(m["label"]), m) for key, m in MODES.items()]
 
 
 def weights_of(mode):
@@ -164,23 +166,25 @@ def rec_view(shop, mode, budget):
     key, _ = get_mode(mode)
     rating, budget_fit = float(shop["rating_score"]), float(shop["budget_score"])
     w = weights_of(mode)
+    # 有數字的句子用 {佔位符}，t() 會把數字填進翻譯好的句子
+    budget_text = t("預算不限") if budget is None else t("預算 {n} 元", n=int(budget))
     texts = {
-        "distance": "沒有取得你的位置，這次不計距離",
-        "rating": (f"{shop['avg_rating']:.1f} 分（{int(shop['review_count'])} 則評論）"
-                   if shop["review_count"] else "還沒有評論"),
-        "budget": f"{price_text(shop)}／" + ("預算不限" if budget is None else f"預算 {int(budget)} 元"),
+        "distance": t("沒有取得你的位置，這次不計距離"),
+        "rating": (t("{avg} 分（{n} 則評論）", avg=f"{shop['avg_rating']:.1f}", n=int(shop["review_count"]))
+                   if shop["review_count"] else t("還沒有評論")),
+        "budget": t("{price}／{budget}", price=price_text(shop), budget=budget_text),
     }
     values = {"distance": None, "rating": rating, "budget": budget_fit}
     bars = [{
         "key": f,
-        "label": FACTOR_LABELS[f],
+        "label": t(FACTOR_LABELS[f]),
         "percent": 0 if values[f] is None else round(values[f] * 100),   # 量尺填滿幾 %
         "active": values[f] is not None,                                  # 距離一開始是灰的
         "text": texts[f],
     } for f in FACTORS]
     return {
         "score": int(round(score_without_distance(rating, budget_fit, key))),
-        "mode_label": MODES[key]["label"],
+        "mode_label": t(MODES[key]["label"]),
         "bars": bars,
         # 給 static/recommend.js 重算用（模板放進 data-* 屬性）
         "data": {"rating": round(rating, 4), "budget": round(budget_fit, 4),

@@ -3,9 +3,9 @@
 {# 吃什麼骰子：選類別（可複選）、預算、是否只抽營業中 → 按 Roll 隨機抽一間（對應 app_pages/dice.py）
    12/03 新增：推薦模式 ＋「🎡 轉盤」（推薦分數最高的 8 家，格子大小與機率 = 推薦分的平方）
    12/10：排名和抽籤改在瀏覽器裡做（static/wheel.js），使用者位置不會傳給伺服器 #}
-{% block title %}幫我決定｜NTHU EAT{% endblock %}
+{% block title %}{{ _('幫我決定') }}｜NTHU EAT{% endblock %}
 {# 頁首：小字副標＋大標題（大標題沿用 label，base.html 會把 "No Idea?" 換成「幫我決定」） #}
-{% block page_subtitle %}不知道吃什麼？{% endblock %}
+{% block page_subtitle %}{{ _('不知道吃什麼？') }}{% endblock %}
 
 {# recommend.js：推薦分數的共用計算（window.FoodRec）；wheel.js：轉盤。只有這一頁需要轉盤，所以放在這一頁的 head。
    兩個都是 defer，會照順序在 base.html 的 geo.js 之後執行，wheel.js 才叫得到 FoodGeo 和 FoodRec #}
@@ -23,8 +23,8 @@
 <form method="get" action="{{ url_for('dice') }}" id="dice-form">
 
   {# ---------- 店家類別（可複選，不選＝全部） ---------- #}
-  <div class="sec">店家類別（不選＝全部）</div>
-  {% if tag_error %}<p class="caption">標籤暫時讀取失敗，仍可直接擲骰子。</p>{% endif %}
+  <div class="sec">{{ _('店家類別（不選＝全部）') }}</div>
+  {% if tag_error %}<p class="caption">{{ _('標籤暫時讀取失敗，仍可直接擲骰子。') }}</p>{% endif %}
   {% if tags %}
   <div class="tagrow">
     {% for tag, icon in tags %}
@@ -37,7 +37,7 @@
         <input type="checkbox" class="sr-only" name="tags" value="{{ tag }}"
                {% if tag in selected_tags %}checked{% endif %}
                onchange="this.parentElement.classList.toggle('primary', this.checked)">
-        {{ tag }}
+        {{ _(tag) }}  {# value 送出中文標籤給 app.py 篩選，畫面上的字才翻譯 #}
       </label>
     {% endfor %}
   </div>
@@ -45,23 +45,25 @@
 
   {# ---------- 預算卡片：預算上限滑桿＋兩個開關 ---------- #}
   <section class="card dice-budget">
-    <h3>預算上限：<output id="budget_out">{{ budget }}</output> 元</h3>
+    {# 數字是 <output>（拉滑桿時即時更新）；{% set %} 包起來當成安全的 HTML，放進 {amount} #}
+    {% set amount %}<output id="budget_out">{{ budget }}</output>{% endset %}
+    <h3>{{ _('預算上限：{amount} 元', amount=amount) }}</h3>
     <input type="range" name="budget" min="{{ budget_min }}" max="{{ budget_max }}" step="10"
-           value="{{ budget }}" oninput="budget_out.value = this.value" aria-label="預算上限（元）">
+           value="{{ budget }}" oninput="budget_out.value = this.value" aria-label="{{ _('預算上限（元）') }}">
 
     <label class="switch">
       <input type="checkbox" name="only_open" value="1" {% if only_open %}checked{% endif %}>
-      <span class="slider"></span> 只抽營業中的店
+      <span class="slider"></span> {{ _('只抽營業中的店') }}
     </label>
     <label class="switch">
       <input type="checkbox" name="include_unknown" value="1" {% if include_unknown %}checked{% endif %}>
-      <span class="slider"></span> 包含價格未知的店
+      <span class="slider"></span> {{ _('包含價格未知的店') }}
     </label>
-    <p class="caption">還有很多店沒填價格，關掉的話只會從有價格的店裡抽</p>
+    <p class="caption">{{ _('還有很多店沒填價格，關掉的話只會從有價格的店裡抽') }}</p>
   </section>
 
   {# ---------- 推薦模式（12/03 新增）：決定推薦分數裡距離、評價、預算各占多少 ---------- #}
-  <div class="sec">推薦模式</div>
+  <div class="sec">{{ _('推薦模式') }}</div>
   {{ mode_picker(modes, mode) }}
 
   {# 介面改版：兩顆滿版按鈕上下排，桃紅「加權轉盤」在上、深色「擲骰子」在下 #}
@@ -69,9 +71,9 @@
     {# type="button"：不會送出表單；由 static/wheel.js 接手：
        跟 data-url 要符合條件的店 → 在瀏覽器加上距離、排名、抽籤 → 跟 data-cards-url 要抽中那家的卡片 #}
     <button type="button" id="wheel-btn" class="btn wheel"
-            data-url="{{ url_for('api_recommend') }}" data-cards-url="{{ url_for('api_recommend_cards') }}">加權轉盤</button>
+            data-url="{{ url_for('api_recommend') }}" data-cards-url="{{ url_for('api_recommend_cards') }}">{{ _('加權轉盤') }}</button>
     {# 按這顆時網址會多一個 roll=1，app.py 才會抽籤（完全隨機，跟以前一樣） #}
-    <button type="submit" name="roll" value="1" class="btn primary">擲骰子</button>
+    <button type="submit" name="roll" value="1" class="btn primary">{{ _('擲骰子') }}</button>
   </div>
 </form>
 
@@ -80,7 +82,7 @@
   <div class="wheel-box">
     <div class="wheel-pointer" aria-hidden="true"></div>
     {# canvas：一塊「畫布」，JavaScript 可以在上面畫圖（扇形、文字）。width/height 是畫布的像素，實際大小由 CSS 決定 #}
-    <canvas id="wheel-canvas" width="640" height="640" role="img" aria-label="轉盤"></canvas>
+    <canvas id="wheel-canvas" width="640" height="640" role="img" aria-label="{{ _('轉盤') }}"></canvas>
     <div class="wheel-hub" aria-hidden="true">🎯</div>
   </div>
   {# 圖例：每家店的顏色和推薦分數（格子太小寫不下店名時，看這裡） #}
@@ -91,9 +93,9 @@
 {# ---------- 結果（Roll 的結果由 Flask 畫在這裡；轉盤的結果由 wheel.js 換進來） ---------- #}
 <div id="dice-result">
 {% if roll_error %}
-  <div class="notice">擲骰子時發生問題，請調整條件後再試一次。</div>
+  <div class="notice">{{ _('擲骰子時發生問題，請調整條件後再試一次。') }}</div>
 {% elif empty %}
-  <div class="notice">沒有符合條件的店，放寬一點條件試試看</div>
+  <div class="notice">{{ _('沒有符合條件的店，放寬一點條件試試看') }}</div>
 {% elif shop %}
   {% include "_dice_result.html" %}
 {% endif %}

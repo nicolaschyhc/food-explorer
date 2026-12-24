@@ -28,7 +28,9 @@ from datetime import datetime, timedelta, timezone
 import pandas as pd
 
 import config
+import i18n
 import report_store
+from i18n import t   # 多國語言：給使用者看的人潮文字用 t() 翻譯（不在網頁請求裡時回傳中文）
 from time_utils import (WEEKDAY_CHARS, UTC_TEXT_FORMAT, now_utc, taipei_text, taipei_time_info, to_taipei,
                         utc_text)
 from utils import (format_closed_days, format_hours, is_open_now, location_text, price_text, split_closed_days,
@@ -332,12 +334,11 @@ def check_crowd_limits(dev_hash, user_id, shop_id, now=None):
     now = now or now_utc()
     since = utc_text(now - timedelta(minutes=CROWD_SAME_SHOP_MINUTES))
     if report_store.crowd_exists_since(dev_hash, user_id, shop_id, since):
-        return (f"你在 {CROWD_SAME_SHOP_MINUTES} 分鐘內已經回報過這間店的人潮了，"
-                "過一陣子再來更新吧！")
+        return t("你在 {n} 分鐘內已經回報過這間店的人潮了，過一陣子再來更新吧！", n=CROWD_SAME_SHOP_MINUTES)
     hour_ago = utc_text(now - timedelta(hours=1))
     if report_store.crowd_count_since(dev_hash, user_id, hour_ago) >= CROWD_HOURLY_LIMIT:
-        return (f"你這一小時已經送出 {CROWD_HOURLY_LIMIT} 筆人潮回報了，謝謝你這麼熱心！"
-                "為了避免洗版，請過一陣子再送。")
+        return t("你這一小時已經送出 {n} 筆人潮回報了，謝謝你這麼熱心！為了避免洗版，請過一陣子再送。",
+                 n=CROWD_HOURLY_LIMIT)
     return None
 
 
@@ -350,14 +351,14 @@ def submit_crowd(shop, form, ctx, now=None):
     now = now or now_utc()
     level = parse_level(form.get("level"))
     if level is None:
-        return False, "請選擇「空」、「普通」或「擠」", None
+        return False, t("請選擇「空」、「普通」或「擠」"), None
     ok, wait = parse_wait(form.get("wait_minutes"))
     if not ok:
-        return False, f"排隊分鐘數請填 0～{CROWD_WAIT_MAX} 的整數", None
+        return False, t("排隊分鐘數請填 0～{n} 的整數", n=CROWD_WAIT_MAX), None
 
     # 營業判斷：is_open_now 回傳 False 才拒收；None（試算表沒填營業時間、無法判斷）照收
     if not config.crowd_skip_open_check() and is_open_now(shop, now) is False:
-        return False, "這間店目前沒營業", None
+        return False, t("這間店目前沒營業"), None
 
     shop_id = int(shop["shop_id"])
     dev_hash = device_hash(ctx["device_id"])
@@ -368,9 +369,9 @@ def submit_crowd(shop, form, ctx, now=None):
         report_id = report_store.add_crowd(shop_id, level, dev_hash, user_id=ctx.get("user_id"),
                                            wait_minutes=wait, created_at=utc_text(now))
     except Exception:
-        return False, "目前無法儲存回報，請稍後再試", None
+        return False, t("目前無法儲存回報，請稍後再試"), None
     clear_crowd_cache(shop_id)   # 這間店有新回報了，下次重新計算（不用等快取過期）
-    return True, "感謝回報！", report_id
+    return True, t("感謝回報！"), report_id
 
 
 def submit_crowd_wait(report_id, form, ctx, now=None):
@@ -380,19 +381,19 @@ def submit_crowd_wait(report_id, form, ctx, now=None):
     text = str(form.get("wait_minutes") or "").strip()
     ok, wait = parse_wait(text)
     if not text or not ok:
-        return False, f"排隊分鐘數請填 0～{CROWD_WAIT_MAX} 的整數"
+        return False, t("排隊分鐘數請填 0～{n} 的整數", n=CROWD_WAIT_MAX)
 
     report = report_store.get_crowd(report_id)
     # 不是你的回報時，也回答「找不到」：不讓人知道別人的回報編號存不存在
     if report is None or report["device_hash"] != device_hash(ctx["device_id"]):
-        return False, "找不到這筆回報"
+        return False, t("找不到這筆回報")
     created = _parse_utc(report["created_at"])
     if created is None or now - created > timedelta(minutes=CROWD_WAIT_EDIT_MINUTES):
-        return False, f"送出超過 {CROWD_WAIT_EDIT_MINUTES} 分鐘的回報不能再補填"
+        return False, t("送出超過 {n} 分鐘的回報不能再補填", n=CROWD_WAIT_EDIT_MINUTES)
     if report["wait_minutes"] is not None or not report_store.set_crowd_wait(report_id, wait):
-        return False, "這筆回報已經填過排隊時間了"
+        return False, t("這筆回報已經填過排隊時間了")
     clear_crowd_cache(report["shop_id"])
-    return True, "感謝回報！"
+    return True, t("感謝回報！")
 
 
 def crowd_summary(reports, now=None):
@@ -454,9 +455,30 @@ def crowd_summary(reports, now=None):
         # int(x + 0.5)：一般的四捨五入（Python 的 round(7.5) 會變 8、round(6.5) 會變 6，容易搞混）
         result["wait_minutes"] = int(statistics.median(waits) + 0.5)
 
-    when = "不到 1 分鐘前" if latest == 0 else f"{latest} 分鐘前"
-    result["meta"] = f"{devices} 人回報 · 最近一筆 {when}"
+    # 這裡固定用中文（i18n.DEFAULT）：結果會被放進快取，大家共用，不能存某個人的語言。
+    # 要顯示時，crowd_labels 會用 crowd_display 換成使用者的語言
+    result["meta"] = _crowd_meta(devices, latest, i18n.DEFAULT)
     return result
+
+
+def _crowd_meta(devices, latest, lang):
+    """「N 人回報 · 最近一筆 X 分鐘前」，用 lang 語言組出來。"""
+    when = (i18n.translate("不到 1 分鐘前", lang) if latest == 0
+            else i18n.translate("{n} 分鐘前", lang, n=latest))
+    return i18n.translate("{n} 人回報 · 最近一筆 {when}", lang, n=devices, when=when)
+
+
+def crowd_display(summary):
+    """把 crowd_summary 的結果（中文）換成使用者目前的語言，回傳一份新的 dict，不改到快取裡的那份。
+
+    為什麼不在 crowd_summary 直接翻？因為結果會快取 1 分鐘、所有人共用；
+    如果存的是英文，下一個用中文看的人就會看到英文。所以「快取存中文，拿出來要顯示時才翻」。
+    """
+    shown = dict(summary)
+    shown["text"] = t(summary["text"])
+    if summary.get("meta"):
+        shown["meta"] = _crowd_meta(summary["devices"], summary["latest_minutes"], i18n.get_lang())
+    return shown
 
 
 # 快取：{shop_id: (算好的時間, 標籤 dict)}。存在記憶體裡，伺服器重開就清空（反正 1 分鐘就過期）。
@@ -474,7 +496,7 @@ def clear_crowd_cache(shop_id=None):
 
 
 def crowd_labels(shop_ids):
-    """一次幫很多間店算即時人潮標籤，回傳 {shop_id: crowd_summary 的結果}。
+    """一次幫很多間店算即時人潮標籤，回傳 {shop_id: crowd_summary 的結果（已換成使用者的語言）}。
 
     做法：快取裡還沒過期的直接用；其他的店「合起來查一次資料庫」（report_store.crowd_since），
     再分組、各自算 crowd_summary。這樣 20 張卡片只要查 1 次，不是 20 次。"""
@@ -497,7 +519,8 @@ def crowd_labels(shop_ids):
             summary = crowd_summary(grouped[shop_id], now)
             _crowd_cache[shop_id] = (clock, summary)
             result[shop_id] = summary
-    return result
+    # 快取裡是中文，回傳前才換成使用者的語言
+    return {shop_id: crowd_display(summary) for shop_id, summary in result.items()}
 
 
 # ------------------------------------------------------------------
@@ -596,10 +619,10 @@ def chart_hours(shop, weekend):
 def _level_text(median):
     """中位數換成文字，門檻跟即時標籤一樣（CROWD_LOW_BELOW、CROWD_HIGH_ABOVE），不另外訂一套。"""
     if median < CROWD_LOW_BELOW:
-        return "人少"
+        return t("人少")
     if median > CROWD_HIGH_ABOVE:
-        return "人多"
-    return "普通"
+        return t("人多")
+    return t("普通")
 
 
 def crowd_chart(shop, grid, now=None):
@@ -627,16 +650,19 @@ def crowd_chart(shop, grid, now=None):
             cell = cells.get(hour, {"count": 0, "median": None})
             ok = cell["count"] >= CROWD_STATS_MIN_REPORTS
             enough = enough or ok
-            text = _level_text(cell["median"]) if ok else "回報不足"
+            text = _level_text(cell["median"]) if ok else t("回報不足")
             is_now = key == today_tab and hour == info["hour"]
             bars.append({
                 "hour": hour, "count": cell["count"], "enough": ok,
                 # 高度 = 中位數 ÷ 3（level 最大是 3）：空 → 33%、普通 → 67%、擠 → 100%
                 "percent": round(cell["median"] / max(CROWD_LEVELS) * 100) if ok else None,
                 "text": text, "now": is_now,
-                "aria": f"{hour} 點：{text}（{cell['count']} 筆）" + ("，現在" if is_now else ""),
+                # 螢幕閱讀器念的說明；「現在」那一格多一句
+                "aria": (t("{hour} 點：{text}（{n} 筆），現在", hour=hour, text=text, n=cell["count"]) if is_now
+                         else t("{hour} 點：{text}（{n} 筆）", hour=hour, text=text, n=cell["count"])),
             })
-        tabs.append({"key": key, "label": label, "bars": bars})
+        # 統計圖每次都重新組（快取的是 crowd_hourly_stats 的數字），所以這裡可以直接翻
+        tabs.append({"key": key, "label": t(label), "bars": bars})
     return {"enough": enough, "total": grid.get("total", 0), "weeks": CROWD_STATS_DAYS // 7,
             "min_reports": CROWD_STATS_MIN_REPORTS,
             "default_tab": today_tab, "tabs": tabs}
