@@ -169,6 +169,27 @@ class LanguageRouteTests(unittest.TestCase):
         html = self.client.get("/offline").get_data(as_text=True)
         self.assertIn('<html lang="zh-Hant">', html)
 
+    def visible_text(self, html):
+        """拿掉 window.I18N（裡面本來就有中文鑰匙）和故意不翻的「語言 Language」，剩下的才是畫面上的字。"""
+        html = re.sub(r"<script>window\.I18N = .*?</script>", "", html, flags=re.S)
+        return html.replace("語言 Language", "")
+
+    def test_home_page_in_english(self):
+        # 階段 1：英文模式下，外框（頁首、底部導覽列、側邊欄、頁尾）和首頁不能有中文
+        self.client.get("/lang/en?next=/")
+        html = self.client.get("/").get_data(as_text=True)
+        for english in ("What to eat today?", "Explore", "Decide", "Campus map", "Log in / Sign up",
+                        "Report a problem", 'aria-label="Open menu"', "Let&#39;s pick"):
+            self.assertIn(english, html)
+        leftover = re.findall(r"[\u4e00-\u9fff]+", self.visible_text(html))
+        self.assertEqual(leftover, [], f"英文模式的首頁還有中文：{leftover}")
+
+    def test_home_page_in_chinese(self):
+        html = self.client.get("/").get_data(as_text=True)
+        for chinese in ("今天吃哪一間？", "找店家", "幫我決定", "校園地圖", "登入／註冊", "回報問題", "開始抽"):
+            self.assertIn(chinese, html)
+        self.assertNotIn("Explore", html)
+
     def test_profile_page_has_switch(self):
         user = auth_service.register_user(self.database_path, "tester", "測試同學", "safePass123")
         with self.client.session_transaction() as browser_session:

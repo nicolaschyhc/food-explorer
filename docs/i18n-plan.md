@@ -74,6 +74,12 @@
 | 人潮（空／普通／擠） | Crowd (Quiet / Moderate / Busy) |
 | 登入／註冊／登出 | Log in／Sign up／Log out |
 | 語言 | Language |
+| 查看個人資料 | View profile |
+| 回報問題 | Report a problem |
+| 建議新增店家 | Suggest a place |
+| 回報後台 | Reports admin |
+| 返回 | Back |
+| 開始抽 | Let's pick |
 
 ## 四、階段
 
