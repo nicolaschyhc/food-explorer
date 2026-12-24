@@ -38,10 +38,12 @@ def load_translations(folder=TRANSLATION_DIR):
 TRANSLATIONS = load_translations()
 
 
-def translate(text, lang, **kwargs):
+def translate(text, lang, /, **kwargs):
     """把中文 text 翻成 lang 語言；找不到翻譯就回傳中文原文。
 
     有 kwargs 時，把 {名稱} 換成對應的值，例如 translate("{n} 間店", "en", n=3) → "3 places"。
+    參數列表裡的「/」：它前面的 text、lang 只能照位置傳，不能寫成 text=...。
+    這樣佔位符就算取名叫 {text}、{lang}，也不會跟這兩個參數撞名。
     """
     result = TRANSLATIONS.get(lang, {}).get(text, text)
     if not kwargs:
@@ -71,7 +73,7 @@ def get_lang():
     return normalize_lang(request.cookies.get(COOKIE_NAME))
 
 
-def t(text, **kwargs):
+def t(text, /, **kwargs):
     """模板裡的 _()：用目前的語言翻譯 text。"""
     return translate(text, get_lang(), **kwargs)
 

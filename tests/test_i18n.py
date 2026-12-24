@@ -15,9 +15,19 @@ from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))   # 讓 tests/ 裡 import 得到專案的檔案
+from datetime import timedelta  # noqa: E402
+
+import pandas as pd  # noqa: E402
+
 import app as food_app  # noqa: E402
 import auth_service  # noqa: E402
 import i18n  # noqa: E402
+import places_api  # noqa: E402
+import recommend  # noqa: E402
+import report_service  # noqa: E402
+import report_store  # noqa: E402
+import utils  # noqa: E402
+from time_utils import now_utc, utc_text  # noqa: E402
 
 EN_FILE = Path(__file__).resolve().parent.parent / "translations" / "en.json"
 PLACEHOLDER = re.compile(r"\{(\w*)\}")   # 找出 {n}、{name} 這種佔位符
@@ -72,6 +82,11 @@ class TranslateTests(unittest.TestCase):
     def test_broken_translation_falls_back(self):
         # 英文的佔位符打錯（{m}）時不能讓網頁出錯，退回中文
         self.assertEqual(i18n.translate("壞掉的句子 {n}", "en", n=1), "壞掉的句子 1")
+
+    def test_placeholder_named_text(self):
+        # 佔位符叫 {text}、{lang} 也可以（i18n.translate 的參數用了「/」，不會撞名）
+        self.assertEqual(i18n.translate("{text}：{lang}", "zh-Hant", text="人少", lang="中文"), "人少：中文")
+        self.assertEqual(i18n.t("{text}", text="ok"), "ok")
 
     def test_text_with_braces_without_kwargs(self):
         # 沒傳變數時不做替換，原文裡的大括號照樣顯示
@@ -200,6 +215,132 @@ class LanguageRouteTests(unittest.TestCase):
         html = self.client.get("/profile").get_data(as_text=True)
         self.assertIn('<html lang="en">', html)
         self.assertIn("/lang/zh-Hant?next=/profile", html)
+
+
+
+def in_lang(lang):
+    """假裝有一個「帶著 lang cookie」的網頁請求，讓 i18n.get_lang() 讀得到語言。
+    test_request_context：Flask 提供的測試工具，不用真的開網頁就能模擬一個請求。"""
+    return food_app.app.test_request_context("/", headers={"Cookie": f"lang={lang}"})
+
+
+class PythonTextTests(unittest.TestCase):
+    """階段 2a：Python 產生、顯示在店家卡片上的文字。"""
+
+    SHOP = {"price_min": 80, "price_max": 120, "hours": "11:00-14:00", "closed_days": "六,日",
+            "address": None, "area": "清大校內", "building": "小吃部"}
+
+    def test_utils_text_in_english(self):
+        with in_lang("en"):
+            self.assertEqual(utils.price_text(self.SHOP), "NT$80–120")
+            self.assertEqual(utils.price_text({"price_min": 80, "price_max": None}), "From NT$80")
+            self.assertEqual(utils.price_text({}), "Price N/A")
+            self.assertEqual(utils.format_hours(None), "N/A")
+            self.assertEqual(utils.format_closed_days("六,日"), "Sat, Sun")
+            self.assertEqual(utils.location_label(self.SHOP), "NTHU campus 小吃部")   # 建築名稱不翻
+            self.assertEqual(utils.note_text("可外送；價格暫定"), "Delivery available; Prices tentative")
+            self.assertEqual(utils.note_text("可外送；組員寫的新備註"), "Delivery available; 組員寫的新備註")
+
+    def test_utils_text_in_chinese(self):
+        with in_lang("zh-Hant"):
+            self.assertEqual(utils.price_text(self.SHOP), "80–120 元")
+            self.assertEqual(utils.format_closed_days("六,日"), "週六、週日")
+            self.assertEqual(utils.location_label(self.SHOP), "清大校內 小吃部")
+            self.assertEqual(utils.note_text("可外送；價格暫定"), "可外送；價格暫定")
+            self.assertIsNone(utils.note_text(float("nan")))
+        # Google 地圖的搜尋網址一律用中文（location_text 不翻）
+        with in_lang("en"):
+            self.assertEqual(utils.location_text(self.SHOP), "清大校內 小吃部")
+
+    def test_rec_view_in_english(self):
+        shop = pd.Series({"rating_score": 0.8, "budget_score": 1.0, "avg_rating": 4.5, "review_count": 12,
+                          "price_min": 80, "price_max": 120, "lat": None, "lon": None})
+        with in_lang("en"):
+            view = recommend.rec_view(shop, "hurry", 150)
+        self.assertEqual(view["mode_label"], "In a hurry")
+        texts = {bar["key"]: bar["text"] for bar in view["bars"]}
+        self.assertEqual(texts["rating"], "4.5 (12 reviews)")
+        self.assertEqual(texts["budget"], "NT$80–120 / Budget NT$150")
+        self.assertEqual([bar["label"] for bar in view["bars"]], ["Distance", "Rating", "Budget"])
+
+    def test_crowd_messages_in_english(self):
+        with in_lang("en"):
+            ok, message, _ = report_service.submit_crowd({"shop_id": 1}, {"level": "9"}, {"device_id": "x"})
+        self.assertFalse(ok)
+        self.assertEqual(message, "Please choose Quiet, Moderate or Busy")
+
+
+class CrowdCacheLanguageTests(unittest.TestCase):
+    """人潮標籤有 60 秒快取：中文、英文輪流看同一間店，不能互相污染。"""
+
+    def setUp(self):
+        report_service.clear_crowd_cache()
+        minutes_ago = lambda m: utc_text(now_utc() - timedelta(minutes=m))   # noqa: E731
+        rows = [{"shop_id": 1, "level": 1, "wait_minutes": None, "created_at": minutes_ago(m), "device_hash": d}
+                for m, d in ((3, "A"), (5, "B"))]
+        self.patch = patch.object(report_store, "crowd_since", return_value=rows)
+        self.spy = self.patch.start()
+
+    def tearDown(self):
+        self.patch.stop()
+        report_service.clear_crowd_cache()
+
+    def test_languages_do_not_mix(self):
+        with in_lang("zh-Hant"):
+            zh1 = report_service.crowd_labels([1])[1]
+        with in_lang("en"):
+            en = report_service.crowd_labels([1])[1]
+        with in_lang("zh-Hant"):
+            zh2 = report_service.crowd_labels([1])[1]
+        self.assertEqual(self.spy.call_count, 1)   # 後兩次都用快取，沒有重查
+        self.assertEqual(zh1["text"], "人少")
+        self.assertEqual(zh1["meta"], "2 人回報 · 最近一筆 3 分鐘前")
+        self.assertEqual(en["text"], "Quiet")
+        self.assertEqual(en["meta"], "2 reports · latest 3 min ago")
+        self.assertEqual(zh2, zh1)                  # 英文看過之後，中文還是中文
+
+
+class PlacesCacheLanguageTests(unittest.TestCase):
+    """Google 即時資訊的快取依語言分開存，而且英文模式向 Google 要英文。"""
+
+    def setUp(self):
+        places_api._cache.clear()
+
+    def tearDown(self):
+        places_api._cache.clear()
+
+    def test_cache_per_language(self):
+        def fake_get(url, headers, params, timeout):
+            class Response:
+                status_code = 200
+                def json(self):   # noqa: E301
+                    return {"language": params["languageCode"]}
+            return Response()
+
+        with patch.object(places_api.config, "places_api_key", return_value="test-key"), \
+                patch.object(places_api.requests, "get", side_effect=fake_get) as get:
+            self.assertEqual(places_api.get_place_details("abc", "zh-Hant"), {"language": "zh-TW"})
+            self.assertEqual(places_api.get_place_details("abc", "en"), {"language": "en"})
+            self.assertEqual(places_api.get_place_details("abc", "zh-Hant"), {"language": "zh-TW"})
+            self.assertEqual(get.call_count, 2)   # 第三次用中文的快取
+
+
+class EnglishMessageRouteTests(unittest.TestCase):
+    """app.py 送出的訊息在英文模式是英文。"""
+
+    def setUp(self):
+        food_app.app.config.update(TESTING=True, SECRET_KEY="test-secret")
+        self.client = food_app.app.test_client()
+
+    def test_crowd_api_message(self):
+        self.client.set_cookie("lang", "en")
+        response = self.client.post("/api/crowd/1", data={"level": "1"})   # 沒有 csrf_token
+        self.assertEqual(response.get_json()["message"], "This page has expired. Please refresh and try again.")
+
+    def test_not_found_page(self):
+        self.client.set_cookie("lang", "en")
+        html = self.client.get("/no-such-page").get_data(as_text=True)
+        self.assertIn("Page not found", html)
 
 
 if __name__ == "__main__":

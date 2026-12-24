@@ -3,13 +3,17 @@
 列出兩種問題：
   1. 沒包起來的中文：模板裡沒用 _('...')、JS 裡沒用 t('...') 的中文（註解不算）
   2. 包了但沒翻譯：有用 _() / t() 包起來，translations/en.json 卻沒有這句
+另外也檢查專案根目錄的 .py：用 t("...")、i18n.t("...")、i18n.translate("...") 包起來的句子有沒有翻譯。
+（Python 裡的中文很多是註解、記錄錯誤用的訊息，不一定要翻，所以 .py 只檢查第 2 種。）
 
 執行（在專案根目錄）：
     python tools/i18n_check.py                       # 檢查 templates/*.html 和 static/*.js 全部
     python tools/i18n_check.py base.html home.html   # 只檢查這幾個檔案（寫檔名就好）
+    python tools/i18n_check.py utils.py              # .py 也可以指定
 
 全部沒問題時結束碼是 0，有問題是 1（之後想放進自動檢查可以用）。
 """
+import ast
 import json
 import re
 import sys
@@ -68,13 +72,39 @@ def check_file(path, translations):
     return unwrapped, untranslated
 
 
+def check_python(path, translations):
+    """檢查一個 .py：找出 t("中文")、i18n.translate("中文", ...) 這種呼叫，回傳 en.json 沒有的 [(行號, 中文), ...]。
+
+    用 ast（Python 內建的「把程式碼拆成結構」的工具）找函式呼叫，比用正規表示式準：
+    註解和說明文字裡的範例不會被算進來。
+    """
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    missing = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call) or not node.args:
+            continue
+        func = node.func
+        name = func.id if isinstance(func, ast.Name) else func.attr if isinstance(func, ast.Attribute) else None
+        first = node.args[0]
+        if (name in ("t", "translate") and isinstance(first, ast.Constant) and isinstance(first.value, str)
+                and CJK.search(first.value) and first.value not in translations):
+            missing.append((node.lineno, first.value))
+    return missing
+
+
+def python_files(names):
+    """要檢查的 .py：專案根目錄的 .py（i18n.py 本身只有說明用的範例，不算）；names 有給就只挑那幾個。"""
+    every = sorted(p for p in ROOT.glob("*.py") if p.name != "i18n.py")
+    return [p for p in every if p.name in names] if names else every
+
+
 def target_files(names):
     """要檢查的檔案；names 是空的就是 templates/*.html 和 static/*.js 全部。"""
     every = sorted(TEMPLATE_DIR.glob("*.html")) + sorted(STATIC_DIR.glob("*.js"))
     if not names:
         return every
     picked = [p for p in every if p.name in names]
-    missing = set(names) - {p.name for p in picked}
+    missing = set(names) - {p.name for p in picked} - {p.name for p in python_files(names)}
     if missing:
         print("找不到這些檔案（只寫檔名，例如 base.html）：" + "、".join(sorted(missing)))
     return picked
@@ -98,7 +128,16 @@ def main(names):
         total_unwrapped += len(unwrapped)
         total_untranslated += len(untranslated)
 
-    print(f"\n檢查了 {len(files)} 個檔案：沒包起來 {total_unwrapped} 行、沒翻譯 {total_untranslated} 句")
+    py_files = python_files(names)
+    for path in py_files:
+        untranslated = check_python(path, translations)
+        if untranslated:
+            print(f"\n== {path.relative_to(ROOT).as_posix()} ==")
+            for number, source in untranslated:
+                print(f"  第 {number} 行 en.json 沒翻譯：{source}")
+            total_untranslated += len(untranslated)
+
+    print(f"\n檢查了 {len(files) + len(py_files)} 個檔案：沒包起來 {total_unwrapped} 行、沒翻譯 {total_untranslated} 句")
     return 0 if total_unwrapped == total_untranslated == 0 else 1
 
 
