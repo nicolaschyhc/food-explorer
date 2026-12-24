@@ -11,6 +11,8 @@
 import sqlite3
 from pathlib import Path
 
+from i18n import t   # 翻譯：訊息文字在顯示時才翻（資料庫只存代號）
+
 
 class ChatError(ValueError):
     """對話操作不符合權限或規則時使用（例如對方不是好友、選項不存在、傳太快）。"""
@@ -140,7 +142,7 @@ def _find_friend(connection, user_id, friend_code):
         ((friend_code or "").strip().upper(),),
     ).fetchone()
     if friend is None or friend["id"] == user_id:
-        raise ChatError("找不到這位好友。")
+        raise ChatError(t("找不到這位好友。"))
     # friendships 存的時候小的 id 放前面（user_a_id < user_b_id），查的時候也要先排序
     user_a_id, user_b_id = sorted((user_id, friend["id"]))
     is_friend = connection.execute(
@@ -148,7 +150,7 @@ def _find_friend(connection, user_id, friend_code):
         (user_a_id, user_b_id),
     ).fetchone()
     if is_friend is None:
-        raise ChatError("只能和好友互傳訊息。")
+        raise ChatError(t("只能和好友互傳訊息。"))
     return friend
 
 
@@ -156,6 +158,10 @@ def _message_dict(row, user_id):
     """把資料庫的一列轉成要回傳給瀏覽器的格式（只給代號對應的文字，不給對方的帳號）。"""
     found = message_text(row["message_key"])
     kind, text = found if found else ("text", "（此訊息已無法顯示）")
+    if kind != "emoji":
+        # 資料庫只存代號，這裡才把句子翻成「讀的人」選的語言：
+        # 同一則訊息，英文使用者看到英文、中文使用者看到中文（表情符號不用翻）
+        text = t(text)
     message = {
         "id": row["id"],
         "mine": row["sender_id"] == user_id,   # 是不是我傳的（畫面上靠右）
@@ -165,7 +171,7 @@ def _message_dict(row, user_id):
     }
     if kind == "shop":
         message["shop_id"] = row["shop_id"]
-        message["shop_name"] = row["shop_name"] or "（店家資料已移除）"
+        message["shop_name"] = row["shop_name"] or t("（店家資料已移除）")
     return message
 
 
@@ -178,10 +184,10 @@ def send_message(database_path, sender_id, friend_code, message_key,
     """
     found = message_text(message_key)
     if found is None:
-        raise ChatError("沒有這個訊息選項。")
+        raise ChatError(t("沒有這個訊息選項。"))
     if found[0] == "shop":
         if shop_id is None or not shop_name:
-            raise ChatError("請選一間要推薦的店。")
+            raise ChatError(t("請選一間要推薦的店。"))
     else:
         shop_id, shop_name = None, None   # 其他訊息不帶店家
 
@@ -201,9 +207,9 @@ def send_message(database_path, sender_id, friend_code, message_key,
             (f"-{MIN_SECONDS_BETWEEN} seconds", sender_id),
         ).fetchone()
         if (recent["just_now"] or 0) > 0:
-            raise ChatError("傳太快了，請稍等一下再送。")
+            raise ChatError(t("傳太快了，請稍等一下再送。"))
         if recent["last_minute"] >= MAX_MESSAGES_PER_MINUTE:
-            raise ChatError("一分鐘內傳太多則了，請休息一下。")
+            raise ChatError(t("一分鐘內傳太多則了，請休息一下。"))
 
         cursor = connection.execute(
             "INSERT INTO friend_messages "

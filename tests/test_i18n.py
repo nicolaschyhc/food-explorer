@@ -8,6 +8,7 @@
 import json
 import os
 import re
+import sqlite3
 import sys
 import tempfile
 import unittest
@@ -21,11 +22,13 @@ import pandas as pd  # noqa: E402
 
 import app as food_app  # noqa: E402
 import auth_service  # noqa: E402
+import chat_service  # noqa: E402
 import i18n  # noqa: E402
 import places_api  # noqa: E402
 import recommend  # noqa: E402
 import report_service  # noqa: E402
 import report_store  # noqa: E402
+import room_service  # noqa: E402
 import utils  # noqa: E402
 from time_utils import now_utc, utc_text  # noqa: E402
 
@@ -509,3 +512,89 @@ class MarkupPlaceholderTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SocialLanguageTests(unittest.TestCase):
+    """階段 3a：帳號、好友、聊天、房間的訊息在英文模式是英文；資料庫存的東西不受語言影響。"""
+
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.db = os.path.join(self.temp_dir.name, "users.sqlite3")
+        auth_service.init_db(self.db)
+        room_service.init_db(self.db)
+        chat_service.init_db(self.db)
+        self.alice = auth_service.register_user(self.db, "alice", "小艾", "safePass123")
+        self.bob = auth_service.register_user(self.db, "bob", "小柏", "safePass123")
+        auth_service.send_friend_request(self.db, self.alice["id"], self.bob["friend_code"])
+        request_id = auth_service.get_friend_requests(self.db, self.bob["id"])[0]["id"]
+        auth_service.respond_to_friend_request(self.db, request_id, self.bob["id"], True)
+
+    def tearDown(self):
+        self.temp_dir.cleanup()
+
+    def error_text(self, error_class, func, *args):
+        with self.assertRaises(error_class) as caught:
+            func(*args)
+        return str(caught.exception)
+
+    def test_service_errors_follow_language(self):
+        with in_lang("en"):
+            self.assertEqual(
+                self.error_text(auth_service.AuthValidationError, auth_service.validate_registration, "a b", "x", "safePass123"),
+                "Username must be 2–20 characters with no spaces.")
+            self.assertEqual(
+                self.error_text(auth_service.FriendActionError, auth_service.send_friend_request, self.db, self.alice["id"], self.alice["friend_code"]),
+                "You can't add yourself as a friend.")
+            self.assertEqual(
+                self.error_text(room_service.RoomError, room_service.create_room, self.db, self.alice["id"], ""),
+                "Please enter a group name.")
+        with in_lang("zh-Hant"):
+            self.assertEqual(
+                self.error_text(room_service.RoomError, room_service.create_room, self.db, self.alice["id"], ""),
+                "請輸入房間名稱。")
+
+    def test_chat_message_shown_in_readers_language(self):
+        chat_service.send_message(self.db, self.alice["id"], self.bob["friend_code"], "invite_meal")
+        with in_lang("en"):
+            _, messages = chat_service.get_conversation(self.db, self.bob["id"], self.alice["friend_code"])
+        self.assertEqual(messages[-1]["text"], "Want to grab a meal?")
+        with in_lang("zh-Hant"):
+            _, messages = chat_service.get_conversation(self.db, self.alice["id"], self.bob["friend_code"])
+        self.assertEqual(messages[-1]["text"], "要一起吃飯嗎？")
+        # 資料庫只存代號，沒有存任何一種語言的句子
+        connection = sqlite3.connect(self.db)
+        stored = connection.execute("SELECT message_key FROM friend_messages").fetchone()[0]
+        connection.close()
+        self.assertEqual(stored, "invite_meal")
+
+    def test_notification_built_when_read(self):
+        room_id = room_service.create_room(self.db, self.alice["id"], "午餐團")
+        room_service.invite_friend(self.db, room_id, self.alice["id"], self.bob["friend_code"])
+        with in_lang("en"):
+            items, unread = room_service.get_notifications(self.db, self.bob["id"])
+        self.assertEqual(unread, 1)
+        self.assertEqual(items[0]["message"], "You're invited to join 午餐團")   # 房間名稱不翻
+        self.assertNotIn("room_name", items[0])
+        with in_lang("zh-Hant"):
+            items, _ = room_service.get_notifications(self.db, self.bob["id"])
+        self.assertEqual(items[0]["message"], "午餐團 收到一則房間邀請")
+
+    def test_old_notification_falls_back_to_stored_text(self):
+        connection = sqlite3.connect(self.db)
+        connection.execute(
+            "INSERT INTO notifications (user_id, type, message) VALUES (?, 'poll_closed', ?)",
+            (self.bob["id"], "舊房間 的投票已結束"),
+        )
+        connection.commit()
+        connection.close()
+        with in_lang("en"):
+            items, _ = room_service.get_notifications(self.db, self.bob["id"])
+        self.assertEqual(items[0]["message"], "舊房間 的投票已結束")
+
+    def test_api_message_in_english(self):
+        food_app.app.config.update(TESTING=True, SECRET_KEY="test-secret")
+        client = food_app.app.test_client()
+        client.set_cookie("lang", "en")
+        response = client.get("/api/notifications")   # 沒登入
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.get_json()["message"], "Please log in first.")
