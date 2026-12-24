@@ -21,17 +21,24 @@ FIELDS = "regularOpeningHours,rating,userRatingCount,googleMapsUri"
 
 
 CACHE_SECONDS = 600  # 10 分鐘內重複點同一間店不會重查，省額度
-_cache = {}          # {place_id: (查詢時間, 結果)}
+_cache = {}          # {(place_id, 語言): (查詢時間, 結果)}：同一間店的中文、英文資料分開存
+# 我們網站的語言代碼 → Google 認得的語言代碼
+GOOGLE_LANGUAGES = {"zh-Hant": "zh-TW", "en": "en"}
 
 
-def get_place_details(place_id):
-    """用 place_id 查一間店的資料。查不到或出錯時回傳 None。"""
+def get_place_details(place_id, lang="zh-Hant"):
+    """用 place_id 查一間店的資料。查不到或出錯時回傳 None。
+
+    lang：網站目前的語言（i18n.get_lang()），Google 會用這個語言回傳營業時間等文字。
+    """
     api_key = config.places_api_key()
     if not isinstance(place_id, str) or not place_id.strip() or not api_key:
         return None
     place_id = place_id.strip()
-    if place_id in _cache and time.time() - _cache[place_id][0] < CACHE_SECONDS:
-        return _cache[place_id][1]
+    language = GOOGLE_LANGUAGES.get(lang, "zh-TW")
+    key = (place_id, language)
+    if key in _cache and time.time() - _cache[key][0] < CACHE_SECONDS:
+        return _cache[key][1]
 
     try:
         resp = requests.get(
@@ -40,12 +47,12 @@ def get_place_details(place_id):
                 "X-Goog-Api-Key": api_key,
                 "X-Goog-FieldMask": FIELDS,
             },
-            params={"languageCode": "zh-TW"},
+            params={"languageCode": language},
             timeout=10,
         )
     except requests.RequestException:
         return None
 
     result = resp.json() if resp.status_code == 200 else None
-    _cache[place_id] = (time.time(), result)
+    _cache[key] = (time.time(), result)
     return result

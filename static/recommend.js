@@ -9,7 +9,8 @@
     瀏覽器（這裡）        ：距離符合度（用 geo.js 的 FoodGeo）、加總、排名、轉盤的抽籤權重
 
   推薦分數 = 100 ×（距離權重 × 距離符合度 + 評價權重 × 評價符合度 + 預算權重 × 預算符合度）
-  - 距離符合度 = 1 − 距離 ÷ 最遠距離（最小 0）。最遠距離 = 全部店家裡相距最遠的兩家（/api/shops 的座標）
+  - 距離符合度 = 1 − 距離 ÷ WALK_MAX_M（最小 0）。WALK_MAX_M 是「走路可以接受的最遠距離」，
+    例如 1500 公尺：在旁邊 → 1、750 公尺 → 0.5、1500 公尺以上 → 0
   - 有位置、但店家沒座標 → 距離符合度給 0.5
   - 沒有位置 → 不計距離，評價和預算的權重按比例放大（跟 recommend.py 的 score_without_distance 一樣）
   - 店家沒有評論（rating 是 null）→ 不計評價，距離和預算的權重按比例放大（同一個做法）
@@ -17,40 +18,17 @@
 (function () {
   // ============ 可以調整的數字 ============
   const UNKNOWN_SCORE = 0.5;        // 店家沒有座標時的距離符合度（跟 recommend.py 的 UNKNOWN_SCORE 一樣）
-  const FALLBACK_MAX_M = 1000;      // 有座標的地點不到兩個時，最遠距離先用 1000 公尺
+  const WALK_MAX_M = 1500;          // 走路可以接受的最遠距離（公尺，約走 20 分鐘）；超過就是距離 0 分
   const WHEEL_SIZE = 8;             // 轉盤上放幾家店
   const MIN_WHEEL_WEIGHT = 1;       // 推薦分 0 的店在轉盤上也留一點點位置
+  const WHEEL_POWER = 2.5;          // 轉盤權重 = 推薦分數的幾次方（越大，高分的店越容易被抽中）
   // =======================================
 
-  // ---------- 最遠距離：全部店家裡，相距最遠的兩家店 ----------
-  // 店家座標跟 3D 地圖共用 /api/shops（GeoJSON），只抓一次，算好就記住（maxPromise）
-  let maxPromise = null;
+  // ---------- 距離的上限 ----------
+  // 以前用「全部店家裡相距最遠的兩家」（約 4 公里），附近的店分數都擠在 0.8～0.9，分不出差別；
+  // 現在改用固定的「走路可以接受的距離」。保留這個函式（回傳 Promise），呼叫它的 wheel.js 就不用改。
   function maxDistance() {
-    if (!maxPromise) {
-      maxPromise = fetch("/api/shops")
-        .then(function (res) { if (!res.ok) throw new Error("server"); return res.json(); })
-        .then(function (geojson) {
-          // 同一棟樓的店座標一樣，先去掉重複的座標，要算的組合會少很多
-          const seen = new Set();
-          const points = [];
-          geojson.features.forEach(function (f) {
-            const [lng, lat] = f.geometry.coordinates;   // GeoJSON 的順序是 [經度, 緯度]
-            const key = lat + "," + lng;
-            if (!seen.has(key)) { seen.add(key); points.push([lat, lng]); }
-          });
-          // 兩兩一組都算一次距離，留最大的
-          let farthest = 0;
-          for (let i = 0; i < points.length; i++) {
-            for (let j = i + 1; j < points.length; j++) {
-              const d = window.FoodGeo.distanceM(points[i][0], points[i][1], points[j][0], points[j][1]);
-              if (d > farthest) farthest = d;
-            }
-          }
-          return farthest > 0 ? farthest : FALLBACK_MAX_M;
-        })
-        .catch(function () { maxPromise = null; return FALLBACK_MAX_M; });   // 失敗下次再試，這次先用預設值
-    }
-    return maxPromise;
+    return Promise.resolve(WALK_MAX_M);
   }
 
   // ---------- 一家店的推薦分數 ----------
@@ -62,7 +40,7 @@
     if (pos) {
       if (Number.isFinite(c.lat) && Number.isFinite(c.lng)) {
         meters = window.FoodGeo.distanceM(pos.lat, pos.lon, c.lat, c.lng);
-        distanceScore = Math.max(0, 1 - meters / maxDist);   // 比最遠還遠 → 0，不會變負的
+        distanceScore = Math.max(0, 1 - meters / maxDist);   // 比上限還遠 → 0，不會變負的
       } else {
         distanceScore = UNKNOWN_SCORE;
       }
@@ -83,10 +61,11 @@
       .sort(function (a, b) { return b.total - a.total || a.index - b.index; });
   }
 
-  // 轉盤每一格的權重 = 推薦分數的平方（分數最少當作 MIN_WHEEL_WEIGHT）
-  // 平方會放大差距：90 分 vs 60 分，原本 1.5 倍，平方後 2.25 倍，高分的店更容易中
+  // 轉盤每一格的權重 = 推薦分數的 2.5 次方（WHEEL_POWER；分數最少當作 MIN_WHEEL_WEIGHT）
+  // 次方會放大差距：90 分 vs 60 分，原本 1.5 倍，2.5 次方後約 2.8 倍（1.5 ** 2.5），高分的店更容易中
+  // 新觀念：** 是「次方」，2.5 次方 = 平方 × 開根號，例如 4 ** 2.5 = 16 × 2 = 32
   function wheelWeights(list) {
-    return list.map(function (c) { return Math.max(c.total, MIN_WHEEL_WEIGHT) ** 2; });
+    return list.map(function (c) { return Math.max(c.total, MIN_WHEEL_WEIGHT) ** WHEEL_POWER; });
   }
 
   // 照權重隨機抽一格，回傳第幾格。例如權重 [3, 1]：抽到第 0 格的機率是 3/4
@@ -118,7 +97,7 @@
       const percent = Math.round(result.distanceScore * 100);
       gauge.classList.remove("off");
       gauge.querySelector(".gauge-text").textContent =
-        result.meters === null ? "這家店還沒有座標" : window.FoodGeo.distanceText(result.meters);
+        result.meters === null ? t("這家店還沒有座標") : window.FoodGeo.distanceText(result.meters);   // t()：static/i18n.js
       gauge.querySelector(".gauge-fill").style.width = percent + "%";
       gauge.querySelector(".gauge-track").setAttribute("aria-valuenow", percent);
     });
@@ -182,14 +161,14 @@
     const cancel = document.getElementById("rec-cancel");
     const checked = panel.querySelector('input[name="mode"]:checked');
     const mode = checked ? checked.value : "balanced";
-    const modeName = checked ? checked.parentElement.querySelector(".mode-name").textContent : "平衡";
+    const modeName = checked ? checked.parentElement.querySelector(".mode-name").textContent : t("平衡");
     btn.disabled = true;
 
     try {
-      showStatus("正在取得你的位置…");
+      showStatus(t("正在取得你的位置…"));
       const pos = await positionForButton();
 
-      showStatus("正在計算推薦分數…");
+      showStatus(t("正在計算推薦分數…"));
       // location.search：網址上目前的篩選條件（關鍵字、類別、預算…），只從這些店裡推薦
       const params = new URLSearchParams(window.location.search);
       params.set("page", "info");
@@ -198,7 +177,7 @@
       try {
         data = await getJSON(btn.dataset.url + "?" + params);
         if (!data.candidates.length) {
-          showStatus("沒有符合篩選條件的店，放寬一點條件再試試看。");
+          showStatus(t("沒有符合篩選條件的店，放寬一點條件再試試看。"));
           return;
         }
         const maxDist = pos ? await maxDistance() : null;
@@ -208,7 +187,7 @@
         list.innerHTML = cards.html;
         enhance(list, pos, maxDist);   // 補上距離、換成含距離的分數（跟排名用的是同一個算法）
       } catch (error) {
-        showStatus("推薦失敗，請檢查網路連線後再試一次。");
+        showStatus(t("推薦失敗，請檢查網路連線後再試一次。"));
         return;
       }
 
@@ -216,8 +195,9 @@
       list.hidden = false;
       cancel.hidden = false;
       try { if (window.FoodMap) window.FoodMap.initMaps(); } catch (e) {}   // 新卡片的小地圖
-      showStatus("已用「" + modeName + "」模式排序，分數越高越推薦。" +
-                 (pos ? "" : " 沒有取得你的位置，這次推薦分數不含距離（只看評價和預算）。"));
+      // 兩句分開翻譯，再用空格接起來（有位置時只顯示第一句）
+      showStatus(t("已用「{mode}」模式排序，分數越高越推薦。", { mode: modeName }) +
+                 (pos ? "" : " " + t("沒有取得你的位置，這次推薦分數不含距離（只看評價和預算）。")));
       list.scrollIntoView({ behavior: "smooth", block: "start" });
     } finally {
       btn.disabled = false;

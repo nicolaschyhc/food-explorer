@@ -102,14 +102,14 @@
       showDistances();
       applySort();
       showStatus(select.value === "near"
-        ? "已依距離排序（直線距離，步行時間已加上繞路估計）。沒有座標的店排在最後。"
-        : "已顯示每間店的距離，排序可以選「離我最近」。");
+        ? t("已依距離排序（直線距離，步行時間已加上繞路估計）。沒有座標的店排在最後。")
+        : t("已顯示每間店的距離，排序可以選「離我最近」。"));   // t()：static/i18n.js 的翻譯函式
     }
 
     // 按「定位」或選「離我最近」但還不知道位置時：向瀏覽器要位置
     function locate() {
       locateBtn.disabled = true;
-      showStatus("正在取得你的位置…");
+      showStatus(t("正在取得你的位置…"));
       window.FoodGeo.getPosition()
         .then(usePosition)
         .catch(function (reason) {
@@ -118,7 +118,7 @@
           rememberSort();
           showSortNote();
           applySort();
-          showStatus(window.FoodGeo.ERROR_TEXT[reason] || "暫時抓不到你的位置，已維持原本排序。");
+          showStatus(window.FoodGeo.ERROR_TEXT[reason] || t("暫時抓不到你的位置，已維持原本排序。"));
         })
         .finally(function () { locateBtn.disabled = false; });
     }

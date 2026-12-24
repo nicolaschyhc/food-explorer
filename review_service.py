@@ -7,6 +7,7 @@ import time
 import pandas as pd
 
 """11/21 改成存在GS後位置更動；12/03 review_store 改成 SQLite，這裡的用法不變"""
+from i18n import t   # 多國語言：給使用者看的訊息用 t() 翻譯（不在網頁請求裡時回傳中文）
 from review_store import load_reviews, save_review
 from utils import load_restaurants
 
@@ -93,20 +94,20 @@ def search_with_comments(keyword):
 def add_comment(rid, nickname, rating, content, session_key):
     """回傳 (是否成功, 給使用者看的訊息)。"""
     if too_many(session_key):
-        return False, "留言太頻繁，請稍後再試"
+        return False, t("留言太頻繁，請稍後再試")
     if rid not in set(load_restaurants()[ID_COL].tolist()):  # 店家必須真的存在
-        return False, "找不到這家餐廳"
+        return False, t("找不到這家餐廳")
     nickname, content = str(nickname).strip(), str(content).strip()
     if not nickname or len(nickname) > 20:
-        return False, "暱稱必填，且不超過 20 字"
+        return False, t("暱稱必填，且不超過 20 字")
     if not content or len(content) > 500:
-        return False, "評論必填，且不超過 500 字"
+        return False, t("評論必填，且不超過 500 字")
     if isinstance(rating, bool) or not isinstance(rating, int) or not 1 <= rating <= 5:
-        return False, "評分必須是 1~5 的整數"
+        return False, t("評分必須是 1~5 的整數")
 
     # 存檔還是可能失敗（例如資料庫被鎖住超過 10 秒、硬碟滿了），所以保留 try
     try:
         save_review(rid, nickname, rating, content)
     except Exception:
-        return False, "目前無法儲存評論，請稍後再試"
-    return True, "評論已送出，謝謝你！"
+        return False, t("目前無法儲存評論，請稍後再試")
+    return True, t("評論已送出，謝謝你！")

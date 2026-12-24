@@ -3,14 +3,14 @@
   用法：
       {% from "_mode_picker.html" import mode_picker %}
       {{ mode_picker(modes, mode) }}
-  modes 是 recommend.mode_options() 的結果：[(代號, 名稱, 權重字典), ...]；mode 是目前選的代號。
+  modes 是 recommend.mode_options() 的結果：[(代號, 名稱, 權重字典), ...]（名稱已經翻譯好）；mode 是目前選的代號。
 
   每顆按鈕其實是一個藏起來的 radio（單選圓點）＋ 一個看得到的 <span>：
   同一組 radio 的 name 都叫 "mode"，一次只能選一個；選到的那個值會跟著表單送出（mode=hurry）。
   CSS 用「input:checked + .mode-chip」把選到的那顆變成黑底白字。
 #}
 {% macro mode_picker(modes, selected) %}
-<div class="mode-picker" role="radiogroup" aria-label="推薦模式">
+<div class="mode-picker" role="radiogroup" aria-label="{{ _('推薦模式') }}">
   {% for key, label, w in modes %}
     <label class="mode-option">
       <input type="radio" class="sr-only" name="mode" value="{{ key }}" {% if key == selected %}checked{% endif %}>

@@ -15,6 +15,7 @@
 - 下一階段（還沒做）：recommend.py 加入人潮因素（要重用 crowd_summary / crowd_labels，不要另寫一套）；等正式站有足夠的人潮回報再做
 - 時間：一律用 time_utils.py（存 UTC、顯示和判斷營業時段用台北時間），不要直接寫 datetime.now()
 - 加權推薦：店家資訊頁「✨ 幫我推薦」、骰子頁「🎡 轉盤」（伺服器算評價、預算符合度：recommend.py；瀏覽器算距離、排名、抽籤：static/recommend.js、static/wheel.js；四個模式的權重在 recommend.py 上方）
+- 多國語言（繁中／英文）：計畫在 docs/i18n-plan.md，階段 0（基礎、語言切換）、1（外框、首頁）、2（店家相關頁面，除了店名、地址、建築名稱都有英文）已完成；階段 3（帳號與社交）還沒決定要不要在 demo 前做。規則見下方「多國語言」
 
 ## 檔案結構（Flask 版）
 - app.py：路由（網址 → 函式 → 模板）
@@ -24,6 +25,7 @@
 - review_store.py：評論的儲存層（SQLite）
 - report_service.py、report_store.py：使用者回報和人潮回報的規則和儲存層（SQLite，data/reports.db）
 - time_utils.py：時區工具（UTC ↔ Asia/Taipei）
+- i18n.py：多國語言的翻譯（讀 translations/*.json、從 cookie lang 讀語言、t() 翻譯）；translations/en.json 是英文翻譯（中文原文 → 英文）
 - recommend.py：加權推薦裡不需要位置的部分（評價、預算符合度、模式權重），不含畫面
 - places_api.py：Google Places API 即時資訊
 - chat_service.py：好友對話（點選式訊息）的邏輯；訊息選項、表情列表在檔案上方，資料存 users.sqlite3 的 friend_messages，只保留 30 天
@@ -37,7 +39,8 @@
 - static/crowd.js：人潮回報按鈕（fetch 送到 /api/crowd/...，用事件委派，「幫我推薦」的卡片也能按）；只有 /info 和 /shop 載入
 - static/chat.js：好友列表的對話框（上拉選單送訊息、每 5 秒抓新訊息）；訊息一律用 textContent 顯示
 - static/sw.js：service worker（快取、離線頁面）
-- tools/：工具腳本（reviews_admin.py 管理評論和回報資料庫，含人潮回報的 crowd-delete、crowd-demo、crowd-history-demo、crowd-clear-demo；其他是一次性工具）
+- static/i18n.js：JS 用的翻譯函式 window.t()（字典是 base.html 放的 window.I18N），比其他 JS 先載入
+- tools/：工具腳本（reviews_admin.py 管理評論和回報資料庫，含人潮回報的 crowd-delete、crowd-demo、crowd-history-demo、crowd-clear-demo；i18n_check.py 列出還沒翻譯的中文；其他是一次性工具）
 - docs/：測試步驟文件（report-testing.md 回報系統、crowd-testing.md 人潮回報，含階段 3）
 - tests/：自動測試（`python -m unittest discover -s tests`）
 - .streamlit/secrets.toml：金鑰（Flask 版也會讀，不要刪、不要 commit）
@@ -55,6 +58,20 @@
 - 加權推薦和轉盤也照這些規則：/api/recommend、/api/recommend/cards 不收位置，距離、排名、抽籤都在 static/recommend.js（FoodRec）
 - 已知限制：/info 只送出前 MAX_CARDS（20）張卡片，「離我最近」只排這些；試算表有三百多間店（data/restaurants.csv 只有 9 間，不要用它判斷店家數量）
 - 改了 static/ 的檔案，把 static/sw.js 的 VERSION 加 1，不然手機可能先看到舊版
+
+## 多國語言（改到介面文字前先看）
+- 介面文字用中文原文當鑰匙：模板寫 {{ _('找店家') }}，JS 寫 t('找店家')，英文寫進 translations/en.json；找不到翻譯就顯示中文
+- 有變數的句子用佔位符：_('{n} 間店', n=count)、t('{n} 間店', { n: count })，不要把變數拼進要翻譯的字串
+- 清單（例如類別標籤）在模板用 | map("t") 翻譯；句子中間要放 HTML 元素，用 {% set %}...{% endset %} 包起來再當佔位符傳進 _()
+- 英文分單複數的句子：佔位符叫 {n}，en.json 寫 {"one": ..., "other": ...}；同一個中文不同意思：鑰匙寫「中文|說明」（例如 評分|表單欄位）
+- JS 檔裡不要把變數取名叫 t（會蓋掉翻譯函式）
+- 預設一律繁中（不看瀏覽器語言）；語言存在 cookie lang，切換用 /lang/<代碼>?next=...，next 只能是站內路徑（i18n.safe_next_url）
+- Python 給使用者看的句子：產生的地方用 i18n.t('…{n}…', n=…)；不在網頁請求裡時回傳中文
+- 有快取的資料不能存翻譯後的句子：快取存中文，顯示前才翻（例如 report_service.crowd_display）；Google 即時資訊的快取依語言分開
+- 給程式判斷用的值（標籤、篩選條件、資料庫代號）維持中文，只翻顯示的文字
+- 不翻譯：店家名稱、地址、建築名稱（試算表資料）和使用者寫的內容；備註用 utils.note_text 逐句翻、區域用 utils.location_label 翻
+- 英文照 docs/i18n-plan.md 第三節的對照表；改完跑 python tools/i18n_check.py 檔名 檢查有沒有漏掉
+- 改了 translations/*.json 要重新啟動 python app.py 才會生效（啟動時只讀一次）
 
 ## 規則
 - 我們是程式初學者：註解用繁體中文，寫到初學者看得懂；用到新觀念時，用一兩句話說明

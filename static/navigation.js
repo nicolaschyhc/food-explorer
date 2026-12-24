@@ -11,7 +11,7 @@
       backdrop.hidden = true;
       document.body.classList.remove("menu-open");
       toggle.setAttribute("aria-expanded", "false");
-      toggle.setAttribute("aria-label", "開啟導覽選單");
+      toggle.setAttribute("aria-label", t("開啟導覽選單"));   // t()：static/i18n.js 的翻譯函式
     };
 
     const openMenu = () => {
@@ -20,7 +20,7 @@
       requestAnimationFrame(() => menu.classList.add("open"));
       document.body.classList.add("menu-open");
       toggle.setAttribute("aria-expanded", "true");
-      toggle.setAttribute("aria-label", "關閉導覽選單");
+      toggle.setAttribute("aria-label", t("關閉導覽選單"));
       menu.querySelector("a")?.focus();
     };
 

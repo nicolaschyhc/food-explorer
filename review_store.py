@@ -19,6 +19,7 @@ from pathlib import Path
 import pandas as pd
 
 import config
+from i18n import t   # 多國語言：錯誤提示在讀出來時才翻譯
 from time_utils import now_taipei
 
 REVIEW_COLUMNS = ["shop_id", "nickname", "score", "comment", "time"]
@@ -105,8 +106,13 @@ def _read_all():
 # 網站用的三個函式（跟以前的試算表版同名、同格式）
 # ------------------------------------------------------------------
 def last_error():
-    """最近一次讀取評論失敗的原因；沒有失敗回傳 None。"""
-    return _state["error"]
+    """最近一次讀取評論失敗的提示（給使用者看的句子）；沒有失敗回傳 None。
+
+    _state 是大家共用的，所以裡面只存錯誤原因；組成句子、翻譯成使用者的語言，在這裡讀出來時才做。
+    """
+    if _state["error"] is None:
+        return None
+    return t("暫時讀不到評論：{error}", error=_state["error"])
 
 
 def load_reviews():
@@ -121,7 +127,7 @@ def load_reviews():
         _state["error"] = None
         return df
     except Exception as error:   # 例如檔案權限錯誤、資料庫檔案損壞
-        _state["error"] = f"暫時讀不到評論：{error}"
+        _state["error"] = str(error)   # 只存原因，句子在 last_error() 才組
         return pd.DataFrame(columns=["id"] + REVIEW_COLUMNS)
 
 

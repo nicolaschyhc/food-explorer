@@ -19,19 +19,20 @@
 #}
 <form method="get" action="{{ url_for('info') }}" id="filters">
   {# 隱藏的送出按鈕：在搜尋框按 Enter 時，會按到這顆，而不是第一個標籤 #}
-  <button type="submit" class="sr-only" tabindex="-1">搜尋</button>
+  <button type="submit" class="sr-only" tabindex="-1">{{ _('搜尋') }}</button>
 
-  <input class="search" type="search" name="q" value="{{ keyword }}" placeholder="搜尋店名、類別或關鍵字"
-         aria-label="搜尋店家">
+  <input class="search" type="search" name="q" value="{{ keyword }}" placeholder="{{ _('搜尋店名、類別或關鍵字') }}"
+         aria-label="{{ _('搜尋店家') }}">
 
   {# ---------- 類別標籤列（可左右滑動）。第一個是「全部」；再按一次已選的標籤就取消 ---------- #}
   {% if tags %}
   <div class="tagrow">
     {# 「全部」送出空的 cat，app.py 就不篩類別 #}
-    <button type="submit" name="cat" value="" class="btn tag {% if not cat %}primary{% endif %}">全部</button>
+    <button type="submit" name="cat" value="" class="btn tag {% if not cat %}primary{% endif %}">{{ _('全部') }}</button>
+    {# value 送出的是中文標籤（app.py 用它篩選），按鈕上顯示的字才翻譯 #}
     {% for tag, tag_icon in tags %}
       <button type="submit" name="cat" value="{{ '' if cat == tag else tag }}"
-              class="btn tag {% if cat == tag %}primary{% endif %}">{{ tag }}</button>
+              class="btn tag {% if cat == tag %}primary{% endif %}">{{ _(tag) }}</button>
     {% endfor %}
   </div>
   {% endif %}
@@ -43,12 +44,15 @@
       展開後拉滑桿，數字會即時更新；拉好按「套用預算」才送出（跟原本一樣）。
     #}
     <details class="chip-pop">
-      <summary class="btn tag">預算 <output id="budget_out">{{ budget }}</output> 元內</summary>
+      {# 數字是 <output> 元素（拉滑桿時即時更新），整句交給 _() 翻譯，數字放進 {amount}。
+         {% set %}...{% endset %} 包起來的內容 Jinja 會當成安全的 HTML，放進句子後不會被跳脫 #}
+      {% set amount %}<output id="budget_out">{{ budget }}</output>{% endset %}
+      <summary class="btn tag">{{ _('預算 {amount} 元內', amount=amount) }}</summary>
       <div class="chip-pop-body">
         <input type="range" name="budget" min="50" max="{{ budget_max }}" step="10" value="{{ budget }}"
-               aria-label="預算上限（元）"
+               aria-label="{{ _('預算上限（元）') }}"
                oninput="budget_out.value = this.value; budget_ok.hidden = (this.value == '{{ budget }}')">
-        <button type="submit" id="budget_ok" class="btn primary wide" hidden>套用預算</button>
+        <button type="submit" id="budget_ok" class="btn primary wide" hidden>{{ _('套用預算') }}</button>
       </div>
     </details>
 
@@ -56,12 +60,12 @@
     <label class="btn tag {% if only_open %}primary{% endif %}">
       <input type="checkbox" class="sr-only" name="only_open" value="1" {% if only_open %}checked{% endif %}
              onchange="this.form.submit()">
-      只看營業中
+      {{ _('只看營業中') }}
     </label>
   </div>
 
   {% if results_mode %}
-    <a class="btn outline back" href="{{ url_for('info') }}">‹ 返回</a>
+    <a class="btn outline back" href="{{ url_for('info') }}">‹ {{ _('返回') }}</a>
   {% endif %}
 
   {# 放在最後：按標籤時，被按的那顆按鈕的 cat 會排在前面，app.py 讀到的就是它 #}
@@ -75,8 +79,8 @@
 
   {# ---------- 熱門店家：跑馬燈（右 → 左），滑鼠移上去會暫停 ---------- #}
   <section class="card info-hot">
-    <h3>熱門店家</h3>
-    {% if review_error %}<p class="caption">評論暫時讀取失敗，先顯示預設店家。</p>{% endif %}
+    <h3>{{ _('熱門店家') }}</h3>
+    {% if review_error %}<p class="caption">{{ _('評論暫時讀取失敗，先顯示預設店家。') }}</p>{% endif %}
     <div class="hot">
       <div class="hot-track" style="--marquee-seconds: {{ marquee_seconds }}s">
         {% for name in hot %}
@@ -84,27 +88,27 @@
         {% endfor %}
       </div>
     </div>
-    <a class="btn wide" href="{{ url_for('info', all=1) }}">看全部店家</a>
+    <a class="btn wide" href="{{ url_for('info', all=1) }}">{{ _('看全部店家') }}</a>
   </section>
 
   {# ---------- 出餐最快 ---------- #}
   <section class="card fastest">
     <div>
-      <h3>出餐最快</h3>
+      <h3>{{ _('出餐最快') }}</h3>
       <a class="btn dark" href="{{ url_for('info', q=fastest) }}">{{ fastest }}</a>
     </div>
     {% if asset_url("fastest.png") %}<img src="{{ asset_url('fastest.png') }}" alt="">{% endif %}
   </section>
 
 {% elif not shops %}
-  <div class="notfound">找不到符合的項目</div>
+  <div class="notfound">{{ _('找不到符合的項目') }}</div>
   {% if asset_url("sad_panda.png") %}<img class="center-img" src="{{ asset_url('sad_panda.png') }}" alt="">
   {% else %}<div class="mascot-emoji center">🐼</div>{% endif %}
 
 {% else %}
-  <p class="caption">共 {{ total }} 間店{% if unknown_price %}，其中 {{ unknown_price }} 間價格未提供（不受預算篩選）{% endif %}</p>
+  <p class="caption">{{ _('共 {n} 間店', n=total) }}{% if unknown_price %}{{ _('，其中 {n} 間價格未提供（不受預算篩選）', n=unknown_price) }}{% endif %}</p>
   {% if total > max_cards %}
-    <div class="notice">符合的店家較多，先顯示前 {{ max_cards }} 間，可再用標籤或關鍵字縮小範圍。</div>
+    <div class="notice">{{ _('符合的店家較多，先顯示前 {n} 間，可再用標籤或關鍵字縮小範圍。', n=max_cards) }}</div>
   {% endif %}
 
   {#
@@ -114,15 +118,15 @@
   <div id="geo-bar" class="geo-bar" hidden>
     <div class="filter-row">
       {# 排序選單長得像一顆標籤；選項（離我最近、人少優先）和 id 都不變，info.js 照常使用 #}
-      <select id="sort-select" class="chip-select" aria-label="排序">
-        <option value="default">預設排序</option>
-        <option value="near">離我最近</option>
-        <option value="crowd">人少優先</option>
+      <select id="sort-select" class="chip-select" aria-label="{{ _('排序') }}">
+        <option value="default">{{ _('預設排序') }}</option>
+        <option value="near">{{ _('離我最近') }}</option>
+        <option value="crowd">{{ _('人少優先') }}</option>
       </select>
-      <button type="button" id="locate-btn" class="btn tag">定位</button>
+      <button type="button" id="locate-btn" class="btn tag">{{ _('定位') }}</button>
     </div>
     {# 選「人少優先」時才顯示（info.js 控制）。放在 #geo-bar 裡：「幫我推薦」藏起排序列時會一起藏起來 #}
-    <p id="sort-note" class="sort-note" hidden>依目前顯示的店家排序</p>
+    <p id="sort-note" class="sort-note" hidden>{{ _('依目前顯示的店家排序') }}</p>
   </div>
   {# 一行提示（定位中、失敗原因…）。role="status"：螢幕閱讀器會念出新的提示 #}
   <p id="geo-status" class="caption" role="status" hidden></p>

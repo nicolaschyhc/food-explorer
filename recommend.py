@@ -10,10 +10,12 @@
 - 評價：還沒有評論的店不計評價，評價權重照模式的比例分給距離和預算（跟「沒有位置就不計距離」同一個做法）；
   1～2 則評論用貝氏平均，3 則以上直接用這家店自己的平均分（見 shop_average）。
 
-這個檔案只做計算，不碰畫面（沒有 HTML、沒有 Flask），所以可以直接用 Python 測試。
+這個檔案只做計算，不碰畫面（沒有 HTML），所以可以直接用 Python 測試。
+給畫面用的文字（模式名稱、量尺說明）用 i18n.t() 翻譯；不在網頁請求裡（例如跑測試）時 t() 回傳中文。
 """
 import pandas as pd
 
+from i18n import t
 from utils import price_text
 
 # ============ 可自行調整 ============
@@ -30,7 +32,7 @@ BAYES_MAX_REVIEWS = 3       # 評論少於 3 則（1～2 則）才用貝氏平�
 NO_REVIEW_SITE_AVG = 3.0    # 全站一則評論都沒有時，「全站平均」先當作 3 分（1～5 的中間）
 UNKNOWN_SCORE = 0.5         # 價格未知時給一半分數（不獎勵也不懲罰）；店家沒座標時，static/recommend.js 也用 0.5
 BUDGET_EDGE_SCORE = 0.5     # 最低價剛好等於預算（買得起最便宜的品項）時的預算分
-# 距離相關的數字（最遠距離、轉盤放幾家、平方權重）在 static/recommend.js 上方
+# 距離相關的數字（走路可接受的距離、轉盤放幾家、2.5 次方權重）在 static/recommend.js 上方
 # ===================================
 
 FACTORS = ("distance", "rating", "budget")   # 三個分數的固定順序（畫量尺時也照這個順序）
@@ -45,7 +47,7 @@ def get_mode(name):
 
 def mode_options():
     """給模板畫「模式」按鈕用：[(代號, 名稱, 權重字典), ...]"""
-    return [(key, m["label"], m) for key, m in MODES.items()]
+    return [(key, t(m["label"]), m) for key, m in MODES.items()]
 
 
 def weights_of(mode):
@@ -193,23 +195,25 @@ def rec_view(shop, mode, budget):
     key, _ = get_mode(mode)
     rating, budget_fit = _optional(shop["rating_score"]), float(shop["budget_score"])
     w = weights_of(mode)
+    # 有數字的句子用 {佔位符}，t() 會把數字填進翻譯好的句子
+    budget_text = t("預算不限") if budget is None else t("預算 {n} 元", n=int(budget))
     texts = {
-        "distance": "沒有取得你的位置，這次不計距離",
-        "rating": (f"{shop['avg_rating']:.1f} 分（{int(shop['review_count'])} 則評論）"
-                   if rating is not None else "還沒有評論，這次不計評價"),
-        "budget": f"{price_text(shop)}／" + ("預算不限" if budget is None else f"預算 {int(budget)} 元"),
+        "distance": t("沒有取得你的位置，這次不計距離"),
+        "rating": (t("{avg} 分（{n} 則評論）", avg=f"{shop['avg_rating']:.1f}", n=int(shop["review_count"]))
+                   if rating is not None else t("還沒有評論，這次不計評價")),
+        "budget": t("{price}／{budget}", price=price_text(shop), budget=budget_text),
     }
     values = {"distance": None, "rating": rating, "budget": budget_fit}
     bars = [{
         "key": f,
-        "label": FACTOR_LABELS[f],
+        "label": t(FACTOR_LABELS[f]),
         "percent": 0 if values[f] is None else round(values[f] * 100),   # 量尺填滿幾 %
         "active": values[f] is not None,                                  # 距離一開始是灰的；沒評論的評價一直是灰的
         "text": texts[f],
     } for f in FACTORS]
     return {
         "score": int(round(score_without_distance(rating, budget_fit, key))),
-        "mode_label": MODES[key]["label"],
+        "mode_label": t(MODES[key]["label"]),
         "bars": bars,
         # 給 static/recommend.js 重算用（模板放進 data-* 屬性）
         "data": {"rating": rating, "budget": round(budget_fit, 4),
