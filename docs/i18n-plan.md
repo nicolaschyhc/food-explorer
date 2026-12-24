@@ -100,7 +100,7 @@
 | 1 外框＋首頁 | `base.html`（頁首、底部導覽列、側邊欄）、`home.html` | demo 前 |
 | 2 店家相關（已完成） | 分四小步，每步各自 commit：<br>2a Python 顯示文字（`utils.py` 價格／營業時間／公休／區域／備註、`recommend.py`、`report_service.py` 人潮部分、`review_service.py`、`places_api.py`、`app.py` 店家頁面的訊息）<br>2b 找店家（`info.html`、`_shop_cards.html`、`_crowd.html`、`shop.html`、`_map.html`、`info.js`、`crowd.js`、`geo.js`；店家類別標籤）<br>2c 幫我決定（`dice.html`、`_dice_result.html`、`_mode_picker.html`、`_rec_*.html`、`recommend.js`、`wheel.js`）<br>2d 評分留言與地圖（`review.html`、`_review_card.html`、`map.html`、`message.html`、`map3d.js`、`map.js`） | demo 前 |
 | 3 帳號與社交（已完成） | 分四小步，每步各自 commit：3a Python 訊息（`auth_service`、`room_service`、`chat_service`、`app.py` 相關路由；聊天訊息讀出來時才翻；通知讀取時依種類＋房間名稱、投票標題組句子，查不到時退回資料庫存的中文）、3b 帳號頁、3c 好友與聊天、3d 房間與投票。範圍：`login.html`、`register.html`、`profile.html`、`friends.html`、`_chat_dialog.html`、`rooms.html`、`room_detail.html`、`poll_create.html`、`_notifications.html` 和對應 JS；`chat_service.py` 的點選式訊息（存的是代號，顯示時翻譯，所以雙方會各自看到自己的語言）；帳號、好友、房間的 Python 錯誤訊息 | demo 前 |
-| 4 其他 | 回報頁和回報表單的訊息、`offline.html`；後台 `admin_reports.html` 只有組員用，可以不翻（公休日的星期已在 2a 做完） | 有空再做 |
+| 4 其他（已完成） | 4a 回報表單的 Python 訊息（`report_service.py`：限頻、字數、選項；選項的值存中文、只翻顯示）；4b 三個回報頁、`_report_common.html`、`report.js`、`offline.html`。離線頁中英並列不用 `_()`（service worker 安裝時存進手機，之後不會跟著語言切換）。後台 `admin_reports.html` 只有組員用，決定不翻 | demo 前 |
 
 ## 五、demo 前的順序
 

@@ -16,14 +16,14 @@
   <input type="hidden" name="form_token" value="{{ form_token }}">
   <input type="hidden" name="page_url" value="{{ page_url }}">
   <div class="hp" aria-hidden="true">
-    <label>請不要填這一格 <input type="text" name="{{ honeypot }}" tabindex="-1" autocomplete="off"></label>
+    <label>{{ _('請不要填這一格') }} <input type="text" name="{{ honeypot }}" tabindex="-1" autocomplete="off"></label>
   </div>
 {% endmacro %}
 
 {% macro privacy_note() %}
   <p class="caption report-privacy">
-    🔒 會記錄：你填的內容、來源頁網址、瀏覽器類型、送出時間，以及一個無法反推的匿名裝置代碼（用來防洗版）；有登入的話也會記下帳號。
-    <strong>不會記錄你的位置和 IP。</strong>回報只有組員在後台看得到，不會公開。
+    🔒 {{ _("會記錄：你填的內容、來源頁網址、瀏覽器類型、送出時間，以及一個無法反推的匿名裝置代碼（用來防洗版）；有登入的話也會記下帳號。") }}
+    <strong>{{ _("不會記錄你的位置和 IP。") }}</strong>{{ _("回報只有組員在後台看得到，不會公開。") }}
   </p>
 {% endmacro %}
 

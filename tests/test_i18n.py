@@ -857,3 +857,55 @@ class ReportMessageLanguageTests(unittest.TestCase):
         finally:
             connection.close()
         self.assertEqual(stored, [("價位",)])
+
+
+class ReportPagesEnglishTests(unittest.TestCase):
+    """階段 4b：三個回報頁在英文模式沒有中文（選項的 value 除外）；離線頁中英並列。"""
+
+    def setUp(self):
+        self.patch = patch("app.load_restaurants", return_value=FAKE_SHOPS.copy())
+        self.patch.start()
+        food_app.app.config.update(TESTING=True, SECRET_KEY="test-secret")
+        self.client = food_app.app.test_client()
+
+    def tearDown(self):
+        self.patch.stop()
+
+    def page(self, path):
+        html = self.client.get(path).get_data(as_text=True)
+        return re.sub(r"<script>window\.I18N = .*?</script>", "", html, flags=re.S)
+
+    def chinese_in(self, html):
+        """畫面上剩下的中文：選單的 value 是中文（資料庫用），畫面上看不到，所以先拿掉。"""
+        html = re.sub(r'value="[^"]*"', "", html)
+        return re.findall(r"[\u4e00-\u9fff]+", html.replace("語言 Language", ""))
+
+    def test_report_pages_in_english(self):
+        self.client.set_cookie("lang", "en")
+        expected = {
+            "/report/bug?page=/info": ("Problem type", '<option value="畫面跑版" >Layout looks broken</option>',
+                                      "Description (10–500 characters)", "From page: /info",
+                                      "We don&#39;t record your location or IP.", "Know a place we haven&#39;t listed?"),
+            "/report/shop/1": ("What&#39;s wrong", '<option value="營業時間" >Hours</option>', "Current info",
+                               "Price: NT$80–120", "Mon–Fri 11:00-20:00", "← Back to place"),
+            "/report/new-shop": ("Place name", "Category (optional)", "e.g. bento, noodles, drinks"),
+        }
+        for path, words in expected.items():
+            html = self.page(path)
+            for english in words:
+                self.assertIn(english, html, path)
+            self.assertEqual(self.chinese_in(html), [], path)
+
+    def test_report_page_in_chinese(self):
+        html = self.page("/report/shop/1")
+        for chinese in ("哪裡不對", '<option value="營業時間" >營業時間</option>', "目前資料", "一～五 11:00-20:00"):
+            self.assertIn(chinese, html)
+
+    def test_offline_page_is_bilingual(self):
+        # 不管 cookie 是什麼語言，中英文都在（service worker 存下來後不會跟著切換）
+        for lang in ("zh-Hant", "en"):
+            self.client.set_cookie("lang", lang)
+            html = self.page("/offline")
+            self.assertIn("暫時連不上網站", html)
+            self.assertIn("Can&#39;t reach the site", html)
+            self.assertIn('lang="en"', html)

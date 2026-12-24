@@ -1,35 +1,36 @@
 {% extends "base.html" %}
 {% from "_report_common.html" import hidden_fields, privacy_note, offline_status with context %}
 {# 錯誤回報：頁尾「回報問題」連結會帶 ?page=來源頁 進來。路由是 app.py 的 report_bug() #}
-{% block title %}回報問題｜NTHU EAT{% endblock %}
+{% block title %}{{ _('回報問題') }}｜NTHU EAT{% endblock %}
 {% block head %}<script defer src="{{ url_for('static', filename='report.js') }}"></script>{% endblock %}
 
 {% block content %}
-<div class="sec">回報問題</div>
+<div class="sec">{{ _("回報問題") }}</div>
 <form method="post" action="{{ url_for('report_bug') }}" class="card report-form" data-offline-check>
   {{ hidden_fields(form_token, page_url, honeypot) }}
-  {% if page_url %}<p class="caption">來源頁：{{ page_url }}</p>{% endif %}
+  {% if page_url %}<p class="caption">{{ _("來源頁：{url}", url=page_url) }}</p>{% endif %}
 
-  <label for="bug_type">問題類型</label>
+  <label for="bug_type">{{ _("問題類型") }}</label>
   <select id="bug_type" name="bug_type" class="search" required>
-    <option value="">請選擇</option>
-    {% for t in bug_types %}
-      <option value="{{ t }}" {% if form.bug_type == t %}selected{% endif %}>{{ t }}</option>
+    <option value="">{{ _("請選擇") }}</option>
+    {# value 送中文（資料庫和後台用），畫面上顯示翻譯後的字 #}
+    {% for bug_type in bug_types %}
+      <option value="{{ bug_type }}" {% if form.bug_type == bug_type %}selected{% endif %}>{{ _(bug_type) }}</option>
     {% endfor %}
   </select>
 
-  <label for="description">描述（{{ len_bug[0] }}～{{ len_bug[1] }} 字）</label>
+  <label for="description">{{ _("描述（{min}～{max} 字）", min=len_bug[0], max=len_bug[1]) }}</label>
   <textarea id="description" name="description" class="search" rows="5" required
             minlength="{{ len_bug[0] }}" maxlength="{{ len_bug[1] }}"
-            placeholder="例如：在骰子頁按「開始」沒有反應，用的是 iPhone">{{ form.description }}</textarea>
+            placeholder="{{ _('例如：在骰子頁按「開始」沒有反應，用的是 iPhone') }}">{{ form.description }}</textarea>
 
-  <label for="contact">聯絡方式（選填，需要時組員會問你細節）</label>
+  <label for="contact">{{ _("聯絡方式（選填，需要時組員會問你細節）") }}</label>
   <input id="contact" name="contact" class="search" type="text" maxlength="{{ len_contact }}"
-         value="{{ form.contact }}" placeholder="例如：IG 帳號、email">
+         value="{{ form.contact }}" placeholder="{{ _('例如：IG 帳號、email') }}">
 
   {{ privacy_note() }}
   {{ offline_status() }}
-  <button type="submit" class="btn primary wide">送出</button>
+  <button type="submit" class="btn primary wide">{{ _("送出") }}</button>
 </form>
-<p class="caption">想推薦還沒列出的店？<a href="{{ url_for('report_new_shop') }}">建議新增店家</a></p>
+<p class="caption">{{ _("想推薦還沒列出的店？") }}<a href="{{ url_for('report_new_shop') }}">{{ _("建議新增店家") }}</a></p>
 {% endblock %}
