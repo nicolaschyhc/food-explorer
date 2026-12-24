@@ -620,6 +620,11 @@ class AccountPagesEnglishTests(unittest.TestCase):
         html = re.sub(r"<script>window\.I18N = .*?</script>", "", html, flags=re.S)
         return re.findall(r"[\u4e00-\u9fff]+", html.replace("語言 Language", ""))
 
+    def page(self, path):
+        """拿掉 window.I18N 字典（裡面本來就有英文和中文），剩下的才是畫面上的東西。"""
+        html = self.client.get(path).get_data(as_text=True)
+        return re.sub(r"<script>window\.I18N = .*?</script>", "", html, flags=re.S)
+
     def log_in(self, display_name):
         user = auth_service.register_user(self.database_path, "tester", display_name, "safePass123")
         with self.client.session_transaction() as browser_session:
@@ -627,11 +632,11 @@ class AccountPagesEnglishTests(unittest.TestCase):
 
     def test_login_and_register_in_english(self):
         self.client.set_cookie("lang", "en")
-        login = self.client.get("/login").get_data(as_text=True)
+        login = self.page("/login")
         self.assertIn('placeholder="Username"', login)
         self.assertIn('aria-label="Show password"', login)
         self.assertEqual(self.chinese_in(login), [])
-        register = self.client.get("/register").get_data(as_text=True)
+        register = self.page("/register")
         self.assertIn("At least 8 characters, with letters and numbers", register)
         self.assertIn('placeholder="Confirm password"', register)
         self.assertEqual(self.chinese_in(register), [])
@@ -650,13 +655,67 @@ class AccountPagesEnglishTests(unittest.TestCase):
     def test_profile_in_english(self):
         self.log_in("Tester")   # 顯示名稱用英文，才檢查得出畫面上有沒有中文
         self.client.set_cookie("lang", "en")
-        html = self.client.get("/profile").get_data(as_text=True)
+        html = self.page("/profile")
         for english in ("Change display name", "Save password", "My friends", "<strong>0 friends</strong>", "Log out"):
             self.assertIn(english, html)
         self.assertEqual(self.chinese_in(html), [])
 
     def test_profile_in_chinese(self):
         self.log_in("測試同學")
-        html = self.client.get("/profile").get_data(as_text=True)
+        html = self.page("/profile")
         self.assertIn("好友 <strong>0 人</strong>", html)
         self.assertIn("變更顯示名稱", html)
+
+
+class FriendsPageEnglishTests(unittest.TestCase):
+    """階段 3c：好友頁（含對話框、通知）在英文模式沒有中文；顯示名稱不翻。"""
+
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.database_path = os.path.join(self.temp_dir.name, "users.sqlite3")
+        self.database_path_patch = patch("app.config.auth_database_path", return_value=self.database_path)
+        self.database_path_patch.start()
+        auth_service.init_db(self.database_path)
+        room_service.init_db(self.database_path)
+        chat_service.init_db(self.database_path)
+        food_app.app.config.update(TESTING=True, SECRET_KEY="test-secret")
+        self.client = food_app.app.test_client()
+        db = self.database_path
+        self.alice = auth_service.register_user(db, "alice", "Alice", "safePass123")
+        self.bob = auth_service.register_user(db, "bob", "Bob", "safePass123")
+        self.carol = auth_service.register_user(db, "carol", "Carol", "safePass123")
+        auth_service.send_friend_request(db, self.alice["id"], self.bob["friend_code"])
+        request_id = auth_service.get_friend_requests(db, self.bob["id"])[0]["id"]
+        auth_service.respond_to_friend_request(db, request_id, self.bob["id"], True)
+        auth_service.send_friend_request(db, self.carol["id"], self.alice["friend_code"])   # 待處理的邀請
+        chat_service.send_message(db, self.bob["id"], self.alice["friend_code"], "invite_meal")
+        with self.client.session_transaction() as browser_session:
+            browser_session["user_id"] = self.alice["id"]
+
+    def tearDown(self):
+        self.database_path_patch.stop()
+        self.temp_dir.cleanup()
+
+    def chinese_in(self, html):
+        html = re.sub(r"<script>window\.I18N = .*?</script>", "", html, flags=re.S)
+        return re.findall(r"[\u4e00-\u9fff]+", html.replace("語言 Language", ""))
+
+    def test_friend_tabs_in_english(self):
+        self.client.set_cookie("lang", "en")
+        expected = {
+            "list": ("Messages", "Group chat", "Offline", 'aria-label="Chat with Bob, 1 unread"',
+                     "Want to grab a meal?", "Recommend a place…", "No messages yet"),
+            "requests": ('aria-label="Accept friend request from Carol"', "Decline"),
+            "add": ("Search by friend code or part of a display name.", 'placeholder="Friend code or display name"'),
+        }
+        for tab, words in expected.items():
+            html = self.client.get(f"/friends?tab={tab}").get_data(as_text=True)
+            html = re.sub(r"<script>window\.I18N = .*?</script>", "", html, flags=re.S)   # 字典裡本來就有英文，先拿掉
+            for english in words:
+                self.assertIn(english, html, f"tab={tab}")
+            self.assertEqual(self.chinese_in(html), [], f"tab={tab}")
+
+    def test_friend_list_in_chinese(self):
+        html = self.client.get("/friends?tab=list").get_data(as_text=True)
+        for chinese in ("好友私訊", "離線", 'aria-label="和 Bob 對話，1 則未讀"', "要一起吃飯嗎？", "推薦一間店…"):
+            self.assertIn(chinese, html)

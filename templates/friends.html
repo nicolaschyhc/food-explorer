@@ -2,11 +2,11 @@
 
 {% from "_icons.html" import icon %}
 {% from "_notifications.html" import notification_bell, notification_panel %}
-{% block title %}聊天｜NTHU EAT{% endblock %}
-{% block page_title %}聊天{% endblock %}
+{% block title %}{{ _('聊天') }}｜NTHU EAT{% endblock %}
+{% block page_title %}{{ _('聊天') }}{% endblock %}
 {% block header_actions %}
   {% if not unauthenticated %}
-    <a class="icon-btn" href="{{ url_for('friends', tab='add') }}" aria-label="新增好友">{{ icon("user-plus") }}</a>
+    <a class="icon-btn" href="{{ url_for('friends', tab='add') }}" aria-label="{{ _('新增好友') }}">{{ icon("user-plus") }}</a>
     {{ notification_bell() }}
   {% endif %}
 {% endblock %}
@@ -20,41 +20,41 @@
 {% if unauthenticated %}
   {# 07 未登入 #}
   <section class="card login-card">
-    <h2>尚未登入</h2>
-    <p>登入後才能和好友私訊、開群組揪飯</p>
-    <a class="btn primary wide" href="{{ url_for('login') }}">登入</a>
-    <a class="btn wide" href="{{ url_for('register') }}">建立帳號</a>
+    <h2>{{ _('尚未登入') }}</h2>
+    <p>{{ _('登入後才能和好友私訊、開群組揪飯') }}</p>
+    <a class="btn primary wide" href="{{ url_for('login') }}">{{ _('登入') }}</a>
+    <a class="btn wide" href="{{ url_for('register') }}">{{ _('建立帳號') }}</a>
   </section>
 {% else %}
-  <nav class="segmented" aria-label="聊天種類">
-    <a href="{{ url_for('friends', tab='list') }}" aria-current="page">好友私訊{% if unread_total %}
-      <span class="chat-unread" aria-label="{{ unread_total }} 則未讀訊息">{{ unread_total }}</span>{% endif %}</a>
-    <a href="{{ url_for('rooms') }}">群組聊天</a>
+  <nav class="segmented" aria-label="{{ _('聊天種類') }}">
+    <a href="{{ url_for('friends', tab='list') }}" aria-current="page">{{ _("好友私訊") }}{% if unread_total %}
+      <span class="chat-unread" aria-label="{{ _('{n} 則未讀訊息', n=unread_total) }}">{{ unread_total }}</span>{% endif %}</a>
+    <a href="{{ url_for('rooms') }}">{{ _('群組聊天') }}</a>
   </nav>
 
-  <section class="friends-panel" aria-label="好友功能">
-    <nav class="friend-tabs" aria-label="好友功能分頁">
+  <section class="friends-panel" aria-label="{{ _('好友功能') }}">
+    <nav class="friend-tabs" aria-label="{{ _('好友功能分頁') }}">
       <a class="{% if tab == 'list' %}active{% endif %}"
-         href="{{ url_for('friends', tab='list') }}">好友列表</a>
+         href="{{ url_for('friends', tab='list') }}">{{ _('好友列表') }}</a>
       <a class="{% if tab == 'requests' %}active{% endif %}"
-         href="{{ url_for('friends', tab='requests') }}">好友邀請</a>
+         href="{{ url_for('friends', tab='requests') }}">{{ _('好友邀請') }}</a>
       <a class="{% if tab == 'add' %}active{% endif %}"
-         href="{{ url_for('friends', tab='add') }}">新增好友</a>
+         href="{{ url_for('friends', tab='add') }}">{{ _('新增好友') }}</a>
     </nav>
 
     <div class="friend-content">
       {% if tab == 'add' %}
         <form class="friend-search" action="{{ url_for('friends') }}" method="get">
           <input type="hidden" name="tab" value="add">
-          <label class="sr-only" for="friend-query">好友代碼或顯示名稱</label>
+          <label class="sr-only" for="friend-query">{{ _("好友代碼或顯示名稱") }}</label>
           <input id="friend-query" name="q" value="{{ query }}"
-                 placeholder="輸入好友代碼或顯示名稱" autocomplete="off">
-          <button class="btn primary" type="submit">搜尋</button>
+                 placeholder="{{ _('輸入好友代碼或顯示名稱') }}" autocomplete="off">
+          <button class="btn primary" type="submit">{{ _("搜尋") }}</button>
         </form>
         {% if query and not search_results %}
-          <p class="friend-empty">找不到符合的使用者。</p>
+          <p class="friend-empty">{{ _("找不到符合的使用者。") }}</p>
         {% elif not query %}
-          <p class="friend-empty">可搜尋好友代碼或顯示名稱的一部分。</p>
+          <p class="friend-empty">{{ _("可搜尋好友代碼或顯示名稱的一部分。") }}</p>
         {% endif %}
         <div class="friend-rows">
           {% for person in search_results %}
@@ -65,7 +65,7 @@
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <input type="hidden" name="action" value="send">
                 <input type="hidden" name="friend_code" value="{{ person.friend_code }}">
-                <button class="btn small primary add-friend" type="submit" aria-label="邀請 {{ person.display_name }} 加好友">加好友</button>
+                <button class="btn small primary add-friend" type="submit" aria-label="{{ _('邀請 {name} 加好友', name=person.display_name) }}">{{ _("加好友") }}</button>
               </form>
             </div>
           {% endfor %}
@@ -79,19 +79,19 @@
               <span class="friend-name">{{ person.display_name }}
                 {# 線上狀態（/api/presence 更新）：綠點＋文字，不只靠顏色分辨 #}
                 {% if person.is_online %}
-                  <span class="friend-presence online">在線</span>
+                  <span class="friend-presence online">{{ _("在線") }}</span>
                 {% else %}
-                  <span class="friend-presence offline">離線</span>
+                  <span class="friend-presence offline">{{ _("離線") }}</span>
                 {% endif %}
               </span>
               {# 打開和這位好友的對話框（static/chat.js）。data-* 屬性把好友代碼、名字交給 JS #}
               <button class="friend-action chat-open" type="button" data-chat-open
                       data-friend-code="{{ person.friend_code }}"
                       data-friend-name="{{ person.display_name }}"
-                      aria-label="和 {{ person.display_name }} 對話{% if unread %}，{{ unread }} 則未讀{% endif %}">{{ icon("message") }}{% if unread %}<span class="chat-unread" data-chat-unread>{{ unread }}</span>{% endif %}</button>
+                      aria-label="{% if unread %}{{ _('和 {name} 對話，{n} 則未讀', name=person.display_name, n=unread) }}{% else %}{{ _('和 {name} 對話', name=person.display_name) }}{% endif %}">{{ icon("message") }}{% if unread %}<span class="chat-unread" data-chat-unread>{{ unread }}</span>{% endif %}</button>
             </div>
           {% else %}
-            <p class="friend-empty">目前還沒有好友。</p>
+            <p class="friend-empty">{{ _("目前還沒有好友。") }}</p>
           {% endfor %}
         </div>
       {% else %}
@@ -105,18 +105,18 @@
                   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                   <input type="hidden" name="action" value="accept">
                   <input type="hidden" name="request_id" value="{{ invite.id }}">
-                  <button class="btn small primary accept" type="submit" aria-label="接受 {{ invite.display_name }} 的好友邀請">接受</button>
+                  <button class="btn small primary accept" type="submit" aria-label="{{ _('接受 {name} 的好友邀請', name=invite.display_name) }}">{{ _("接受") }}</button>
                 </form>
                 <form action="{{ url_for('friends', tab='requests') }}" method="post">
                   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                   <input type="hidden" name="action" value="decline">
                   <input type="hidden" name="request_id" value="{{ invite.id }}">
-                  <button class="btn small decline" type="submit" aria-label="拒絕 {{ invite.display_name }} 的好友邀請">拒絕</button>
+                  <button class="btn small decline" type="submit" aria-label="{{ _('拒絕 {name} 的好友邀請', name=invite.display_name) }}">{{ _("拒絕") }}</button>
                 </form>
               </div>
             </div>
           {% else %}
-            <p class="friend-empty">目前沒有好友邀請。</p>
+            <p class="friend-empty">{{ _("目前沒有好友邀請。") }}</p>
           {% endfor %}
         </div>
       {% endif %}
