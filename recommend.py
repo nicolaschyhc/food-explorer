@@ -7,6 +7,8 @@
 - static/recommend.js（瀏覽器的 window.FoodRec）：距離符合度、加總、排名、轉盤抽籤
   距離用 static/geo.js 的 window.FoodGeo 算，位置不會傳給伺服器。
   沒有取得位置時不計距離，評價和預算的權重按比例放大（score_without_distance 就是這個算法）。
+- 評價：還沒有評論的店不計評價，評價權重照模式的比例分給距離和預算（跟「沒有位置就不計距離」同一個做法）；
+  1～2 則評論用貝氏平均，3 則以上直接用這家店自己的平均分（見 shop_average）。
 
 這個檔案只做計算，不碰畫面（沒有 HTML），所以可以直接用 Python 測試。
 給畫面用的文字（模式名稱、量尺說明）用 i18n.t() 翻譯；不在網頁請求裡（例如跑測試）時 t() 回傳中文。
@@ -26,10 +28,11 @@ MODES = {
 }
 DEFAULT_MODE = "balanced"
 PRIOR_REVIEWS = 3           # 貝氏平均的 C：先假設每家店都有 3 則「全站平均分」的評論（跟 Hot 門檻一樣）
+BAYES_MAX_REVIEWS = 3       # 評論少於 3 則（1～2 則）才用貝氏平均；3 則以上直接用這家店自己的平均分
 NO_REVIEW_SITE_AVG = 3.0    # 全站一則評論都沒有時，「全站平均」先當作 3 分（1～5 的中間）
 UNKNOWN_SCORE = 0.5         # 價格未知時給一半分數（不獎勵也不懲罰）；店家沒座標時，static/recommend.js 也用 0.5
 BUDGET_EDGE_SCORE = 0.5     # 最低價剛好等於預算（買得起最便宜的品項）時的預算分
-# 距離相關的數字（最遠距離、轉盤放幾家、平方權重）在 static/recommend.js 上方
+# 距離相關的數字（走路可接受的距離、轉盤放幾家、2.5 次方權重）在 static/recommend.js 上方
 # ===================================
 
 FACTORS = ("distance", "rating", "budget")   # 三個分數的固定順序（畫量尺時也照這個順序）
@@ -75,8 +78,24 @@ def bayes_average(total, count, site_avg):
     return (PRIOR_REVIEWS * site_avg + total) / (PRIOR_REVIEWS + count)
 
 
+def shop_average(total, count, site_avg):
+    """一家店在推薦裡用的平均分（1～5），或 None（不計評價）。
+
+    - 0 則評論 → None：不計評價，評價的權重照比例分給距離和預算
+    - 1～2 則（少於 BAYES_MAX_REVIEWS）→ 貝氏平均：評論太少，往全站平均拉，免得一則 5 分就衝第一
+    - 3 則以上 → 直接平均（分數總和 ÷ 則數）
+    """
+    if count == 0:
+        return None
+    if count < BAYES_MAX_REVIEWS:
+        return bayes_average(total, count, site_avg)
+    return total / count
+
+
 def rating_score(avg):
-    """把 1～5 分換成 0～1：1 分 → 0、3 分 → 0.5、5 分 → 1。"""
+    """把 1～5 分換成 0～1：1 分 → 0、3 分 → 0.5、5 分 → 1。avg 是 None（沒有評論）時回傳 None。"""
+    if avg is None or pd.isna(avg):
+        return None
     return (avg - 1) / 4
 
 
@@ -115,24 +134,34 @@ def budget_score(price_min, price_max, budget):
 # 合起來：替每家店算「不需要位置」的兩個分數
 # ------------------------------------------------------------------
 def partial_scores(shops, reviews, budget):
-    """回傳一份新的店家表格，多出 review_count、avg_rating（貝氏平均）、rating_score、budget_score。
+    """回傳一份新的店家表格，多出 review_count、avg_rating（shop_average 算的平均分）、rating_score、budget_score。
+    沒有評論的店，avg_rating 和 rating_score 是空值（pandas 會存成 NaN），代表「不計評價」。
     順序跟傳進來的一樣（排名要等瀏覽器加上距離後才知道）。"""
     site_avg, table = rating_table(reviews)
     df = shops.copy()
     stats = [table.get(int(sid), (0.0, 0)) for sid in df["shop_id"]]
     df["review_count"] = [count for _, count in stats]
-    df["avg_rating"] = [bayes_average(total, count, site_avg) for total, count in stats]
-    df["rating_score"] = df["avg_rating"].map(rating_score)
+    df["avg_rating"] = [shop_average(total, count, site_avg) for total, count in stats]
+    df["rating_score"] = [rating_score(avg) for avg in df["avg_rating"]]
     df["budget_score"] = [budget_score(lo, hi, budget) for lo, hi in zip(df["price_min"], df["price_max"])]
     return df
 
 
 def score_without_distance(rating, budget, mode):
-    """沒有使用者位置時的推薦分數（0～100）：只用評價和預算，兩個權重除以它們的和，加起來還是 1。
+    """沒有使用者位置時的推薦分數（0～100）：只用評價和預算，權重除以「用到的權重總和」，加起來還是 1。
+    rating 是 None（店家沒有評論）時也不計評價，只剩預算。
     static/recommend.js 的 FoodRec.score() 在沒有位置時算出來的會跟這裡一樣。"""
     w = weights_of(mode)
-    weight_sum = w["rating"] + w["budget"]
-    return round(100 * (w["rating"] * rating + w["budget"] * budget) / weight_sum, 1)
+    parts = [(w["budget"], budget)]          # (權重, 分數) 的清單，只放「有算」的項目
+    if rating is not None:
+        parts.append((w["rating"], rating))
+    weight_sum = sum(weight for weight, _ in parts)
+    return round(100 * sum(weight * value for weight, value in parts) / weight_sum, 1)
+
+
+def _optional(value):
+    """空值（NaN、None）轉成 None，其他轉成 4 位小數；給 JSON 和模板用（None 在 JSON 裡是 null）。"""
+    return None if value is None or pd.isna(value) else round(float(value), 4)
 
 
 def _coord(value):
@@ -148,7 +177,7 @@ def candidates(scored):
         "name": str(s["name"]),
         "lat": _coord(s.get("lat")),
         "lng": _coord(s.get("lon")),
-        "rating": round(float(s["rating_score"]), 4),
+        "rating": _optional(s["rating_score"]),    # 沒有評論 → None，瀏覽器就不計評價
         "budget": round(float(s["budget_score"]), 4),
     } for _, s in scored.iterrows()]
 
@@ -164,14 +193,14 @@ def rec_view(shop, mode, budget):
     權重只放在 data 給程式用，畫面上不顯示。
     """
     key, _ = get_mode(mode)
-    rating, budget_fit = float(shop["rating_score"]), float(shop["budget_score"])
+    rating, budget_fit = _optional(shop["rating_score"]), float(shop["budget_score"])
     w = weights_of(mode)
     # 有數字的句子用 {佔位符}，t() 會把數字填進翻譯好的句子
     budget_text = t("預算不限") if budget is None else t("預算 {n} 元", n=int(budget))
     texts = {
         "distance": t("沒有取得你的位置，這次不計距離"),
         "rating": (t("{avg} 分（{n} 則評論）", avg=f"{shop['avg_rating']:.1f}", n=int(shop["review_count"]))
-                   if shop["review_count"] else t("還沒有評論")),
+                   if rating is not None else t("還沒有評論，這次不計評價")),
         "budget": t("{price}／{budget}", price=price_text(shop), budget=budget_text),
     }
     values = {"distance": None, "rating": rating, "budget": budget_fit}
@@ -179,7 +208,7 @@ def rec_view(shop, mode, budget):
         "key": f,
         "label": t(FACTOR_LABELS[f]),
         "percent": 0 if values[f] is None else round(values[f] * 100),   # 量尺填滿幾 %
-        "active": values[f] is not None,                                  # 距離一開始是灰的
+        "active": values[f] is not None,                                  # 距離一開始是灰的；沒評論的評價一直是灰的
         "text": texts[f],
     } for f in FACTORS]
     return {
@@ -187,7 +216,7 @@ def rec_view(shop, mode, budget):
         "mode_label": t(MODES[key]["label"]),
         "bars": bars,
         # 給 static/recommend.js 重算用（模板放進 data-* 屬性）
-        "data": {"rating": round(rating, 4), "budget": round(budget_fit, 4),
+        "data": {"rating": rating, "budget": round(budget_fit, 4),
                  "lat": _coord(shop.get("lat")), "lng": _coord(shop.get("lon")),
                  "wd": w["distance"], "wr": w["rating"], "wb": w["budget"]},
     }

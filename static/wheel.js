@@ -5,7 +5,7 @@
   1. 讀骰子頁表單的條件（類別、預算、開關、推薦模式）
   2. 試著取得使用者位置（失敗也沒關係，只是推薦分數不算距離）。位置只在瀏覽器裡用，不會傳給伺服器
   3. 跟 Flask 的 /api/recommend 要「符合條件的店」和它們不需要位置的分數（評價、預算符合度）
-  4. 在瀏覽器裡用 FoodRec（static/recommend.js）加上距離、算推薦分數、取前 8 家、照分數平方抽出一家
+  4. 在瀏覽器裡用 FoodRec（static/recommend.js）加上距離、算推薦分數、取前 8 家、照分數 2.5 次方抽出一家
   5. 用 canvas 畫出轉盤：每格大小 = 這一格的權重占全部的比例（格子越大越容易中，看到的就是真正的機率）
   6. 用 CSS 動畫把轉盤轉幾圈，剛好停在抽中的那一格
   7. 停下後顯示那家店的卡片（大字推薦分數＋量尺），卡片 HTML 跟 /api/recommend/cards 要
@@ -128,7 +128,7 @@
       dot.style.background = COLORS[i % COLORS.length];
       const name = document.createElement("span");
       // textContent（不是 innerHTML）：店名只會被當成文字，不會被當成 HTML 執行
-      name.textContent = (i === highlight ? "🎉 " : "") + s.name + "　" + t("{n} 分", { n: s.score });
+      name.textContent = s.name + "　" + t("{n} 分", { n: s.score });
       li.append(dot, name);
       list.appendChild(li);
     });
@@ -185,7 +185,7 @@
         return;
       }
 
-      // ---- 3. 在瀏覽器裡排名、取前 8 家、照分數平方抽一家 ----
+      // ---- 3. 在瀏覽器裡排名、取前 8 家、照分數 2.5 次方抽一家 ----
       const top = window.FoodRec.rank(data.candidates, data.weights, position, maxDist)
         .slice(0, window.FoodRec.WHEEL_SIZE);
       const weights = window.FoodRec.wheelWeights(top);
@@ -213,7 +213,7 @@
       drawWheel(canvas, slices, winnerIndex);
       drawLegend(legend, slices, winnerIndex);
       const winner = slices[winnerIndex];
-      showStatus("🎉 " + t("轉到了：{name}（推薦分數 {score}）", { name: winner.name, score: winner.score }));
+      showStatus(t("轉到了：{name}（推薦分數 {score}）", { name: winner.name, score: winner.score }));
       if (navigator.vibrate) navigator.vibrate(60);   // 支援的手機會輕輕震一下
       try {
         const card = await cardPromise;
@@ -223,7 +223,7 @@
         result.scrollIntoView({ behavior: REDUCED ? "auto" : "smooth", block: "nearest" });
       } catch (error) {
         result.innerHTML = "";
-        showStatus("🎉 " + t("轉到了：{name}（店家卡片暫時載入失敗，可以到店家資訊頁搜尋）", { name: winner.name }));
+        showStatus(t("轉到了：{name}（店家卡片暫時載入失敗，可以到店家資訊頁搜尋）", { name: winner.name }));
       }
     } finally {
       // finally：不管上面成功、失敗還是中途 return，最後都會執行 → 按鈕一定會恢復可以按

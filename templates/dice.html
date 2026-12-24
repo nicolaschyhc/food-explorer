@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "_mode_picker.html" import mode_picker %}
 {# 吃什麼骰子：選類別（可複選）、預算、是否只抽營業中 → 按 Roll 隨機抽一間（對應 app_pages/dice.py）
-   12/03 新增：推薦模式 ＋「🎡 轉盤」（推薦分數最高的 8 家，格子大小與機率 = 推薦分的平方）
+   12/03 新增：推薦模式 ＋「🎡 轉盤」（推薦分數最高的 8 家，格子大小與機率 = 推薦分的 2.5 次方）
    12/10：排名和抽籤改在瀏覽器裡做（static/wheel.js），使用者位置不會傳給伺服器 #}
 {% block title %}{{ _('幫我決定') }}｜NTHU EAT{% endblock %}
 {# 頁首：小字副標＋大標題（大標題沿用 label，base.html 會把 "No Idea?" 換成「幫我決定」） #}
@@ -83,7 +83,10 @@
     <div class="wheel-pointer" aria-hidden="true"></div>
     {# canvas：一塊「畫布」，JavaScript 可以在上面畫圖（扇形、文字）。width/height 是畫布的像素，實際大小由 CSS 決定 #}
     <canvas id="wheel-canvas" width="640" height="640" role="img" aria-label="{{ _('轉盤') }}"></canvas>
-    <div class="wheel-hub" aria-hidden="true">🎯</div>
+    {# 轉盤中央：assets/ 有 logo.png 就放 logo，沒有就顯示 🎯（跟 base.html 頁首的 logo 同一個做法） #}
+    <div class="wheel-hub" aria-hidden="true">
+      {%- if asset_url("logo.png") %}<img src="{{ asset_url('logo.png') }}" alt="">{% else %}🎯{% endif -%}
+    </div>
   </div>
   {# 圖例：每家店的顏色和推薦分數（格子太小寫不下店名時，看這裡） #}
   <ol id="wheel-legend" class="wheel-legend"></ol>
