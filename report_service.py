@@ -30,7 +30,7 @@ import pandas as pd
 import config
 import i18n
 import report_store
-from i18n import t   # 多國語言：給使用者看的人潮文字用 t() 翻譯（不在網頁請求裡時回傳中文）
+from i18n import t   # 多國語言：給使用者看的人潮、回報文字用 t() 翻譯（不在網頁請求裡時回傳中文）
 from time_utils import (WEEKDAY_CHARS, UTC_TEXT_FORMAT, now_utc, taipei_text, taipei_time_info, to_taipei,
                         utc_text)
 from utils import (format_closed_days, format_hours, is_open_now, location_text, price_text, split_closed_days,
@@ -128,13 +128,14 @@ def check_limits(dev_hash, user_id, shop_id=None, field=None):
     限頻直接查資料庫（不是存在記憶體），所以伺服器重開也不會歸零。"""
     hour_ago = utc_text(now_utc() - timedelta(hours=1))
     if report_store.count_since(dev_hash, user_id, hour_ago) >= HOURLY_LIMIT:
-        return (f"你這一小時已經送出 {HOURLY_LIMIT} 筆回報了，謝謝你這麼熱心！"
-                "為了避免洗版，請過一陣子再送。")
+        return t("你這一小時已經送出 {n} 筆回報了，謝謝你這麼熱心！為了避免洗版，請過一陣子再送。",
+                 n=HOURLY_LIMIT)
     if shop_id is not None and field:
         since = utc_text(now_utc() - timedelta(hours=SAME_FIELD_HOURS))
         if report_store.exists_since(dev_hash, user_id, shop_id, field, since):
-            return (f"你在 {SAME_FIELD_HOURS} 小時內已經回報過這間店的「{field}」了，"
-                    "我們會一起處理，不用再送一次。")
+            # field 是資料庫存的中文（例如「營業時間」），顯示前才翻
+            return t("你在 {n} 小時內已經回報過這間店的「{field}」了，我們會一起處理，不用再送一次。",
+                     n=SAME_FIELD_HOURS, field=t(field))
     return None
 
 
@@ -146,10 +147,12 @@ def _text(form, name):
 
 
 def _length_error(label, value, min_len, max_len):
+    """字數不對時回傳說明；label 是欄位名稱（中文），組句子前先翻成使用者的語言。"""
     if not min_len <= len(value) <= max_len:
         if min_len <= 1:
-            return f"{label}必填，且不超過 {max_len} 字"
-        return f"{label}需要 {min_len}～{max_len} 字（目前 {len(value)} 字）"
+            return t("{label}必填，且不超過 {max} 字", label=t(label), max=max_len)
+        return t("{label}需要 {min}～{max} 字（目前 {n} 字）",
+                 label=t(label), min=min_len, max=max_len, n=len(value))
     return None
 
 
@@ -174,11 +177,17 @@ def _save(kind, suggestion, ctx, shop_id=None, field=None, contact=None):
             user_id=ctx.get("user_id"),
         )
     except Exception:
-        return False, "目前無法儲存回報，請稍後再試"
-    return True, "已收到你的回報，謝謝！組員確認後會更新資料。"
+        return False, t("目前無法儲存回報，請稍後再試")
+    return True, t(THANKS_TEXT)
 
 
-SILENT_OK = (True, "已收到你的回報，謝謝！組員確認後會更新資料。")   # 機器人看到的「假成功」
+THANKS_TEXT = "已收到你的回報，謝謝！組員確認後會更新資料。"
+
+
+def _silent_ok():
+    """機器人看到的「假成功」：跟真的成功顯示一樣的句子，讓機器人分不出來。
+    寫成函式（不是固定的常數），每次呼叫才翻譯，才會是這次請求的語言。"""
+    return True, t(THANKS_TEXT)
 
 
 # ------------------------------------------------------------------
@@ -187,10 +196,10 @@ SILENT_OK = (True, "已收到你的回報，謝謝！組員確認後會更新資
 def submit_bug(form, ctx):
     """錯誤回報。回傳 (是否成功, 訊息)。"""
     if looks_like_bot(form):
-        return SILENT_OK
+        return _silent_ok()
     bug_type, description, contact = _text(form, "bug_type"), _text(form, "description"), _text(form, "contact")
     if bug_type not in BUG_TYPES:
-        return False, "請選擇問題類型"
+        return False, t("請選擇問題類型")
     error = (_length_error("問題描述", description, *LEN_BUG)
              or _length_error("聯絡方式", contact, 0, LEN_CONTACT))
     if error:
@@ -201,10 +210,10 @@ def submit_bug(form, ctx):
 def submit_shop_fix(shop_id, form, ctx):
     """店家資料回報。shop_id 要先由 app.py 確認是存在的店。"""
     if looks_like_bot(form):
-        return SILENT_OK
+        return _silent_ok()
     field, suggestion, contact = _text(form, "field"), _text(form, "suggestion"), _text(form, "contact")
     if field not in SHOP_FIELDS:
-        return False, "請選擇哪裡不對"
+        return False, t("請選擇哪裡不對")
     error = (_length_error("建議內容", suggestion, *LEN_SUGGESTION)
              or _length_error("聯絡方式", contact, 0, LEN_CONTACT))
     if error:
@@ -215,7 +224,7 @@ def submit_shop_fix(shop_id, form, ctx):
 def submit_new_shop(form, ctx):
     """建議新增店家：四個欄位合併成一段文字存進 suggestion（資料表沒有專門的欄位）。"""
     if looks_like_bot(form):
-        return SILENT_OK
+        return _silent_ok()
     name, place = _text(form, "shop_name"), _text(form, "place")
     category, note, contact = _text(form, "category"), _text(form, "note"), _text(form, "contact")
     error = (_length_error("店名", name, *LEN_SHOP_NAME)

@@ -604,5 +604,31 @@
   "送出邀請": "Send invite",
   "邀請好友": "Invite friends",
   "還沒有房間，按下面的「建立房間」開第一個。": "No groups yet. Tap “New group” below to start one.",
-  "關閉": "Close"
+  "關閉": "Close",
+  "{label}必填，且不超過 {max} 字": "{label} is required and can be at most {max} characters",
+  "{label}需要 {min}～{max} 字（目前 {n} 字）": "{label} needs {min}–{max} characters (currently {n})",
+  "你在 {n} 小時內已經回報過這間店的「{field}」了，我們會一起處理，不用再送一次。": {
+    "one": "You already reported “{field}” for this place in the last {n} hour. We'll handle it together, no need to send it again.",
+    "other": "You already reported “{field}” for this place in the last {n} hours. We'll handle it together, no need to send it again."
+  },
+  "你這一小時已經送出 {n} 筆回報了，謝謝你這麼熱心！為了避免洗版，請過一陣子再送。": {
+    "one": "You've sent {n} report this hour. Thanks for helping! To prevent spam, please wait a while before sending more.",
+    "other": "You've sent {n} reports this hour. Thanks for helping! To prevent spam, please wait a while before sending more."
+  },
+  "請選擇哪裡不對": "Please choose what's wrong",
+  "請選擇問題類型": "Please choose a problem type",
+  "已收到你的回報，謝謝！組員確認後會更新資料。": "Thanks, we got your report! We'll update the info after checking it.",
+  "問題描述": "Description",
+  "聯絡方式": "Contact",
+  "建議內容": "Suggestion",
+  "店名": "Place name",
+  "地點或地址": "Location or address",
+  "類別": "Category",
+  "已歇業": "Permanently closed",
+  "價位": "Price",
+  "地址或位置": "Address or location",
+  "標籤": "Tags",
+  "畫面跑版": "Layout looks broken",
+  "功能壞掉": "Something doesn't work",
+  "資料問題": "Wrong data"
 }

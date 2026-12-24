@@ -1342,13 +1342,13 @@ def report_page(template, status=200, **extra):
 def handle_report(template, submit, **extra):
     """三種回報共用的 POST 流程：CSRF → report_service 驗證並存檔 → 成功就回到來源頁。"""
     if not valid_csrf_token():
-        flash("表單已過期，請重新整理後再試。")
+        flash(i18n.t("表單已過期，請重新整理後再試。"))
         return report_page(template, 400, **extra)
     try:
         ok, message = submit(request.form, report_context())
     except Exception:
         app.logger.exception("儲存回報失敗")
-        ok, message = False, "目前無法儲存回報，請稍後再試"
+        ok, message = False, i18n.t("目前無法儲存回報，請稍後再試")
     flash(message)
     if not ok:
         return report_page(template, 400, **extra)
@@ -1371,7 +1371,7 @@ def report_shop(shop_id):
         df = load_restaurants()
     except Exception:
         return render_template("message.html", label="Report",
-                               message="暫時讀不到店家資料，請檢查網路連線後重新整理頁面。")
+                               message=i18n.t("暫時讀不到店家資料，請檢查網路連線後重新整理頁面。"))
     row = df[df["shop_id"] == shop_id]
     if row.empty:
         abort(404)

@@ -11,6 +11,7 @@ import re
 import sqlite3
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -797,3 +798,56 @@ class RoomPagesEnglishTests(unittest.TestCase):
         for chinese in ("成員", "1/20 人", "用餐 12:00", "已投票 0/1 人", "附議 0", ">附議</button>", ">拒絕</button>"):
             self.assertIn(chinese, html)
         self.assertNotIn("覆議", html)
+
+
+class ReportMessageLanguageTests(unittest.TestCase):
+    """階段 4a：回報表單的驗證、限頻、成功訊息在英文模式是英文；資料庫存的選項值維持中文。"""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        os.environ["REPORTS_DB_PATH"] = os.path.join(self.tmp.name, "reports.db")
+        report_store.init_db()
+
+    def tearDown(self):
+        del os.environ["REPORTS_DB_PATH"]
+        self.tmp.cleanup()
+
+    def form(self, **fields):
+        data = {"form_token": report_service.make_form_token(time.time() - 60), "website": ""}
+        data.update(fields)
+        return data
+
+    def ctx(self):
+        return {"device_id": "device-en", "user_id": None, "page_url": "/info", "user_agent": "test"}
+
+    def test_validation_in_english(self):
+        with in_lang("en"):
+            self.assertEqual(report_service.submit_bug(self.form(bug_type="亂填"), self.ctx()),
+                             (False, "Please choose a problem type"))
+            self.assertEqual(report_service.submit_bug(self.form(bug_type="畫面跑版", description="壞了"), self.ctx()),
+                             (False, "Description needs 10–500 characters (currently 2)"))
+            ok, message = report_service.submit_new_shop(self.form(shop_name="", place="x"), self.ctx())
+            self.assertEqual(message, "Place name is required and can be at most 50 characters")
+        with in_lang("zh-Hant"):
+            ok, message = report_service.submit_bug(self.form(bug_type="畫面跑版", description="壞了"), self.ctx())
+            self.assertEqual(message, "問題描述需要 10～500 字（目前 2 字）")
+
+    def test_success_and_limit_in_english(self):
+        with in_lang("en"):
+            ok, message = report_service.submit_shop_fix(1, self.form(field="價位", suggestion="漲到 120 元"), self.ctx())
+            self.assertTrue(ok)
+            self.assertEqual(message, "Thanks, we got your report! We'll update the info after checking it.")
+            ok, message = report_service.submit_shop_fix(1, self.form(field="價位", suggestion="漲到 130 元"), self.ctx())
+            self.assertFalse(ok)
+            self.assertIn("You already reported “Price” for this place in the last 24 hours", message)
+            # 機器人（honeypot 有填）看到一樣的成功句子
+            bot = self.form(field="價位", suggestion="漲到 120 元", website="spam")
+            self.assertEqual(report_service.submit_shop_fix(1, bot, self.ctx())[1],
+                             "Thanks, we got your report! We'll update the info after checking it.")
+        # 存進資料庫的「哪裡不對」還是中文（後台和程式判斷用）
+        connection = sqlite3.connect(os.environ["REPORTS_DB_PATH"])
+        try:
+            stored = connection.execute("SELECT field FROM feedback_reports").fetchall()
+        finally:
+            connection.close()
+        self.assertEqual(stored, [("價位",)])
