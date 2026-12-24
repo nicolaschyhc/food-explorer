@@ -97,6 +97,7 @@
     "other": "{avg} ({n} reviews)"
   },
   "還沒有評論": "No reviews yet",
+  "還沒有評論，這次不計評價": "No reviews yet, rating not counted",
   "預算不限": "Any budget",
   "預算 {n} 元": "max NT${n}",
   "{price}／{budget}": "{price} / {budget}",

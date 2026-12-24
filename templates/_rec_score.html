@@ -12,9 +12,10 @@
   量尺：灰色的「軌道」裡放一條有顏色的「填滿」，填滿的寬度 = percent%（0% 空格、100% 滿格）。
   role="meter" 和 aria-value…：讓螢幕閱讀器（視障使用者用的朗讀軟體）也知道這是一個「幾分之幾」的量尺。
   權重只放在 data-w* 給程式用，畫面上不顯示。
+  沒有評論的店不放 data-rating，JS 讀不到就不計評價（評價量尺一直是灰的）。
 #}
 {% macro rec_block(rec) %}
-<div class="rec" data-rating="{{ rec.data.rating }}" data-budget="{{ rec.data.budget }}"
+<div class="rec" {% if rec.data.rating is not none %}data-rating="{{ rec.data.rating }}" {% endif %}data-budget="{{ rec.data.budget }}"
      data-wd="{{ rec.data.wd }}" data-wr="{{ rec.data.wr }}" data-wb="{{ rec.data.wb }}"
      {%- if rec.data.lat is not none %} data-lat="{{ rec.data.lat }}" data-lng="{{ rec.data.lng }}"{% endif %}>
   <div class="rec-score">
