@@ -128,7 +128,7 @@
       dot.style.background = COLORS[i % COLORS.length];
       const name = document.createElement("span");
       // textContent（不是 innerHTML）：店名只會被當成文字，不會被當成 HTML 執行
-      name.textContent = (i === highlight ? "🎉 " : "") + s.name + "　" + t("{n} 分", { n: s.score });
+      name.textContent = s.name + "　" + t("{n} 分", { n: s.score });
       li.append(dot, name);
       list.appendChild(li);
     });
@@ -213,7 +213,7 @@
       drawWheel(canvas, slices, winnerIndex);
       drawLegend(legend, slices, winnerIndex);
       const winner = slices[winnerIndex];
-      showStatus("🎉 " + t("轉到了：{name}（推薦分數 {score}）", { name: winner.name, score: winner.score }));
+      showStatus(t("轉到了：{name}（推薦分數 {score}）", { name: winner.name, score: winner.score }));
       if (navigator.vibrate) navigator.vibrate(60);   // 支援的手機會輕輕震一下
       try {
         const card = await cardPromise;
@@ -223,7 +223,7 @@
         result.scrollIntoView({ behavior: REDUCED ? "auto" : "smooth", block: "nearest" });
       } catch (error) {
         result.innerHTML = "";
-        showStatus("🎉 " + t("轉到了：{name}（店家卡片暫時載入失敗，可以到店家資訊頁搜尋）", { name: winner.name }));
+        showStatus(t("轉到了：{name}（店家卡片暫時載入失敗，可以到店家資訊頁搜尋）", { name: winner.name }));
       }
     } finally {
       // finally：不管上面成功、失敗還是中途 return，最後都會執行 → 按鈕一定會恢復可以按

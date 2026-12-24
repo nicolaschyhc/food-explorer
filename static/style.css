@@ -21,6 +21,9 @@
   --radius-field: 12px;
   /* 12/03 加權推薦用的顏色 */
   --rec-pink: #E4007F;  /* 桃紅：推薦分數、轉盤按鈕、轉盤指針 */
+  --salmon: #E05A44;       /* 鮭魚色：骰子頁中獎結果的大分數（大字，淡鮭魚底上也看得清楚） */
+  --salmon-deep: #C94A36;  /* 深一點的鮭魚色：轉盤圖例的中獎店名（字比較小，要更深才看得清楚） */
+  --salmon-bg: #FFEDE7;    /* 淡鮭魚色：骰子頁中獎結果的計分區塊背景 */
   --g-distance: #1a73e8;   /* 距離量尺（藍，跟「📍 距離」文字同色） */
   --g-rating: #E8A600;     /* 評價量尺（金黃，跟評論星星同色系） */
   --g-budget: #2E9E5B;     /* 預算量尺（綠） */
@@ -917,6 +920,10 @@ body.menu-open { overflow: hidden; }
 .rec-num { color: var(--rec-pink); font-size: 3rem; font-weight: 700; line-height: 1; }
 .rec-unit { color: var(--rec-pink); font-size: 1.2rem; font-weight: 700; margin-right: 8px; }
 .rec-mode { font-size: 12px; color: var(--text-sub); }
+/* 骰子頁的中獎結果卡片：計分區塊改成鮭魚色（店家資訊頁的推薦卡片維持桃紅） */
+.dice-result .rec { background: var(--salmon-bg); }
+.dice-result .rec-num,
+.dice-result .rec-unit { color: var(--salmon); font-weight: 700; }
 
 /* ---------- 三條量尺：灰色軌道（空格）裡放有顏色的填滿，寬度 = 分數% ---------- */
 .gauge { margin-top: 8px; }
@@ -980,15 +987,18 @@ body.menu-open { overflow: hidden; }
 /* 中間的圓心 */
 .wheel-hub {
   position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
-  width: 56px; height: 56px; border-radius: 50%; background: #fff;
+  width: 64px; height: 64px; border-radius: 50%; background: #fff;
   display: grid; place-items: center; font-size: 1.6rem;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+  overflow: hidden;   /* 圖片超出圓形的部分藏起來 */
 }
+/* 中央的 logo：正方形的圖放進圓形裡，縮成 92% 才不會切到四個角的字 */
+.wheel-hub img { width: 92%; height: 92%; object-fit: contain; display: block; }
 /* 圖例：顏色圓點、店名、推薦分數 */
 .wheel-legend { list-style: none; padding: 0; margin: 14px 0 0; display: grid; gap: 4px; font-size: 0.85rem; }
 .wheel-legend li { display: flex; align-items: center; gap: 8px; }
 .wheel-legend .dot { width: 12px; height: 12px; border-radius: 50%; flex: 0 0 auto; }
-.wheel-legend li.win { font-weight: 700; color: var(--rec-pink); }
+.wheel-legend li.win { font-weight: 700; color: var(--salmon-deep); }   /* 中獎店家：鮭魚色粗體 */
 
 /* ---------- 使用者回報（/report/...、評論的「今天有營業嗎」） ---------- */
 .site-footer { text-align: center; font-size: 0.85rem; margin: 24px 0 0; }
