@@ -1,44 +1,44 @@
 {% extends "base.html" %}
 
-{% block title %}註冊｜NTHU EAT{% endblock %}
-{% block page_title %}註冊{% endblock %}
+{% block title %}{{ _('註冊') }}｜NTHU EAT{% endblock %}
+{% block page_title %}{{ _('註冊') }}{% endblock %}
 
 {% block content %}
 <div class="auth-mascot" aria-hidden="true">🐼</div>
 <section class="auth-card" aria-labelledby="auth-title">
   <div class="auth-logo" id="auth-title">NTHU<br>EAT</div>
   <div class="auth-tabs">
-    <a class="auth-tab" href="{{ url_for('login') }}">登入</a>
-    <span class="auth-tab active" aria-current="page">註冊</span>
+    <a class="auth-tab" href="{{ url_for('login') }}">{{ _('登入') }}</a>
+    <span class="auth-tab active" aria-current="page">{{ _("註冊") }}</span>
   </div>
   <form class="auth-form" action="{{ url_for('register') }}" method="post" data-auth-form>
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <label class="sr-only" for="username">使用者名稱</label>
-    <input id="username" name="username" type="text" placeholder="使用者名稱"
+    <label class="sr-only" for="username">{{ _("使用者名稱") }}</label>
+    <input id="username" name="username" type="text" placeholder="{{ _('使用者名稱') }}"
            minlength="2" maxlength="20" pattern="\S+" autocomplete="username" required>
-    <label class="sr-only" for="display-name">顯示名稱</label>
-    <input id="display-name" name="display_name" type="text" placeholder="顯示名稱"
+    <label class="sr-only" for="display-name">{{ _("顯示名稱") }}</label>
+    <input id="display-name" name="display_name" type="text" placeholder="{{ _('顯示名稱') }}"
            autocomplete="nickname" required>
-    <label class="sr-only" for="password">密碼</label>
+    <label class="sr-only" for="password">{{ _("密碼") }}</label>
     <div class="password-field">
-      <input id="password" name="password" type="password" placeholder="密碼"
+      <input id="password" name="password" type="password" placeholder="{{ _('密碼') }}"
              minlength="8" pattern="(?=.*[A-Za-z])(?=.*[0-9]).{8,}"
              autocomplete="new-password" aria-describedby="password-hint" required>
       <button class="password-toggle" type="button" data-password-toggle="password"
-              aria-label="顯示密碼" aria-pressed="false">顯示</button>
+              aria-label="{{ _('顯示密碼') }}" aria-pressed="false">{{ _("顯示") }}</button>
     </div>
     {# 密碼條件提示（規則跟 auth_service.py 的檢查一樣）。
        aria-describedby：螢幕閱讀器念到密碼欄時，會順便念出這行提示 #}
-    <p class="caption" id="password-hint">密碼至少 8 碼，須包含英文字母與數字</p>
-    <label class="sr-only" for="confirm-password">確認密碼</label>
+    <p class="caption" id="password-hint">{{ _("密碼至少 8 碼，須包含英文字母與數字") }}</p>
+    <label class="sr-only" for="confirm-password">{{ _("確認密碼") }}</label>
     <div class="password-field">
-      <input id="confirm-password" name="confirm_password" type="password" placeholder="確認密碼"
+      <input id="confirm-password" name="confirm_password" type="password" placeholder="{{ _('確認密碼') }}"
              minlength="8" autocomplete="new-password" required>
       <button class="password-toggle" type="button" data-password-toggle="confirm-password"
-              aria-label="顯示確認密碼" aria-pressed="false">顯示</button>
+              aria-label="{{ _('顯示確認密碼') }}" aria-pressed="false">{{ _("顯示") }}</button>
     </div>
     <p class="auth-status" role="status" aria-live="polite" data-auth-status></p>
-    <button class="btn auth-submit" type="submit">註冊</button>
+    <button class="btn auth-submit" type="submit">{{ _("註冊") }}</button>
   </form>
 </section>
 <script defer src="{{ url_for('static', filename='auth.js') }}"></script>

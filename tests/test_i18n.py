@@ -598,3 +598,65 @@ class SocialLanguageTests(unittest.TestCase):
         response = client.get("/api/notifications")   # 沒登入
         self.assertEqual(response.status_code, 401)
         self.assertEqual(response.get_json()["message"], "Please log in first.")
+
+
+class AccountPagesEnglishTests(unittest.TestCase):
+    """階段 3b：登入、註冊、個人資料頁在英文模式沒有中文。"""
+
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.database_path = os.path.join(self.temp_dir.name, "users.sqlite3")
+        self.database_path_patch = patch("app.config.auth_database_path", return_value=self.database_path)
+        self.database_path_patch.start()
+        auth_service.init_db(self.database_path)
+        food_app.app.config.update(TESTING=True, SECRET_KEY="test-secret")
+        self.client = food_app.app.test_client()
+
+    def tearDown(self):
+        self.database_path_patch.stop()
+        self.temp_dir.cleanup()
+
+    def chinese_in(self, html):
+        html = re.sub(r"<script>window\.I18N = .*?</script>", "", html, flags=re.S)
+        return re.findall(r"[\u4e00-\u9fff]+", html.replace("語言 Language", ""))
+
+    def log_in(self, display_name):
+        user = auth_service.register_user(self.database_path, "tester", display_name, "safePass123")
+        with self.client.session_transaction() as browser_session:
+            browser_session["user_id"] = user["id"]
+
+    def test_login_and_register_in_english(self):
+        self.client.set_cookie("lang", "en")
+        login = self.client.get("/login").get_data(as_text=True)
+        self.assertIn('placeholder="Username"', login)
+        self.assertIn('aria-label="Show password"', login)
+        self.assertEqual(self.chinese_in(login), [])
+        register = self.client.get("/register").get_data(as_text=True)
+        self.assertIn("At least 8 characters, with letters and numbers", register)
+        self.assertIn('placeholder="Confirm password"', register)
+        self.assertEqual(self.chinese_in(register), [])
+
+    def test_login_error_in_english(self):
+        self.client.set_cookie("lang", "en")
+        with self.client.session_transaction() as browser_session:
+            browser_session["_csrf_token"] = "token"
+        response = self.client.post(
+            "/login", data={"csrf_token": "token", "username": "nobody", "password": "wrongPass1"},
+            headers={"X-Requested-With": "XMLHttpRequest"},
+        )
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.get_json()["message"], "Incorrect username or password.")
+
+    def test_profile_in_english(self):
+        self.log_in("Tester")   # 顯示名稱用英文，才檢查得出畫面上有沒有中文
+        self.client.set_cookie("lang", "en")
+        html = self.client.get("/profile").get_data(as_text=True)
+        for english in ("Change display name", "Save password", "My friends", "<strong>0 friends</strong>", "Log out"):
+            self.assertIn(english, html)
+        self.assertEqual(self.chinese_in(html), [])
+
+    def test_profile_in_chinese(self):
+        self.log_in("測試同學")
+        html = self.client.get("/profile").get_data(as_text=True)
+        self.assertIn("好友 <strong>0 人</strong>", html)
+        self.assertIn("變更顯示名稱", html)
