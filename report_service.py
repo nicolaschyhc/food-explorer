@@ -149,7 +149,9 @@ def _text(form, name):
 def _length_error(label, value, min_len, max_len):
     """字數不對時回傳說明；label 是欄位名稱（中文），組句子前先翻成使用者的語言。"""
     if not min_len <= len(value) <= max_len:
-        if min_len <= 1:
+        if min_len == 0:   # 選填欄位（例如聯絡方式）：只會是太長，不能說「必填」
+            return t("{label}不能超過 {max} 字", label=t(label), max=max_len)
+        if min_len == 1:
             return t("{label}必填，且不超過 {max} 字", label=t(label), max=max_len)
         return t("{label}需要 {min}～{max} 字（目前 {n} 字）",
                  label=t(label), min=min_len, max=max_len, n=len(value))

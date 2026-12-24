@@ -630,5 +630,6 @@
   "標籤": "Tags",
   "畫面跑版": "Layout looks broken",
   "功能壞掉": "Something doesn't work",
-  "資料問題": "Wrong data"
+  "資料問題": "Wrong data",
+  "{label}不能超過 {max} 字": "{label} can be at most {max} characters"
 }

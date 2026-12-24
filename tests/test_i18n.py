@@ -831,6 +831,12 @@ class ReportMessageLanguageTests(unittest.TestCase):
         with in_lang("zh-Hant"):
             ok, message = report_service.submit_bug(self.form(bug_type="畫面跑版", description="壞了"), self.ctx())
             self.assertEqual(message, "問題描述需要 10～500 字（目前 2 字）")
+            # 選填的聯絡方式太長：只說不能超過，不能說「必填」
+            long_contact = self.form(bug_type="畫面跑版", description="骰子頁的按鈕按了沒有反應", contact="x" * 101)
+            self.assertEqual(report_service.submit_bug(long_contact, self.ctx())[1], "聯絡方式不能超過 100 字")
+        with in_lang("en"):
+            self.assertEqual(report_service.submit_bug(long_contact, self.ctx())[1],
+                             "Contact can be at most 100 characters")
 
     def test_success_and_limit_in_english(self):
         with in_lang("en"):
