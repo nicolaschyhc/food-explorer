@@ -1,7 +1,7 @@
 """多國語言的進度檢查：找出模板和 JS 裡還沒翻譯的中文。
 
 列出兩種問題：
-  1. 沒包起來的中文：模板裡沒用 _('...')、JS 裡沒用 t('...') 的中文（註解不算）
+  1. 沒包起來的中文：模板裡沒用 _('...')、JS 裡沒用 t('...') 的中文（註解、JS 的 console.warn 等開發者訊息不算）
   2. 包了但沒翻譯：有用 _() / t() 包起來，translations/en.json 卻沒有這句
 另外也檢查專案根目錄的 .py：用 t("...")、i18n.t("...")、i18n.translate("...") 包起來的句子有沒有翻譯。
 （Python 裡的中文很多是註解、記錄錯誤用的訊息，不一定要翻，所以 .py 只檢查第 2 種。）
@@ -29,6 +29,8 @@ CJK = re.compile(r"[\u4e00-\u9fff]")
 
 # 故意不翻譯的文字：兩種語言的人都看得懂，或是語言名稱本身
 IGNORE_TEXT = ["語言 Language", "繁體中文"]
+# JS 裡只有開發者會看到的訊息（印在瀏覽器的主控台、或丟出錯誤給 catch 接住），不用翻譯
+DEV_ONLY_JS = re.compile(r"console\.(log|warn|error|info)\(|new Error\(")
 
 # 被翻譯函式包起來的字串：模板用 _('...')，JS 用 t('...')；單引號、雙引號都可以
 # \b：「單字邊界」，避免把 split('...') 的 t( 也算進來
@@ -64,6 +66,8 @@ def check_file(path, translations):
             if CJK.search(source) and source not in translations:
                 untranslated.append((number, source))
         # 再把包起來的部分和故意不翻的文字拿掉，剩下還有中文就是「沒包起來」
+        if is_js and DEV_ONLY_JS.search(line):
+            continue
         rest = call.sub("", line)
         for word in IGNORE_TEXT:
             rest = rest.replace(word, "")

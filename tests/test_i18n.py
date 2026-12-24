@@ -42,16 +42,26 @@ class TranslationFileTests(unittest.TestCase):
         self.assertIsInstance(data, dict)
         for source, target in data.items():
             self.assertIsInstance(source, str)
-            self.assertIsInstance(target, str)
-            self.assertTrue(target.strip(), f"「{source}」的英文是空的")
+            for variant in self.variants(source, target):
+                self.assertIsInstance(variant, str)
+                self.assertTrue(variant.strip(), f"「{source}」的英文是空的")
+
+    def variants(self, source, target):
+        """一般翻譯是一個字串；分單複數的翻譯是 {"one": ..., "other": ...}，兩句都要檢查。"""
+        if isinstance(target, dict):
+            self.assertEqual(set(target), {"one", "other"}, f"「{source}」的單複數要剛好有 one 和 other")
+            self.assertIn("{n}", source, f"「{source}」分單複數，句子裡要有 {{n}}")
+            return [target["one"], target["other"]]
+        return [target]
 
     def test_placeholders_match(self):
         # 中文有 {n}，英文也要有 {n}，不然填不進數字
         with open(EN_FILE, encoding="utf-8") as f:
             data = json.load(f)
         for source, target in data.items():
-            self.assertEqual(sorted(PLACEHOLDER.findall(source)), sorted(PLACEHOLDER.findall(target)),
-                             f"「{source}」和「{target}」的佔位符不一樣")
+            for variant in self.variants(source, target):
+                self.assertEqual(sorted(PLACEHOLDER.findall(source)), sorted(PLACEHOLDER.findall(variant)),
+                                 f"「{source}」和「{variant}」的佔位符不一樣")
 
 
 class TranslateTests(unittest.TestCase):
@@ -87,6 +97,22 @@ class TranslateTests(unittest.TestCase):
         # 佔位符叫 {text}、{lang} 也可以（i18n.translate 的參數用了「/」，不會撞名）
         self.assertEqual(i18n.translate("{text}：{lang}", "zh-Hant", text="人少", lang="中文"), "人少：中文")
         self.assertEqual(i18n.t("{text}", text="ok"), "ok")
+
+    def test_context_key(self):
+        # 「評分|表單欄位」：有翻譯用翻譯；沒有翻譯（中文）只顯示「|」前面的字
+        with patch.object(i18n, "TRANSLATIONS", {"en": {"評分|表單欄位": "Rating", "評分": "Reviews"}}):
+            self.assertEqual(i18n.translate("評分|表單欄位", "en"), "Rating")
+            self.assertEqual(i18n.translate("評分", "en"), "Reviews")
+            self.assertEqual(i18n.translate("評分|表單欄位", "zh-Hant"), "評分")
+            self.assertEqual(i18n.translate("{n} 分|說明", "zh-Hant", n=3), "3 分")
+
+    def test_plural(self):
+        fake = {"en": {"{n} 則評論": {"one": "{n} review", "other": "{n} reviews"}}}
+        with patch.object(i18n, "TRANSLATIONS", fake):
+            self.assertEqual(i18n.translate("{n} 則評論", "en", n=1), "1 review")
+            self.assertEqual(i18n.translate("{n} 則評論", "en", n=2), "2 reviews")
+            self.assertEqual(i18n.translate("{n} 則評論", "en", n=0), "0 reviews")
+            self.assertEqual(i18n.translate("{n} 則評論", "zh-Hant", n=1), "1 則評論")
 
     def test_text_with_braces_without_kwargs(self):
         # 沒傳變數時不做替換，原文裡的大括號照樣顯示
@@ -270,6 +296,22 @@ class PythonTextTests(unittest.TestCase):
         self.assertEqual(message, "Please choose Quiet, Moderate or Busy")
 
 
+class ReviewErrorLanguageTests(unittest.TestCase):
+    """review_store 讀取失敗的提示：存的是原因，讀出來時才翻譯（不會因為某個人的語言而固定成英文）。"""
+
+    def test_last_error_follows_language(self):
+        import review_store
+        with patch.object(review_store, "_read_all", side_effect=OSError("disk error")):
+            review_store.load_reviews()
+        try:
+            with in_lang("en"):
+                self.assertEqual(review_store.last_error(), "Can't load reviews right now: disk error")
+            with in_lang("zh-Hant"):
+                self.assertEqual(review_store.last_error(), "暫時讀不到評論：disk error")
+        finally:
+            review_store._state["error"] = None
+
+
 class CrowdCacheLanguageTests(unittest.TestCase):
     """人潮標籤有 60 秒快取：中文、英文輪流看同一間店，不能互相污染。"""
 
@@ -418,6 +460,32 @@ class ShopPagesEnglishTests(unittest.TestCase):
             data = self.client.get(f"/api/recommend/cards?ids=1&page={page}&mode=quality").get_json()
             self.assertIn("Treat myself mode score", data["html"])
             self.assertEqual(self.chinese_in(data["html"]), [], page)
+
+    def test_review_page_in_english(self):
+        # 階段 2d：評分留言頁（最新評論、單一店家兩種畫面）
+        for path in ("/review", "/review?view=1"):
+            html = self.client.get(path).get_data(as_text=True)
+            for english in ("Share your thoughts", "Nickname", "Rating", "Open today? (optional)", "Submit", "5 stars"):
+                self.assertIn(english, html)
+            self.assertEqual(self.chinese_in(html), [], path)
+
+    def test_review_flash_in_english(self):
+        # 送出失敗（暱稱空白）的提示是英文，剛剛填的留言會留在表單裡
+        self.client.get("/review")
+        with self.client.session_transaction() as browser_session:
+            token = browser_session["_csrf_token"]
+        html = self.client.post("/review", data={"csrf_token": token, "shop_id": "1", "nickname": "",
+                                                 "score": "5", "comment": "good"}).get_data(as_text=True)
+        self.assertIn("Nickname is required (max 20 characters)", html)
+
+    def test_map_and_message_pages_in_english(self):
+        html = self.client.get("/map").get_data(as_text=True)
+        for english in ("Campus map", "NTHU &amp; NYCU Guangfu", "All places", "View the place list"):
+            self.assertIn(english, html)
+        self.assertEqual(self.chinese_in(html), [])
+        html = self.client.get("/no-such-page").get_data(as_text=True)
+        self.assertIn("Go to home", html)
+        self.assertEqual(self.chinese_in(html), [])
 
     def test_chinese_still_works(self):
         self.client.set_cookie("lang", "zh-Hant")

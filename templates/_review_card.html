@@ -6,7 +6,7 @@
   <div class="rcard-head">
     {% if shop_name %}<strong class="rcard-shop">{{ shop_name }}</strong>{% endif %}
     {# 實心星星＝分數，空心補滿 5 顆；aria-label 讓螢幕閱讀器念「4 顆星」而不是念五個符號 #}
-    <span class="stars" aria-label="{{ r.score | int }} 顆星">{{ "★" * (r.score | int) }}{{ "☆" * (5 - (r.score | int)) }}</span>
+    <span class="stars" aria-label="{{ _('{n} 顆星', n=r.score | int) }}">{{ "★" * (r.score | int) }}{{ "☆" * (5 - (r.score | int)) }}</span>
   </div>
   <div class="body">{{ r.comment }}</div>
   <div class="meta">{{ r.nickname }} · {{ r.time }}</div>

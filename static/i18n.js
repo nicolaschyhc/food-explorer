@@ -7,6 +7,7 @@
 
   有變數的句子用 {名稱} 佔位符：
     t("{n} 間店", { n: 3 })   →  中文「3 間店」、英文「3 places」
+  英文有分單複數的句子，n 是 1 時會用單數那句（「1 place」）
 
   base.html 用 defer 載入它，而且放在其他 JS 前面；defer 的檔案照順序執行，
   所以其他 JS 執行時一定已經有 t() 可以用。
@@ -15,7 +16,12 @@
   var dict = window.I18N || {};
 
   window.t = function (text, vars) {
-    var result = Object.prototype.hasOwnProperty.call(dict, text) ? dict[text] : text;
+    // 鑰匙可以寫成「評分|表單欄位」（同一個中文在不同地方意思不同時）；查不到就只顯示「|」前面的字
+    var result = Object.prototype.hasOwnProperty.call(dict, text) ? dict[text] : text.split("|")[0];
+    // 單複數：翻譯是 { one: "...", other: "..." } 時，依 vars.n 是不是 1 挑一句（例如 "1 pt"、"80 pts"）
+    if (result && typeof result === "object") {
+      result = vars && Number(vars.n) === 1 ? result.one : result.other;
+    }
     if (!vars) return result;
     // 把 {名稱} 換成 vars 裡的值；vars 裡沒有的名稱就保留原樣
     return result.replace(/\{(\w+)\}/g, function (whole, name) {

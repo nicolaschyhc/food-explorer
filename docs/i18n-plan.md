@@ -30,6 +30,8 @@
 - **模板**：把中文包起來 `{{ _('找店家') }}`。有變數的句子用 `{n}` 這種佔位符：`{{ _('{n} 間店', n=count) }}`。
   - 一整個清單（例如類別標籤）用篩選器：`{{ shop.tags | map("t") | join(_("、")) }}`
   - 句子中間要放 HTML 元素時，先用 `{% set amount %}<output>…</output>{% endset %}` 包起來再傳進去：`{{ _('預算 {amount} 元內', amount=amount) }}`（HTML 會保留，句子本身照樣跳脫）
+- **單複數**：英文要分「1 review／2 reviews」的句子，佔位符一定要叫 `{n}`，翻譯寫成 `{"one": "{n} review", "other": "{n} reviews"}`（Python 和 JS 都支援）
+- **同一個中文、不同意思**：鑰匙寫成「中文|說明」，例如表單的 `_('評分|表單欄位')` → Rating（導覽列的「評分」是 Reviews）；沒有翻譯時只顯示「|」前面的字，中文畫面不變
 - **JS**：`base.html` 把翻譯字典放到 `window.I18N`，JS 裡用 `t('找店家')`；中文模式時字典是空的，直接顯示原文。
 - **Python 產生的文字**（階段 2 起）：要給使用者看的句子，產生的地方就用 `i18n.t('…{n}…', n=…)`（不在網頁請求裡時 `t()` 回傳中文，所以測試和工具腳本照舊是中文）。有變數的句子一定要用佔位符，不能用 `+` 或 f-string 拼。
   - **有快取的資料不能存翻譯後的句子**，不然 A 用英文看完，B 用中文看到的也是英文。做法：快取存中文或數字，拿出來要顯示時才翻（例如人潮標籤的 `report_service.crowd_display`）；Google 即時資訊的快取依語言分開存。
@@ -91,7 +93,7 @@
 |---|---|---|
 | 0 基礎 | 第二節的新檔案、路由、`base.html` 的 `_()` 和 `window.I18N`；側邊欄和個人資料頁的語言切換 | demo 前 |
 | 1 外框＋首頁 | `base.html`（頁首、底部導覽列、側邊欄）、`home.html` | demo 前 |
-| 2 店家相關 | 分四小步，每步各自 commit：<br>2a Python 顯示文字（`utils.py` 價格／營業時間／公休／區域／備註、`recommend.py`、`report_service.py` 人潮部分、`review_service.py`、`places_api.py`、`app.py` 店家頁面的訊息）<br>2b 找店家（`info.html`、`_shop_cards.html`、`_crowd.html`、`shop.html`、`_map.html`、`info.js`、`crowd.js`、`geo.js`；店家類別標籤）<br>2c 幫我決定（`dice.html`、`_dice_result.html`、`_mode_picker.html`、`_rec_*.html`、`recommend.js`、`wheel.js`）<br>2d 評分留言與地圖（`review.html`、`_review_card.html`、`map.html`、`message.html`、`map3d.js`、`map.js`） | demo 前 |
+| 2 店家相關（已完成） | 分四小步，每步各自 commit：<br>2a Python 顯示文字（`utils.py` 價格／營業時間／公休／區域／備註、`recommend.py`、`report_service.py` 人潮部分、`review_service.py`、`places_api.py`、`app.py` 店家頁面的訊息）<br>2b 找店家（`info.html`、`_shop_cards.html`、`_crowd.html`、`shop.html`、`_map.html`、`info.js`、`crowd.js`、`geo.js`；店家類別標籤）<br>2c 幫我決定（`dice.html`、`_dice_result.html`、`_mode_picker.html`、`_rec_*.html`、`recommend.js`、`wheel.js`）<br>2d 評分留言與地圖（`review.html`、`_review_card.html`、`map.html`、`message.html`、`map3d.js`、`map.js`） | demo 前 |
 | 3 帳號與社交 | `login.html`、`register.html`、`profile.html`、`friends.html`、`_chat_dialog.html`、`rooms.html`、`room_detail.html`、`poll_create.html`、`_notifications.html` 和對應 JS；`chat_service.py` 的點選式訊息（存的是代號，顯示時翻譯，所以雙方會各自看到自己的語言）；帳號、好友、房間的 Python 錯誤訊息 | 階段 2 做完再決定 |
 | 4 其他 | 回報頁和回報表單的訊息、`offline.html`；後台 `admin_reports.html` 只有組員用，可以不翻（公休日的星期已在 2a 做完） | 有空再做 |
 

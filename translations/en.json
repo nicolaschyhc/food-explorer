@@ -92,7 +92,10 @@
   "評價符合度": "Rating",
   "預算符合度": "Budget",
   "沒有取得你的位置，這次不計距離": "No location, distance not counted",
-  "{avg} 分（{n} 則評論）": "{avg} ({n} reviews)",
+  "{avg} 分（{n} 則評論）": {
+    "one": "{avg} ({n} review)",
+    "other": "{avg} ({n} reviews)"
+  },
   "還沒有評論": "No reviews yet",
   "預算不限": "Any budget",
   "預算 {n} 元": "max NT${n}",
@@ -103,12 +106,21 @@
   "尚無即時回報": "No live reports",
   "不到 1 分鐘前": "just now",
   "{n} 分鐘前": "{n} min ago",
-  "{n} 人回報 · 最近一筆 {when}": "{n} reports · latest {when}",
+  "{n} 人回報 · 最近一筆 {when}": {
+    "one": "{n} report · latest {when}",
+    "other": "{n} reports · latest {when}"
+  },
   "回報不足": "Not enough data",
   "平日": "Weekdays",
   "週末": "Weekends",
-  "{hour} 點：{text}（{n} 筆）": "{hour}:00: {text} ({n} reports)",
-  "{hour} 點：{text}（{n} 筆），現在": "{hour}:00: {text} ({n} reports), now",
+  "{hour} 點：{text}（{n} 筆）": {
+    "one": "{hour}:00: {text} ({n} report)",
+    "other": "{hour}:00: {text} ({n} reports)"
+  },
+  "{hour} 點：{text}（{n} 筆），現在": {
+    "one": "{hour}:00: {text} ({n} report), now",
+    "other": "{hour}:00: {text} ({n} reports), now"
+  },
   "你在 {n} 分鐘內已經回報過這間店的人潮了，過一陣子再來更新吧！": "You reported this place in the last {n} minutes. Check back later!",
   "你這一小時已經送出 {n} 筆人潮回報了，謝謝你這麼熱心！為了避免洗版，請過一陣子再送。": "You've sent {n} crowd reports this hour, thanks! To prevent spam, please try again later.",
   "請選擇「空」、「普通」或「擠」": "Please choose Quiet, Moderate or Busy",
@@ -153,7 +165,10 @@
   "看全部店家": "See all places",
   "出餐最快": "Fastest service",
   "找不到符合的項目": "No matches found",
-  "共 {n} 間店": "{n} places",
+  "共 {n} 間店": {
+    "one": "{n} place",
+    "other": "{n} places"
+  },
   "，其中 {n} 間價格未提供（不受預算篩選）": " ({n} without prices, not filtered by budget)",
   "符合的店家較多，先顯示前 {n} 間，可再用標籤或關鍵字縮小範圍。": "Showing the first {n} matches. Use categories or keywords to narrow it down.",
   "排序": "Sort",
@@ -190,17 +205,26 @@
   "{tab}各時段人潮": "{tab} crowd by hour",
   "長條越高越擠；灰色 = 回報不到 {n} 筆；桃紅色 = 現在": "Taller = busier; gray = fewer than {n} reports; pink = now",
   "這段時間沒有營業": "Closed during this time",
-  "根據最近 {weeks} 週 {n} 筆回報": "Based on {n} reports in the last {weeks} weeks",
+  "根據最近 {weeks} 週 {n} 筆回報": {
+    "one": "Based on {n} report in the last {weeks} weeks",
+    "other": "Based on {n} reports in the last {weeks} weeks"
+  },
   "資料還不夠，幫忙回報一下": "Not enough data yet. Help by reporting!",
   "Google 即時資訊": "Google live info",
   "Google 顯示：現在營業中": "Google says: open now",
   "Google 顯示：現在休息中": "Google says: closed now",
-  "Google 評分：{rating}（{n} 則評論）": "Google rating: {rating} ({n} reviews)",
+  "Google 評分：{rating}（{n} 則評論）": {
+    "one": "Google rating: {rating} ({n} review)",
+    "other": "Google rating: {rating} ({n} reviews)"
+  },
   "在 Google Maps 開啟": "Open in Google Maps",
   "以上資料來源：Google Maps": "Source: Google Maps",
   "暫時查不到 Google 上的資料": "Google data unavailable right now",
   "評論": "Reviews",
-  "{n} 則評論": "{n} reviews",
+  "{n} 則評論": {
+    "one": "{n} review",
+    "other": "{n} reviews"
+  },
   "還沒有評論，來當第一個吧": "No reviews yet. Be the first!",
   "我要評分留言": "Write a review",
   "你沒有允許定位，已維持原本排序。想開啟的話，可以到瀏覽器的網站設定把「位置」改成允許。": "Location permission denied, so the order is unchanged. To allow it, change Location to Allow in your browser's site settings.",
@@ -260,7 +284,10 @@
   "沒有符合條件的店，放寬一點條件試試看": "No matches. Try loosening the filters.",
   "今天我想來點": "Today, let's eat at",
   "分": "pts",
-  "{n} 分": "{n} pts",
+  "{n} 分": {
+    "one": "{n} pt",
+    "other": "{n} pts"
+  },
   "「{mode}」模式推薦分數": "{mode} mode score",
   "幫我推薦": "Recommend for me",
   "取消推薦，回到原本的清單": "Back to the full list",
@@ -271,7 +298,51 @@
   "已用「{mode}」模式排序，分數越高越推薦。": "Sorted by {mode} mode. Higher score = better match.",
   "正在挑選推薦分數最高的店…": "Picking the top-scoring places…",
   "轉盤發生問題，請檢查網路連線後再試一次。": "The wheel had a problem. Check your connection and try again.",
-  "轉盤上有 {n} 家推薦的店，轉轉看…": "{n} places on the wheel. Spinning…",
+  "轉盤上有 {n} 家推薦的店，轉轉看…": {
+    "one": "{n} place on the wheel. Spinning…",
+    "other": "{n} places on the wheel. Spinning…"
+  },
   "轉到了：{name}（推薦分數 {score}）": "You got: {name} (score {score})",
-  "轉到了：{name}（店家卡片暫時載入失敗，可以到店家資訊頁搜尋）": "You got: {name} (couldn't load the card; search for it on Explore)"
+  "轉到了：{name}（店家卡片暫時載入失敗，可以到店家資訊頁搜尋）": "You got: {name} (couldn't load the card; search for it on Explore)",
+  "分享你的心得": "Share your thoughts",
+  "店家": "Place",
+  "暱稱": "Nickname",
+  "輸入暱稱": "Your nickname",
+  "{n} 顆星": {
+    "one": "{n} star",
+    "other": "{n} stars"
+  },
+  "留言": "Comment",
+  "寫下你的心得": "Write your thoughts",
+  "今天有營業嗎？（選填）": "Open today? (optional)",
+  "有": "Yes",
+  "沒有": "No",
+  "不確定": "Not sure",
+  "送出": "Submit",
+  "看看其他店家的評論": "See reviews of another place",
+  "（最新評論）": "(Latest reviews)",
+  "最新評論": "Latest reviews",
+  "回店家頁": "Back to place",
+  "暫時讀不到評論：{error}": "Can't load reviews right now: {error}",
+  "清大・交大光復": "NTHU & NYCU Guangfu",
+  "篩選店家": "Filter places",
+  "店家清單": "Place list",
+  "全部店家": "All places",
+  "全部店家 · {n} 間": "All places · {n}",
+  "{name} · {n} 間": "{name} · {n}",
+  "這棟建築": "This building",
+  "你的瀏覽器不支援 3D 地圖（需要 WebGL）。": "Your browser doesn't support the 3D map (needs WebGL).",
+  "改看店家列表": "View the place list",
+  "營業時間未知": "Hours unknown",
+  "看店家": "View place",
+  "Google 即時資訊與評論": "Google live info & reviews",
+  "沒有符合篩選的店家": "No places match the filters",
+  "地圖程式載入失敗，請檢查網路連線後重新整理。": "The map failed to load. Check your connection and refresh.",
+  "暫時讀不到店家資料，請檢查網路連線後重新整理。": "Can't load restaurant data. Check your connection and refresh.",
+  "這個瀏覽器不支援定位。": "This browser doesn't support location.",
+  "你目前在地圖範圍外，清單已依距離排序。": "You're outside the map area. The list is sorted by distance.",
+  "暫時抓不到你的位置，請稍後再試。": "Couldn't get your location. Please try again later.",
+  "我的位置": "My location",
+  "重設視角": "Reset view",
+  "評分|表單欄位": "Rating"
 }

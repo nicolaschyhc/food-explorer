@@ -9,8 +9,8 @@
 #}
 {% extends "base.html" %}
 
-{% block title %}校園地圖｜NTHU EAT{% endblock %}
-{% block page_subtitle %}清大・交大光復{% endblock %}
+{% block title %}{{ _('校園地圖') }}｜NTHU EAT{% endblock %}
+{% block page_subtitle %}{{ _('清大・交大光復') }}{% endblock %}
 
 {# 地圖頁在電腦上要比其他頁寬，加上 map-page 這個 class（樣式在 style.css） #}
 {% block container_class %}map-page{% endblock %}
@@ -24,20 +24,20 @@
 
 {% block content %}
 {# 篩選按鈕：「營業中」和各個類別，按鈕由 map3d.js 依店家資料自動產生 #}
-<div id="map-filters" class="tagrow map-filters" aria-label="篩選店家"></div>
+<div id="map-filters" class="tagrow map-filters" aria-label="{{ _('篩選店家') }}"></div>
 
 {# map-wrap：把地圖和抽屜包在一起；電腦版靠它排成「左欄 + 地圖」兩欄 #}
 <div id="map-wrap" class="map-wrap">
   <div id="campus-map" class="campus-map"></div>
 
   {# 店家抽屜。class 是 collapsed / half / full 其中一個，代表收起／半開／全開 #}
-  <section id="drawer" class="drawer collapsed" aria-label="店家清單">
+  <section id="drawer" class="drawer collapsed" aria-label="{{ _('店家清單') }}">
     {# 標題列：可以拖曳、也可以點一下切換（tabindex="0"：鍵盤也能選到它，按 Enter 切換） #}
     <div id="drawer-head" class="drawer-head" tabindex="0">
       <div class="drawer-handle" aria-hidden="true"></div>
       <div class="drawer-title">
-        <button type="button" id="drawer-back" class="drawer-back" hidden>‹ 全部</button>
-        <h3 id="drawer-title">全部店家</h3>
+        <button type="button" id="drawer-back" class="drawer-back" hidden>‹ {{ _('全部') }}</button>
+        <h3 id="drawer-title">{{ _('全部店家') }}</h3>
       </div>
     </div>
     <ul id="drawer-list" class="drawer-list"></ul>
@@ -49,7 +49,7 @@
 
 {# 瀏覽器不支援 WebGL、或地圖程式載不到時，map3d.js 會把 hidden 拿掉，顯示這段 #}
 <div id="map-fallback" class="map-fallback" hidden>
-  <p id="map-fallback-text">你的瀏覽器不支援 3D 地圖（需要 WebGL）。</p>
-  <p><a class="btn" href="{{ url_for('info') }}">改看店家列表</a></p>
+  <p id="map-fallback-text">{{ _('你的瀏覽器不支援 3D 地圖（需要 WebGL）。') }}</p>
+  <p><a class="btn" href="{{ url_for('info') }}">{{ _('改看店家列表') }}</a></p>
 </div>
 {% endblock %}

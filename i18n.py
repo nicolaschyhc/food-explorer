@@ -43,10 +43,18 @@ def translate(text, lang, /, **kwargs):
     """把中文 text 翻成 lang 語言；找不到翻譯就回傳中文原文。
 
     有 kwargs 時，把 {名稱} 換成對應的值，例如 translate("{n} 間店", "en", n=3) → "3 places"。
+    翻譯檔裡有分單複數的句子，n=1 時用 "one" 那句（"1 place"），其他用 "other"。
     參數列表裡的「/」：它前面的 text、lang 只能照位置傳，不能寫成 text=...。
     這樣佔位符就算取名叫 {text}、{lang}，也不會跟這兩個參數撞名。
     """
-    result = TRANSLATIONS.get(lang, {}).get(text, text)
+    # 同一個中文在不同地方意思不同時（例如「評分」：導覽列是 Reviews、表單欄位是 Rating），
+    # 鑰匙可以寫成「評分|表單欄位」：翻譯檔用整串查；查不到（例如中文模式）就只顯示「|」前面的字
+    default = text.split("|", 1)[0]
+    result = TRANSLATIONS.get(lang, {}).get(text, default)
+    # 單複數：英文「1 review」「2 reviews」不一樣，翻譯檔可以寫成 {"one": "...", "other": "..."}，
+    # 依佔位符 n 是不是 1 挑一句（中文不分單複數，不用寫）
+    if isinstance(result, dict):
+        result = result["one"] if kwargs.get("n") in (1, "1") else result["other"]
     if not kwargs:
         return result
     # 要把 HTML 元素放進句子時（例如預算那句的 <output>），模板會傳 Markup（Jinja 標成「安全的 HTML」的字串）。
@@ -57,9 +65,9 @@ def translate(text, lang, /, **kwargs):
     except (KeyError, IndexError, ValueError):
         # 翻譯檔打錯（例如佔位符名稱不一樣、少了大括號）時，退回中文原文，網頁不會因此出錯
         try:
-            return escape(text).format(**kwargs) if has_html else text.format(**kwargs)
+            return escape(default).format(**kwargs) if has_html else default.format(**kwargs)
         except (KeyError, IndexError, ValueError):
-            return text
+            return default
 
 
 def normalize_lang(value):
