@@ -15,7 +15,7 @@
 - 下一階段（還沒做）：recommend.py 加入人潮因素（要重用 crowd_summary / crowd_labels，不要另寫一套）；等正式站有足夠的人潮回報再做
 - 時間：一律用 time_utils.py（存 UTC、顯示和判斷營業時段用台北時間），不要直接寫 datetime.now()
 - 加權推薦：店家資訊頁「✨ 幫我推薦」、骰子頁「🎡 轉盤」（伺服器算評價、預算符合度：recommend.py；瀏覽器算距離、排名、抽籤：static/recommend.js、static/wheel.js；四個模式的權重在 recommend.py 上方）
-- 多國語言（繁中／英文）：計畫在 docs/i18n-plan.md，階段 0（基礎、語言切換）、1（外框、首頁）已完成，階段 2 分 2a～2d 進行中（2a Python 顯示文字、2b 找店家與店家頁已完成）。規則見下方「多國語言」
+- 多國語言（繁中／英文）：計畫在 docs/i18n-plan.md，階段 0（基礎、語言切換）、1（外框、首頁）已完成，階段 2 分 2a～2d 進行中（2a Python 顯示文字、2b 找店家與店家頁、2c 幫我決定與推薦已完成）。規則見下方「多國語言」
 
 ## 檔案結構（Flask 版）
 - app.py：路由（網址 → 函式 → 模板）

@@ -93,7 +93,7 @@
         ctx.font = "bold 30px system-ui, sans-serif";
         ctx.fillText(shorten(s.name, 6), radius - 22, -14);
         ctx.font = "24px system-ui, sans-serif";
-        ctx.fillText(s.score + " 分", radius - 22, 18);
+        ctx.fillText(t("{n} 分", { n: s.score }), radius - 22, 18);   // t()：static/i18n.js 的翻譯函式
       } else if (angle > 0.16) {                 // 格子小：只寫店名
         ctx.font = "bold 24px system-ui, sans-serif";
         ctx.fillText(shorten(s.name, 5), radius - 22, 0);
@@ -128,7 +128,7 @@
       dot.style.background = COLORS[i % COLORS.length];
       const name = document.createElement("span");
       // textContent（不是 innerHTML）：店名只會被當成文字，不會被當成 HTML 執行
-      name.textContent = (i === highlight ? "🎉 " : "") + s.name + "　" + s.score + " 分";
+      name.textContent = (i === highlight ? "🎉 " : "") + s.name + "　" + t("{n} 分", { n: s.score });
       li.append(dot, name);
       list.appendChild(li);
     });
@@ -164,24 +164,24 @@
 
     try {
       // ---- 1. 位置（拿不到就算了，推薦分數不算距離） ----
-      showStatus("正在取得你的位置…");
+      showStatus(t("正在取得你的位置…"));
       const position = await window.FoodRec.positionForButton();
 
       // ---- 2. 跟 Flask 要符合條件的店（只送篩選條件，不送位置） ----
-      showStatus("正在挑選推薦分數最高的店…");
+      showStatus(t("正在挑選推薦分數最高的店…"));
       const params = readForm(form);
       let data, maxDist = null;
       try {
         data = await window.FoodRec.getJSON(btn.dataset.url + "?" + params);
         if (position) maxDist = await window.FoodRec.maxDistance();
       } catch (error) {
-        showStatus("轉盤發生問題，請檢查網路連線後再試一次。");
+        showStatus(t("轉盤發生問題，請檢查網路連線後再試一次。"));
         return;
       }
       if (!data.candidates.length) {
         area.hidden = true;
         result.innerHTML = "";
-        showStatus("沒有符合條件的店，放寬一點條件試試看");
+        showStatus(t("沒有符合條件的店，放寬一點條件試試看"));
         return;
       }
 
@@ -203,8 +203,8 @@
       drawWheel(canvas, slices, -1);
       drawLegend(legend, slices, -1);
       area.scrollIntoView({ behavior: REDUCED ? "auto" : "smooth", block: "start" });
-      showStatus("轉盤上有 " + slices.length + " 家推薦的店，轉轉看…" +
-                 (position ? "" : " 沒有取得你的位置，這次推薦分數不含距離（只看評價和預算）。"));
+      showStatus(t("轉盤上有 {n} 家推薦的店，轉轉看…", { n: slices.length }) +
+                 (position ? "" : " " + t("沒有取得你的位置，這次推薦分數不含距離（只看評價和預算）。")));
       await wait(60);                      // 等瀏覽器把轉盤畫到畫面上，動畫才會從現在的角度開始
       spinTo(canvas, slices[winnerIndex]);
       await wait(SPIN_MS + 100);           // 等動畫跑完
@@ -213,7 +213,7 @@
       drawWheel(canvas, slices, winnerIndex);
       drawLegend(legend, slices, winnerIndex);
       const winner = slices[winnerIndex];
-      showStatus("🎉 轉到了：" + winner.name + "（推薦分數 " + winner.score + "）");
+      showStatus("🎉 " + t("轉到了：{name}（推薦分數 {score}）", { name: winner.name, score: winner.score }));
       if (navigator.vibrate) navigator.vibrate(60);   // 支援的手機會輕輕震一下
       try {
         const card = await cardPromise;
@@ -223,7 +223,7 @@
         result.scrollIntoView({ behavior: REDUCED ? "auto" : "smooth", block: "nearest" });
       } catch (error) {
         result.innerHTML = "";
-        showStatus("🎉 轉到了：" + winner.name + "（店家卡片暫時載入失敗，可以到店家資訊頁搜尋）");
+        showStatus("🎉 " + t("轉到了：{name}（店家卡片暫時載入失敗，可以到店家資訊頁搜尋）", { name: winner.name }));
       }
     } finally {
       // finally：不管上面成功、失敗還是中途 return，最後都會執行 → 按鈕一定會恢復可以按

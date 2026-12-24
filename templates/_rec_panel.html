@@ -13,12 +13,12 @@
 {% from "_mode_picker.html" import mode_picker %}
 {# 介面改版：淡桃紅的「幫我推薦」按鈕，上面一列小標籤選推薦模式（rec-panel 讓模式按鈕排成一列，樣式在 style.css） #}
 <section class="rec-panel" id="rec-panel">
-  <div class="sec">推薦模式</div>
+  <div class="sec">{{ _('推薦模式') }}</div>
   {{ mode_picker(modes, mode) }}
   <button type="button" id="rec-btn" class="btn wide rec-soft"
           data-url="{{ url_for('api_recommend') }}" data-cards-url="{{ url_for('api_recommend_cards') }}"
-          data-max="{{ max_cards }}">幫我推薦</button>
+          data-max="{{ max_cards }}">{{ _('幫我推薦') }}</button>
   <p id="rec-status" class="caption" role="status" hidden></p>
-  <button type="button" id="rec-cancel" class="btn outline back" hidden>‹ 取消推薦，回到原本的清單</button>
+  <button type="button" id="rec-cancel" class="btn outline back" hidden>‹ {{ _('取消推薦，回到原本的清單') }}</button>
 </section>
 <div id="rec-list" hidden></div>

@@ -9,15 +9,15 @@
 {% from "_rec_score.html" import rec_block %}
 <article class="card dice-result">
   {# 介面改版：小字「今天我想來點」＋大大的店名，下面一行類別 · 價格 · 位置 #}
-  <p class="dice-result-kicker">今天我想來點</p>
+  <p class="dice-result-kicker">{{ _('今天我想來點') }}</p>
   <h3 class="dice-result-name">{{ shop.name }}</h3>
-  <p class="shop-meta">{{ shop.tags | join("、") }} · {{ shop.price }}{% if shop.location %} · {{ shop.location }}{% endif %}</p>
+  <p class="shop-meta">{{ shop.tags | map("t") | join(_("、")) }} · {{ shop.price }}{% if shop.location %} · {{ shop.location }}{% endif %}</p>
   {% if shop.rec %}{{ rec_block(shop.rec) }}{% endif %}
   {% if note %}<p class="caption rec-note">{{ note }}</p>{% endif %}
 
   {{ shop_map("dice-map", shop.points, 220) }}
 
   <div class="actions">
-    <a class="btn small" href="{{ shop.map_url }}" target="_blank" rel="noopener">Google 地圖</a>
+    <a class="btn small" href="{{ shop.map_url }}" target="_blank" rel="noopener">{{ _('Google 地圖') }}</a>
   </div>
 </article>

@@ -260,7 +260,7 @@ class PythonTextTests(unittest.TestCase):
         self.assertEqual(view["mode_label"], "In a hurry")
         texts = {bar["key"]: bar["text"] for bar in view["bars"]}
         self.assertEqual(texts["rating"], "4.5 (12 reviews)")
-        self.assertEqual(texts["budget"], "NT$80–120 / Budget NT$150")
+        self.assertEqual(texts["budget"], "NT$80–120 / max NT$150")
         self.assertEqual([bar["label"] for bar in view["bars"]], ["Distance", "Rating", "Budget"])
 
     def test_crowd_messages_in_english(self):
@@ -394,11 +394,8 @@ class ShopPagesEnglishTests(unittest.TestCase):
                         "Prices tentative", "Busy right now?", "Quiet", "Report wrong info", "2 places",
                         "Under NT$<output", "No map location for this place yet"):
             self.assertIn(english, html)
-        # 「幫我推薦」面板（_rec_panel.html）是 2c 的範圍，先只檢查篩選表單和卡片
-        filters = self.section(html, '<form method="get"', "</form>")
-        cards = html[html.index('<div id="shop-list">'):]
-        self.assertEqual(self.chinese_in(filters), [])
-        self.assertEqual(self.chinese_in(cards), [])
+        self.assertIn("Recommend for me", html)     # 2c：「幫我推薦」面板
+        self.assertEqual(self.chinese_in(html), [])
 
     def test_shop_page_in_english(self):
         html = self.client.get("/shop/1").get_data(as_text=True)
@@ -406,6 +403,21 @@ class ShopPagesEnglishTests(unittest.TestCase):
                         "No reviews yet. Be the first!", "Write a review"):
             self.assertIn(english, html)
         self.assertEqual(self.chinese_in(html), [])
+
+    def test_dice_page_in_english(self):
+        # 階段 2c：幫我決定頁，含擲骰子的結果卡片
+        html = self.client.get("/dice?roll=1&budget=300&include_unknown=1").get_data(as_text=True)
+        for english in ("Can&#39;t decide?", "Max budget: NT$<output", "Weighted wheel", "Roll the dice",
+                        "Recommendation mode", "Balanced", "Today, let&#39;s eat at", "pts", "mode score"):
+            self.assertIn(english, html)
+        self.assertEqual(self.chinese_in(html), [])
+
+    def test_recommend_cards_in_english(self):
+        # 轉盤停下後，wheel.js 跟這支 API 要結果卡片；「幫我推薦」也是
+        for page in ("dice", "info"):
+            data = self.client.get(f"/api/recommend/cards?ids=1&page={page}&mode=quality").get_json()
+            self.assertIn("Treat myself mode score", data["html"])
+            self.assertEqual(self.chinese_in(data["html"]), [], page)
 
     def test_chinese_still_works(self):
         self.client.set_cookie("lang", "zh-Hant")
