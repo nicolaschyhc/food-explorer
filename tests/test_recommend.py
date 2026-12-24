@@ -52,6 +52,13 @@ class FactorTest(unittest.TestCase):
         self.assertEqual(recommend.budget_score(400, 500, None), 1.0)  # 不限預算：有價格就滿分
         self.assertEqual(recommend.budget_score(None, None, None), recommend.UNKNOWN_SCORE)
 
+    def test_shop_average(self):
+        self.assertIsNone(recommend.shop_average(0, 0, 4.0))            # 沒評論 → 不計評價
+        self.assertAlmostEqual(recommend.shop_average(5, 1, 4.0), 4.25)   # 1 則：貝氏 (3×4 + 5) / 4
+        self.assertAlmostEqual(recommend.shop_average(10, 2, 4.0), 4.4)   # 2 則：貝氏 (3×4 + 10) / 5
+        self.assertAlmostEqual(recommend.shop_average(15, 3, 4.0), 5.0)   # 3 則以上：直接平均 15 / 3
+        self.assertAlmostEqual(recommend.shop_average(8, 4, 4.0), 2.0)
+
     def test_bayes_average(self):
         self.assertEqual(recommend.bayes_average(0, 0, 4.0), 4.0)       # 沒評論 = 全站平均
         self.assertAlmostEqual(recommend.bayes_average(10, 2, 4.0), 4.4)   # (3×4 + 10) / 5
@@ -61,6 +68,7 @@ class FactorTest(unittest.TestCase):
         self.assertEqual(recommend.rating_score(1), 0)
         self.assertEqual(recommend.rating_score(3), 0.5)
         self.assertEqual(recommend.rating_score(5), 1)
+        self.assertIsNone(recommend.rating_score(None))                  # 沒評論 → 不計評價
 
 
 class ScoreTest(unittest.TestCase):
@@ -72,7 +80,8 @@ class ScoreTest(unittest.TestCase):
         self.assertAlmostEqual(a["rating_score"], 0.85)
         self.assertEqual(a["budget_score"], 1.0)
         self.assertEqual(c["review_count"], 0)
-        self.assertAlmostEqual(c["avg_rating"], 4.0)                    # 沒評論 → 全站平均
+        self.assertTrue(pd.isna(c["avg_rating"]))                       # 沒評論 → 空值（不計評價）
+        self.assertTrue(pd.isna(c["rating_score"]))
         self.assertEqual(c["budget_score"], recommend.UNKNOWN_SCORE)
 
     def test_score_without_distance(self):
@@ -80,12 +89,17 @@ class ScoreTest(unittest.TestCase):
         expected = 100 * (0.20 / 0.35 * 0.85 + 0.15 / 0.35 * 1)
         self.assertAlmostEqual(recommend.score_without_distance(0.85, 1.0, "hurry"), round(expected, 1))
 
+    def test_score_without_distance_no_reviews(self):
+        # 沒位置、也沒評論 → 只剩預算，分數就是預算符合度 × 100
+        self.assertEqual(recommend.score_without_distance(None, 0.5, "balanced"), 50.0)
+
     def test_candidates_contain_no_user_data(self):
         scored = recommend.partial_scores(SHOPS, REVIEWS, 150)
         cands = recommend.candidates(scored)
         self.assertEqual(set(cands[0]), {"id", "name", "lat", "lng", "rating", "budget"})
         self.assertEqual(cands[0]["lat"], 24.79)
         self.assertIsNone(cands[2]["lat"])                              # 沒座標 → None（JSON 的 null）
+        self.assertIsNone(cands[2]["rating"])                           # 沒評論 → null，瀏覽器不計評價
 
     def test_rec_view_starts_without_distance(self):
         scored = recommend.partial_scores(SHOPS, REVIEWS, None)
@@ -96,6 +110,11 @@ class ScoreTest(unittest.TestCase):
         self.assertIn("預算不限", view["bars"][2]["text"])
         self.assertEqual(view["data"]["wd"], 0.20)                      # 權重放在 data 給 JS 用
         self.assertEqual(view["score"], round(recommend.score_without_distance(0.85, 1.0, "quality")))
+        # 沒評論的店：評價量尺是灰的，data 裡的 rating 是 None（模板就不放 data-rating）
+        empty = recommend.rec_view(scored.iloc[2], "quality", None)
+        self.assertFalse(empty["bars"][1]["active"])
+        self.assertIsNone(empty["data"]["rating"])
+        self.assertEqual(empty["score"], round(100 * recommend.UNKNOWN_SCORE))
         no_text = str(view["bars"])
         self.assertNotIn("權重", no_text)                               # 畫面文字不顯示權重
 

@@ -12,6 +12,7 @@
   - 距離符合度 = 1 − 距離 ÷ 最遠距離（最小 0）。最遠距離 = 全部店家裡相距最遠的兩家（/api/shops 的座標）
   - 有位置、但店家沒座標 → 距離符合度給 0.5
   - 沒有位置 → 不計距離，評價和預算的權重按比例放大（跟 recommend.py 的 score_without_distance 一樣）
+  - 店家沒有評論（rating 是 null）→ 不計評價，距離和預算的權重按比例放大（同一個做法）
 */
 (function () {
   // ============ 可以調整的數字 ============
@@ -53,7 +54,7 @@
   }
 
   // ---------- 一家店的推薦分數 ----------
-  // c：{ lat, lng, rating, budget }（rating、budget 是伺服器算好的 0～1 分數）
+  // c：{ lat, lng, rating, budget }（rating、budget 是伺服器算好的 0～1 分數；沒有評論的店 rating 是 null）
   // w：{ distance, rating, budget } 三個權重；pos：使用者位置 { lat, lon } 或 null
   // 回傳 { total: 0～100（小數 1 位）, distanceScore: 0～1 或 null, meters: 公尺或 null }
   function score(c, w, pos, maxDist) {
@@ -66,8 +67,9 @@
         distanceScore = UNKNOWN_SCORE;
       }
     }
-    // [權重, 分數] 的清單；沒有位置就不放距離，權重除以「用到的權重總和」，加起來還是 1
-    const parts = [[w.rating, c.rating], [w.budget, c.budget]];
+    // [權重, 分數] 的清單；沒有位置就不放距離、沒有評論就不放評價，權重除以「用到的權重總和」，加起來還是 1
+    const parts = [[w.budget, c.budget]];
+    if (Number.isFinite(c.rating)) parts.push([w.rating, c.rating]);   // null（沒評論）不是有限的數字
     if (distanceScore !== null) parts.push([w.distance, distanceScore]);
     const weightSum = parts.reduce(function (s, p) { return s + p[0]; }, 0);
     const sum = parts.reduce(function (s, p) { return s + p[0] * p[1]; }, 0);
@@ -105,6 +107,7 @@
     if (!pos || !root) return;
     root.querySelectorAll(".rec").forEach(function (box) {
       const d = box.dataset;
+      // 沒有評論的店沒有 data-rating，parseFloat 會得到 NaN，score() 就不計評價
       const c = { lat: parseFloat(d.lat), lng: parseFloat(d.lng),
                   rating: parseFloat(d.rating), budget: parseFloat(d.budget) };
       const w = { distance: parseFloat(d.wd), rating: parseFloat(d.wr), budget: parseFloat(d.wb) };
