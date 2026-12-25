@@ -714,6 +714,9 @@ class FriendsPageEnglishTests(unittest.TestCase):
             html = re.sub(r"<script>window\.I18N = .*?</script>", "", html, flags=re.S)   # 字典裡本來就有英文，先拿掉
             for english in words:
                 self.assertIn(english, html, f"tab={tab}")
+            # 對話框的宿舍、系館選單：建築名稱照規則不翻譯（按鈕文字和代號都是中文），先拿掉再檢查
+            for name in chat_service.DORMS + chat_service.DEPT_BUILDINGS:
+                html = html.replace(name, "")
             self.assertEqual(self.chinese_in(html), [], f"tab={tab}")
 
     def test_friend_list_in_chinese(self):

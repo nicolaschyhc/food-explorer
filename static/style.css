@@ -790,6 +790,44 @@ body.menu-open { overflow: hidden; }
   border: 0; border-radius: var(--radius-field); background: var(--cream); font: inherit;
 }
 .chat-shop-list { display: flex; flex-wrap: wrap; gap: 6px; }
+/* 精簡／完整切換：兩顆並排的按鈕，選中的那顆是深色 */
+.chat-mode { display: flex; gap: 4px; margin: 0 0 8px; padding: 3px; border-radius: 999px; background: var(--cream); }
+.chat-mode button {
+  flex: 1; min-height: 36px; border: 0; border-radius: 999px; background: transparent;
+  color: var(--text-sub); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer;
+}
+.chat-mode button[aria-pressed="true"] { background: var(--text); color: #fff; }
+/* 精簡版：藏起只有完整版才有的句子和分類 */
+.chat-sheet[data-mode="compact"] [data-full-only] { display: none; }
+/* 宿舍、系館、揪人選單的標題和按鈕 */
+.chat-sheet-title { margin: 0 0 8px; font-size: 13px; font-weight: 700; color: var(--text-sub); }
+.chat-place-list { display: flex; flex-wrap: wrap; gap: 6px; }
+/* 問題的回答按鈕（例如「要！」「不用」），放在對方的泡泡裡 */
+.chat-answers { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.chat-answer {
+  min-height: 36px; padding: 4px 14px; border: 1px solid var(--text); border-radius: 999px;
+  background: var(--surface); color: var(--text); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer;
+}
+.chat-answer:hover { background: var(--cream-hover); }
+/* 「從好友選人 ›」：外觀跟店名連結一樣，但它是按鈕 */
+.chat-pick-friend { padding: 0; border: 0; background: none; font: inherit; font-weight: 700; text-align: left; cursor: pointer; }
+.chat-shop-option:disabled { opacity: .5; cursor: default; }
+/* 選時間：上面是整句預覽，中間是時間軸（− 滑桿 ＋），下面是刻度和「送出」 */
+.chat-time-preview { margin: 4px 0 10px; text-align: center; font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.chat-time-axis { display: flex; align-items: center; gap: 10px; }
+.chat-time-range { flex: 1; min-height: 44px; accent-color: var(--accent); }
+.chat-time-nudge {
+  flex: 0 0 44px; height: 44px; border: 1px solid var(--line); border-radius: 50%;
+  background: var(--surface); color: var(--text); font: inherit; font-size: 20px; font-weight: 700; cursor: pointer;
+}
+.chat-time-nudge:hover { background: var(--cream-hover); }
+/* 刻度要跟滑桿一樣寬：左右各扣掉 − ＋ 按鈕的寬度（44px）和間距（10px） */
+.chat-time-ticks { position: relative; height: 18px; margin: 2px 54px 10px; font-size: 11px; color: var(--text-sub); }
+.chat-time-ticks span { position: absolute; top: 0; transform: translateX(-50%); font-variant-numeric: tabular-nums; }
+.chat-time-send {
+  display: block; width: 100%; min-height: 44px; border: 0; border-radius: 999px;
+  background: var(--text); color: #fff; font: inherit; font-weight: 700; cursor: pointer;
+}
 
 /* 底部：「選擇訊息」「表情」兩顆按鈕（點選式，不能打字） */
 .chat-bar {
@@ -801,7 +839,7 @@ body.menu-open { overflow: hidden; }
   background: var(--surface); color: var(--text); font: inherit; font-weight: 700; cursor: pointer;
 }
 .chat-bar-btn[aria-expanded="true"] { background: var(--text); border-color: var(--text); color: #fff; }
-.chat-sending .chat-option, .chat-sending .chat-emoji, .chat-sending .chat-shop-option { opacity: .5; pointer-events: none; }
+.chat-sending .chat-option, .chat-sending .chat-emoji, .chat-sending .chat-shop-option, .chat-sending .chat-time-send, .chat-sending .chat-answer { opacity: .5; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { .chat-sheet { transition: none; } }
 
 /* ---------- 3D 校園地圖（/map，templates/map.html + static/map3d.js） ---------- */

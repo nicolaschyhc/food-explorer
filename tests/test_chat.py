@@ -142,6 +142,85 @@ class ChatServiceTests(ChatTestBase):
         connection.close()
         self.assertEqual(count, 1)   # 舊的那則已被刪掉
 
+    def test_option_keys_are_unique_and_not_time_keys(self):
+        # 代號重複的話，後面那句會蓋掉前面那句；time_ 開頭是留給時間軸的
+        keys = [key for _, options in chat_service.QUICK_MESSAGE_GROUPS for key, _, _ in options]
+        keys += [key for key, _ in chat_service.EMOJI_MESSAGES]
+        keys += [key for answers in chat_service.ASK_MESSAGES.values() for key, _ in answers]
+        self.assertEqual(len(keys), len(set(keys)))
+        reserved = (chat_service.TIME_KEY_PREFIX, chat_service.DORM_KEY_PREFIX, chat_service.DEPT_KEY_PREFIX)
+        self.assertFalse([key for key in keys if key.startswith(reserved)])
+
+    def test_dorm_and_department_messages(self):
+        sent = chat_service.send_message(self.db, self.alice["id"], self.bob["friend_code"], "dorm_義齋")
+        self.assertEqual(sent["text"], "義齋樓下見")
+        self._age_messages()
+        sent = chat_service.send_message(self.db, self.alice["id"], self.bob["friend_code"], "dept_台達館")
+        self.assertEqual(sent["text"], "台達館門口見")
+        # 名單裡沒有的建築、或把句子塞進代號，都不接受
+        for key in ["dorm_不存在齋", "dorm_", "dept_<b>x</b>", "dorm_義齋樓下見"]:
+            with self.subTest(key=key), self.assertRaises(chat_service.ChatError):
+                chat_service.send_message(self.db, self.alice["id"], self.bob["friend_code"], key)
+
+    def test_place_names_stay_chinese_in_english(self):
+        with food_app.app.test_request_context(headers={"Cookie": "lang=en"}):
+            sent = chat_service.send_message(self.db, self.alice["id"], self.bob["friend_code"], "dorm_鳴鳳樓")
+        self.assertEqual(sent["text"], "Meet outside 鳴鳳樓")
+
+    def test_link_message_has_link(self):
+        sent = chat_service.send_message(self.db, self.alice["id"], self.bob["friend_code"], "go_wheel")
+        self.assertEqual((sent["kind"], sent["link_url"], sent["link_text"]), ("link", "/dice", "打開轉盤"))
+
+    def test_ask_message_has_answers_and_invite(self):
+        sent = chat_service.send_message(self.db, self.alice["id"], self.bob["friend_code"], "ask_more")
+        self.assertEqual(sent["kind"], "ask")
+        self.assertEqual([a["key"] for a in sent["answers"]], ["ask_more_yes", "ask_more_no"])
+        reply = chat_service.send_message(
+            self.db, self.bob["id"], self.alice["friend_code"], chat_service.PICK_FRIEND_AFTER_KEY
+        )
+        self.assertEqual((reply["text"], reply["key"]), ("要！", "ask_more_yes"))
+        # 選好友後送出的邀請：也是問題，對方可以回答「我要去！」
+        self._age_messages()
+        invite = chat_service.send_message(
+            self.db, self.alice["id"], self.bob["friend_code"], chat_service.INVITE_GROUP_KEY
+        )
+        self.assertEqual(invite["text"], chat_service.INVITE_GROUP_TEXT)
+        self.assertEqual(invite["answers"][0]["key"], "join_yes")
+        # 揪人也只能傳給好友
+        with self.assertRaises(chat_service.ChatError):
+            chat_service.send_message(
+                self.db, self.alice["id"], self.carol["friend_code"], chat_service.INVITE_GROUP_KEY
+            )
+
+    def test_custom_time_message(self):
+        # 時間軸自選的時間：代號 time_HHMM，顯示「HH:MM 可以嗎？」
+        sent = chat_service.send_message(self.db, self.alice["id"], self.bob["friend_code"], "time_1215")
+        self.assertEqual((sent["kind"], sent["text"]), ("text", "12:15 可以嗎？"))
+        _, messages = chat_service.get_conversation(self.db, self.bob["id"], self.alice["friend_code"])
+        self.assertEqual(messages[0]["text"], "12:15 可以嗎？")
+
+    def test_old_fixed_time_messages_still_show(self):
+        # 以前的固定選項（time_1130 等）不在選單裡了，但舊訊息要照樣看得懂
+        connection = sqlite3.connect(self.db)
+        connection.execute(
+            "INSERT INTO friend_messages (sender_id, recipient_id, message_key) VALUES (?, ?, 'time_1130')",
+            (self.alice["id"], self.bob["id"]),
+        )
+        connection.commit()
+        connection.close()
+        _, messages = chat_service.get_conversation(self.db, self.bob["id"], self.alice["friend_code"])
+        self.assertEqual(messages[0]["text"], "11:30 可以嗎？")
+
+    def test_invalid_times_are_rejected(self):
+        for key in ["time_2400", "time_1260", "time_1213", "time_123", "time_12:15", "time_abcd", "time_"]:
+            with self.subTest(key=key), self.assertRaises(chat_service.ChatError):
+                chat_service.send_message(self.db, self.alice["id"], self.bob["friend_code"], key)
+
+    def test_time_message_in_english(self):
+        with food_app.app.test_request_context(headers={"Cookie": "lang=en"}):
+            sent = chat_service.send_message(self.db, self.alice["id"], self.bob["friend_code"], "time_1805")
+        self.assertEqual(sent["text"], "18:05 work for you?")
+
     def test_removed_option_shows_placeholder(self):
         connection = sqlite3.connect(self.db)
         connection.execute(
@@ -230,6 +309,18 @@ class ChatRouteTests(ChatTestBase):
         self.assertIn("要一起吃飯嗎？", html)    # 選項按鈕
         self.assertIn("😋", html)                # 表情列表
         self.assertIn("/static/chat.js", html)
+        # 時間改成時間軸：有「選時間…」和滑桿，沒有固定的 11:30 選項
+        self.assertIn('data-open-sheet="chat-sheet-time"', html)
+        self.assertIn('data-chat-time-range', html)
+        self.assertNotIn('data-message-key="time_1130"', html)
+        # 精簡／完整切換、宿舍、系館、揪人選單
+        self.assertIn('data-chat-mode="full"', html)
+        self.assertIn('data-message-key="dorm_掬月齋"', html)
+        self.assertIn('data-open-sheet="chat-sheet-dept"', html)
+        self.assertIn('id="chat-sheet-friends"', html)
+        # 完整版才有的句子會標 data-full-only；精簡版的不會
+        self.assertIn('data-message-key="common_yay" data-full-only', html)
+        self.assertNotIn('data-message-key="reply_yes" data-full-only', html)
 
         result = self.client.get("/api/notifications").get_json()
         self.assertEqual(result["unread"], 1)

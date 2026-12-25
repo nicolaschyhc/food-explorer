@@ -28,7 +28,7 @@
 - i18n.py：多國語言的翻譯（讀 translations/*.json、從 cookie lang 讀語言、t() 翻譯）；translations/en.json 是英文翻譯（中文原文 → 英文）
 - recommend.py：加權推薦裡不需要位置的部分（評價、預算符合度、模式權重），不含畫面
 - places_api.py：Google Places API 即時資訊
-- chat_service.py：好友對話（點選式訊息）的邏輯；訊息選項、表情列表在檔案上方，資料存 users.sqlite3 的 friend_messages，只保留 30 天
+- chat_service.py：好友對話（點選式訊息）的邏輯；訊息選項、表情列表在檔案上方，「??:?? 可以嗎？」用時間軸自選（代號 time_HHMM，設定是 TIME_ 開頭的常數），宿舍／系館選單（代號 dorm_名稱、dept_名稱，名單 DORMS、DEPT_BUILDINGS），每句標 COMPACT／FULL（選單可切換精簡／完整），LINK_MESSAGES 帶連結、ASK_MESSAGES 會讓對方回答（「要揪其他人嗎？」回答「要！」後可從自己的好友選人邀請，不用 username 搜尋），資料存 users.sqlite3 的 friend_messages，只保留 30 天
 - templates/：HTML 模板（base.html 共用外框，_map.html 共用地圖，_review_card.html 評論卡片，_chat_dialog.html 好友對話框，_crowd.html 人潮標籤與回報按鈕）
 - static/style.css：全站樣式
 - static/geo.js：定位與距離的共用工具（window.FoodGeo），base.html 每頁都會載入
