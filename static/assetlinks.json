@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "io.github.nicolaschyhc.nthueat",
+        "sha256_cert_fingerprints": ["FB:2F:05:9A:5E:CB:98:F0:6B:83:6A:8D:7A:29:BC:95:15:32:59:80:91:30:8E:F7:C4:30:E6:DD:CA:73:53:35"]
+      }
+    }]
