@@ -203,6 +203,21 @@ def offline():
     return render_template("offline.html", label=None)
 
 
+@app.route("/download")
+def download():
+    """下載頁：期末海報的 QR code 掃了會到這裡（網頁版、Android APK、iPhone 說明）。"""
+    return render_template("download.html")
+
+
+@app.route("/.well-known/assetlinks.json")
+def assetlinks():
+    """Android app（PWABuilder 打包的 APK）用來確認「這個網站和 app 是同一個團隊的」的驗證檔。
+    Android 規定一定要放在網站的 /.well-known/assetlinks.json，檔案本身放在 static/assetlinks.json。
+    檔案要等 PWABuilder 打包後才拿得到；還沒放進去時，send_from_directory 找不到檔案會自動回 404，
+    網站其他頁面不受影響。mimetype：告訴瀏覽器這是 JSON（Content-Type: application/json）。"""
+    return send_from_directory(app.static_folder, "assetlinks.json", mimetype="application/json")
+
+
 @app.route("/assets/<path:filename>")
 def assets(filename):
     return send_from_directory(ASSET_DIR, filename)

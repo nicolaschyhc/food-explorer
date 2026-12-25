@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{# 下載頁（/download）：期末海報的 QR code 掃了會到這裡。
+   由上到下：網頁版按鈕 → Android APK 下載 → iPhone 加入主畫面的說明 → GitHub 原始碼。
+   樣式都用 style.css 現有的 class（.card、.btn、.caption、.section-title），沒有另外寫 CSS。 #}
+
+{% block title %}{{ _('使用 NTHU EAT') }}｜NTHU EAT{% endblock %}
+{% block page_title %}{{ _('使用 NTHU EAT') }}{% endblock %}
+
+{% block content %}
+<section class="card">
+  <a class="btn primary wide" href="{{ url_for('info') }}">{{ _('直接用網頁版') }}</a>
+  {# releases/latest/download/檔名：GitHub 會自動指向「最新一版 release」裡的這個檔案，
+     之後發新版不用改這裡的網址（release 裡的檔名要一直叫 nthu-eat.apk） #}
+  <a class="btn wide" href="https://github.com/nicolaschyhc/food-explorer/releases/latest/download/nthu-eat.apk">{{ _('下載 Android APK') }}</a>
+  <p class="caption">{{ _('若在 LINE 裡打開無法下載，請點右上角改用 Chrome 開啟') }}</p>
+</section>
+
+<h2 class="section-title">iPhone</h2>
+<section class="card">
+  <p>{{ _('用 Safari 開啟網頁版 → 點分享 → 加入主畫面') }}</p>
+</section>
+
+{# rel="noopener"：在新分頁開外部網站時，對方網站拿不到我們這一頁（安全習慣） #}
+<p class="center">
+  <a href="https://github.com/nicolaschyhc/food-explorer" target="_blank" rel="noopener">{{ _('GitHub 原始碼') }}</a>
+</p>
+{% endblock %}

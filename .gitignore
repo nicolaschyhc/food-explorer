@@ -21,3 +21,7 @@ data/*.sqlite3-shm
 data/*.sqlite3-journal
 
 *.zip
+
+# Android APK 的簽章金鑰（PWABuilder 打包時產生）：外流的話別人可以冒用我們的 app 發新版，絕對不能 commit
+*.keystore
+signing-key-info.txt
