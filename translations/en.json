@@ -656,5 +656,11 @@
   "正確的應該是（{min}～{max} 字）": "What it should be ({min}–{max} characters)",
   "目前資料": "Current info",
   "請不要填這一格": "Leave this field empty",
-  "請選擇": "Please choose"
+  "請選擇": "Please choose",
+  "使用 NTHU EAT": "Get NTHU EAT",
+  "直接用網頁版": "Use the web version",
+  "下載 Android APK": "Download Android APK",
+  "若在 LINE 裡打開無法下載，請點右上角改用 Chrome 開啟": "Can't download inside LINE? Tap the menu in the top-right corner and open this page in Chrome.",
+  "用 Safari 開啟網頁版 → 點分享 → 加入主畫面": "Open the web version in Safari → tap Share → Add to Home Screen",
+  "GitHub 原始碼": "Source code on GitHub"
 }
