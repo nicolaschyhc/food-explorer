@@ -8,6 +8,7 @@
 
 訊息只保留最近 30 天（MESSAGE_KEEP_DAYS），讀取時會過濾、送出新訊息時順便刪掉太舊的。
 """
+import re
 import sqlite3
 from pathlib import Path
 
@@ -20,35 +21,114 @@ class ChatError(ValueError):
 
 # ------------------------------------------------------------------
 # 訊息選項（要增加、修改選項就改這裡）
-# 格式：[(分類名稱, [(代號, 顯示文字), ...]), ...]
+# 格式：[(分類名稱, [(代號, 顯示文字, 精簡或完整), ...]), ...]
+# - COMPACT：精簡版和完整版都看得到；FULL：只有完整版看得到（選單最上方可以切換）
+# - 代號用 @ 開頭的不是訊息，是「打開另一個選單」的按鈕（@time 選時間、@dorm 選宿舍、
+#   @dept 選系館、@shop 推薦一間店），按鈕前面的圖示在 PICKER_ICONS
 # ⚠️ 代號一旦用過就不要改名，不然舊訊息會查不到文字；文字可以隨時改
+# ⚠️ 代號不要用 time_、dorm_、dept_ 開頭，那是留給時間軸、宿舍、系館選單的
 # ------------------------------------------------------------------
+COMPACT = True
+FULL = False
+
 QUICK_MESSAGE_GROUPS = [
     ("邀約", [
-        ("invite_meal", "要一起吃飯嗎？"),
-        ("invite_what", "今天吃什麼？"),
+        ("invite_meal", "要一起吃飯嗎？", COMPACT),
+        ("invite_lunch", "要一起吃午餐嗎？", COMPACT),
+        ("invite_dinner", "要一起吃晚餐嗎？", COMPACT),
+        ("invite_free", "現在有空嗎？", COMPACT),
+        ("invite_what", "今天吃什麼？", COMPACT),
+        ("invite_delivery", "要不要訂外送？", FULL),
+        ("invite_late_night", "宵夜？", FULL),
+        ("ask_more", "要揪其他人嗎？", FULL),   # 對方會看到「要／不用」兩顆按鈕（見 ASK_MESSAGES）
     ]),
     ("回覆", [
-        ("reply_yes", "好啊！"),
-        ("reply_no", "今天不行"),
-        ("reply_later", "晚點再說"),
+        ("reply_yes", "好啊！", COMPACT),
+        ("reply_ok", "沒問題！", COMPACT),
+        ("reply_no", "今天不行", COMPACT),
+        ("reply_another_day", "改天吧", COMPACT),
+        ("reply_later", "晚點再說", COMPACT),
+        ("reply_in_class", "我在上課", FULL),
+    ]),
+    ("想吃", [
+        ("want_rice_noodle", "想吃飯還是麵？", COMPACT),
+        ("want_cheap", "想吃便宜一點的", COMPACT),
+        ("want_near", "不想走太遠", FULL),
+        ("go_wheel", "用轉盤決定吧！", FULL),   # 帶連結（見 LINK_MESSAGES）
+        ("go_vote", "去群組投票吧", FULL),      # 帶連結
     ]),
     ("時間", [
-        ("time_1130", "11:30 可以嗎？"),
-        ("time_1200", "12:00 可以嗎？"),
-        ("time_1230", "12:30 可以嗎？"),
-        ("time_1800", "18:00 可以嗎？"),
+        ("@time", "選時間…", COMPACT),
+        ("when_now", "現在走？", COMPACT),
+        ("when_after_class", "下課後", COMPACT),
+        ("when_free", "你什麼時候方便？", FULL),
+        ("when_later", "晚一點可以嗎？", FULL),
+        ("when_earlier", "早一點可以嗎？", FULL),
     ]),
     ("地點", [
-        ("place_gate", "清大正門見"),
-        ("place_dorm", "宿舍樓下見"),
+        ("place_gate", "清大正門見", COMPACT),
+        ("place_dorm", "宿舍樓下見", COMPACT),
+        ("place_shop", "直接店門口見", COMPACT),
+        ("place_library", "圖書館門口見", COMPACT),
+        ("place_nycu", "交大光復門口見", FULL),
+        ("@dorm", "選宿舍…", FULL),
+        ("@dept", "選系館…", FULL),
     ]),
-    ("其他", [
-        ("other_arrived", "我到了"),
-        ("other_coming", "快到了"),
-        ("other_thanks", "謝謝！"),
+    # 代號 other_... 是以前放在「其他」分類時取的名字；代號不能改，所以照舊
+    ("路上", [
+        ("way_leaving", "出發了", COMPACT),
+        ("other_coming", "快到了", COMPACT),
+        ("other_arrived", "我到了", COMPACT),
+        ("way_late_5", "我會晚 5 分鐘", COMPACT),
+        ("way_where", "你在哪？", FULL),
+        ("way_cant_find", "找不到你", FULL),
+        ("way_at_door", "我在門口", FULL),
+        ("way_queue", "我先幫你排隊", FULL),
+    ]),
+    ("結束", [
+        ("end_leaving", "我先走了", COMPACT),
+        ("end_next_time", "下次再約！", COMPACT),
+        ("other_thanks", "謝謝！", COMPACT),
+    ]),
+    ("取消|聊天選單", [
+        ("cancel_sorry", "抱歉臨時不行", COMPACT),
+        ("cancel_reschedule", "改時間好嗎？", COMPACT),
+    ]),
+    ("常用|聊天選單", [
+        ("common_oh_no", "喔不", FULL),
+        ("common_yay", "耶", FULL),
+        ("common_cheer", "加油", FULL),
+        ("common_omg", "天啊", FULL),
+        ("common_really", "真的", FULL),
+        ("common_too_late", "來不及了！", FULL),
+        ("common_sure", "確定？", FULL),
+        ("common_yes", "是", FULL),
+        ("common_not", "不是", FULL),
+    ]),
+    ("推薦|聊天選單", [
+        ("@shop", "推薦一間店…", COMPACT),
     ]),
 ]
+
+# 「打開另一個選單」按鈕前面的圖示
+PICKER_ICONS = {"time": "🕒", "dorm": "🏠", "dept": "🏫", "shop": "🍽️"}
+
+# 帶連結的訊息：代號 → (網址, 按鈕文字)。對方的泡泡裡會多一顆「打開轉盤 ›」之類的連結
+LINK_MESSAGES = {
+    "go_wheel": ("/dice", "打開轉盤"),
+    "go_vote": ("/rooms", "打開群組"),
+}
+
+# 會讓對方回答的問題：代號 → [(回答的代號, 回答文字), ...]
+# 對方的泡泡下方會出現回答按鈕；點了就送出那個回答（回答也是一般訊息）
+ASK_MESSAGES = {
+    "ask_more": [("ask_more_yes", "要！"), ("ask_more_no", "不用")],
+    "invite_group": [("join_yes", "我要去！"), ("join_no", "這次不行")],
+}
+# 「要揪其他人嗎？」→ 對方回答「要！」之後，問的人可以從自己的好友選人，送出 INVITE_GROUP_KEY 邀請他
+PICK_FRIEND_AFTER_KEY = "ask_more_yes"
+INVITE_GROUP_KEY = "invite_group"
+INVITE_GROUP_TEXT = "我們幾個要去吃飯，要一起來嗎？"   # 不在選單裡，只從「選好友」送出
 
 # 表情符號列表（跟上面的訊息選單分開顯示）
 EMOJI_MESSAGES = [
@@ -70,15 +150,56 @@ EMOJI_MESSAGES = [
 RECOMMEND_SHOP_KEY = "recommend_shop"
 RECOMMEND_SHOP_TEXT = "推薦你這間："
 
+# 「??:?? 可以嗎？」：使用者在時間軸上自己選時間
+# 代號的格式是 time_ 加四位數字（例如 time_1215 = 12:15），跟以前固定的 time_1130 等選項同一種寫法，
+# 所以舊訊息照樣看得懂，資料庫也不用加欄位。伺服器只接受「00～23 點、分鐘是 TIME_STEP_MINUTES 的倍數」
+TIME_KEY_PREFIX = "time_"
+TIME_TEXT = "{time} 可以嗎？"
+TIME_STEP_MINUTES = 5           # 時間軸一格幾分鐘
+TIME_PICKER_START = 6 * 60      # 時間軸從幾點開始（以「從 0 點起算的分鐘」表示：6 * 60 = 06:00）
+TIME_PICKER_END = 23 * 60       # 時間軸到幾點（23:00）
+# 新觀念：「正規表示式」是描述字串長相的寫法。這裡是 time_ 後面接「00～23」和「00～59」
+_TIME_KEY_PATTERN = re.compile(r"^time_([01]\d|2[0-3])([0-5]\d)$")
+
+# 宿舍、系館：代號是「前綴＋建築名稱」（例如 dorm_義齋），只接受下面清單裡有的名稱
+# 建築名稱不翻譯（英文介面也顯示中文名稱），句子才翻
+DORM_KEY_PREFIX = "dorm_"
+DORM_TEXT = "{place}樓下見"
+DORMS = [
+    "義齋", "誠齋", "新齋", "華齋", "明齋", "平齋", "善齋", "鴻齋", "清齋", "學齋",
+    "禮齋", "仁齋", "實齋", "信齋", "碩齋", "儒齋", "雅齋", "文齋", "靜齋", "慧齋",
+    "鳴鳳樓", "崇善樓", "迎曦軒", "樹德樓", "掬月齋",
+]
+DEPT_KEY_PREFIX = "dept_"
+DEPT_TEXT = "{place}門口見"
+# ⚠️ 系館名單是草稿，請組員確認名稱正確、補上缺的
+DEPT_BUILDINGS = [
+    "台達館", "資電館", "工程一館", "工程三館", "化工館", "材料科技館", "工科館",
+    "物理館", "化學館", "綜合一館", "綜合三館", "生科一館", "生科二館",
+    "人社院", "台積館", "教育館",
+]
+
 MESSAGE_KEEP_DAYS = 30        # 訊息保留天數
 MAX_MESSAGES_PER_LOAD = 50    # 打開對話框時最多載入幾則
 MIN_SECONDS_BETWEEN = 2       # 防洗版：同一人兩則訊息至少隔幾秒
 MAX_MESSAGES_PER_MINUTE = 20  # 防洗版：同一人一分鐘最多幾則
 
 # 把上面的清單整理成「代號 → (種類, 文字)」的字典（dict），查詢比較快
+# 種類：text 一般句子、emoji 表情、shop 推薦店家、link 帶連結、ask 會讓對方回答的問題
 _TEXT_BY_KEY = {}
 for _group_name, _options in QUICK_MESSAGE_GROUPS:
-    for _key, _text in _options:
+    for _key, _text, _compact in _options:
+        if _key.startswith("@"):
+            continue   # 打開選單的按鈕，不是訊息
+        if _key in LINK_MESSAGES:
+            _TEXT_BY_KEY[_key] = ("link", _text)
+        elif _key in ASK_MESSAGES:
+            _TEXT_BY_KEY[_key] = ("ask", _text)
+        else:
+            _TEXT_BY_KEY[_key] = ("text", _text)
+_TEXT_BY_KEY[INVITE_GROUP_KEY] = ("ask", INVITE_GROUP_TEXT)
+for _answers in ASK_MESSAGES.values():
+    for _key, _text in _answers:
         _TEXT_BY_KEY[_key] = ("text", _text)
 for _key, _emoji in EMOJI_MESSAGES:
     _TEXT_BY_KEY[_key] = ("emoji", _emoji)
@@ -129,8 +250,38 @@ def init_db(database_path):
         connection.close()
 
 
+def time_from_key(message_key):
+    """時間訊息的代號 → "HH:MM"（例如 time_1215 → "12:15"）；不是合法的時間代號就回傳 None。"""
+    match = _TIME_KEY_PATTERN.match(message_key or "")
+    if not match or int(match.group(2)) % TIME_STEP_MINUTES != 0:
+        return None
+    return f"{match.group(1)}:{match.group(2)}"
+
+
+def _fill_in(message_key):
+    """有「空格」的訊息（時間、宿舍、系館）→ (句子, 要填進去的值)；其他訊息回傳 None。
+
+    例如 time_1215 → ("{time} 可以嗎？", {"time": "12:15"})、dorm_義齋 → ("{place}樓下見", {"place": "義齋"})
+    """
+    key = message_key or ""
+    clock = time_from_key(key)
+    if clock:
+        return TIME_TEXT, {"time": clock}
+    if key.startswith(DORM_KEY_PREFIX) and key[len(DORM_KEY_PREFIX):] in DORMS:
+        return DORM_TEXT, {"place": key[len(DORM_KEY_PREFIX):]}
+    if key.startswith(DEPT_KEY_PREFIX) and key[len(DEPT_KEY_PREFIX):] in DEPT_BUILDINGS:
+        return DEPT_TEXT, {"place": key[len(DEPT_KEY_PREFIX):]}
+    return None
+
+
 def message_text(message_key):
-    """代號 → (種類, 文字)。種類是 text / emoji / shop；找不到的代號回傳 None。"""
+    """代號 → (種類, 文字)。種類是 text / emoji / shop / link / ask；找不到的代號回傳 None。
+
+    時間、宿舍、系館的文字有空格（例如 "{time} 可以嗎？"），由 _message_dict 填進去。
+    """
+    filled = _fill_in(message_key)
+    if filled:
+        return ("text", filled[0])
     return _TEXT_BY_KEY.get(message_key)
 
 
@@ -161,7 +312,8 @@ def _message_dict(row, user_id):
     if kind != "emoji":
         # 資料庫只存代號，這裡才把句子翻成「讀的人」選的語言：
         # 同一則訊息，英文使用者看到英文、中文使用者看到中文（表情符號不用翻）
-        text = t(text)
+        filled = _fill_in(row["message_key"]) if found else None
+        text = t(text, **filled[1]) if filled else t(text)
     message = {
         "id": row["id"],
         "mine": row["sender_id"] == user_id,   # 是不是我傳的（畫面上靠右）
@@ -169,9 +321,20 @@ def _message_dict(row, user_id):
         "text": text,
         "created_at": row["created_at"],
     }
+    if found:
+        # 代號也給瀏覽器：chat.js 要知道「這是不是某個問題的回答」（只有代號，沒有個人資料）
+        message["key"] = row["message_key"]
     if kind == "shop":
         message["shop_id"] = row["shop_id"]
         message["shop_name"] = row["shop_name"] or t("（店家資料已移除）")
+    if kind == "link":
+        url, label = LINK_MESSAGES[row["message_key"]]
+        message["link_url"] = url
+        message["link_text"] = t(label)
+    if kind == "ask":
+        message["answers"] = [
+            {"key": key, "text": t(text)} for key, text in ASK_MESSAGES[row["message_key"]]
+        ]
     return message
 
 

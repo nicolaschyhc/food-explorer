@@ -789,6 +789,22 @@ def friends():
         chat_groups=chat_service.QUICK_MESSAGE_GROUPS,
         chat_emojis=chat_service.EMOJI_MESSAGES,
         recommend_shop_key=chat_service.RECOMMEND_SHOP_KEY,
+        chat_picker_icons=chat_service.PICKER_ICONS,
+        # 宿舍、系館選單（按鈕送出的代號是「前綴＋名稱」，例如 dorm_義齋）
+        chat_places=[
+            ("dorm", chat_service.DORM_KEY_PREFIX, chat_service.DORMS),
+            ("dept", chat_service.DEPT_KEY_PREFIX, chat_service.DEPT_BUILDINGS),
+        ],
+        # 「要揪其他人嗎？」：收到這個回答後可以選好友，送出邀請的代號
+        chat_pick_friend_key=chat_service.PICK_FRIEND_AFTER_KEY,
+        chat_invite_key=chat_service.INVITE_GROUP_KEY,
+        # 「??:?? 可以嗎？」的時間軸設定（chat.js 依這些數字畫時間軸、組出代號）
+        chat_time=dict(
+            prefix=chat_service.TIME_KEY_PREFIX,
+            start=chat_service.TIME_PICKER_START,
+            end=chat_service.TIME_PICKER_END,
+            step=chat_service.TIME_STEP_MINUTES,
+        ),
     ))
     response.headers["Cache-Control"] = "no-store"
     return response

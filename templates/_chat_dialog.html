@@ -1,12 +1,16 @@
 {# 好友對話框（好友列表頁用）。程式在 static/chat.js。
    使用者不能打字，只能點下方「上拉選單」裡的選項送出：
    - 💬 訊息：分類好的句子（選項清單在 chat_service.py 的 QUICK_MESSAGE_GROUPS）
+   - 🕒 選時間：「??:?? 可以嗎？」用時間軸自己選時間（設定在 chat_service.py 的 TIME_...）
+   - 🏠 選宿舍、🏫 選系館：點一棟就送出「○○樓下見」「○○門口見」（名單在 chat_service.py 的 DORMS、DEPT_BUILDINGS）
+   - 精簡／完整：訊息選單最上方切換；完整版才有標成 FULL 的句子
+   - 要揪其他人嗎？：對方回答「要！」之後，可以從自己的好友選人送出邀請
    - 😊 表情：表情符號列表（EMOJI_MESSAGES），跟訊息選單分開
    - 🍽️ 推薦一間店：搜尋店名、選一間送出
    新觀念：<dialog> 是瀏覽器內建的「對話框」元素，JS 呼叫 showModal() 就會蓋在頁面上方打開。
 #}
 {% from "_icons.html" import icon %}
-<dialog class="chat-dialog" data-chat-dialog aria-labelledby="chat-title">
+<dialog class="chat-dialog" data-chat-dialog aria-labelledby="chat-title" data-pick-friend-key="{{ chat_pick_friend_key }}">
   {# 介面改版：頁首是「‹ 返回」＋好友名稱（‹ 就是原本的關閉按鈕，data-chat-close 不變） #}
   <div class="chat-head">
     <button class="header-back" type="button" data-chat-close aria-label="{{ _('關閉對話框') }}">{{ icon("chevron-left", 24) }}</button>
@@ -22,23 +26,53 @@
   <p class="chat-error" data-chat-error role="alert" hidden></p>
 
   {# 上拉選單：一次只打開一個。按鈕的 aria-controls 指向要打開的那一塊 #}
-  <div class="chat-sheet" id="chat-sheet-messages" data-chat-sheet>
+  {# data-mode：compact（精簡）時，有 data-full-only 的句子和分類會藏起來（style.css）；chat.js 負責切換、記住選擇 #}
+  <div class="chat-sheet" id="chat-sheet-messages" data-chat-sheet data-mode="compact">
+    <div class="chat-mode" role="group" aria-label="{{ _('訊息選單') }}">
+      <button type="button" data-chat-mode="compact" aria-pressed="true">{{ _("精簡") }}</button>
+      <button type="button" data-chat-mode="full" aria-pressed="false">{{ _("完整") }}</button>
+    </div>
     {% for group_name, options in chat_groups %}
-      <div class="chat-group">
+      {# 這一類有沒有精簡版的句子？都沒有的話，整類只在完整版出現。
+         新觀念：namespace 讓 for 迴圈裡改的值，迴圈結束後還留著 #}
+      {% set ns = namespace(compact=false) %}
+      {% for option in options %}{% if option[2] %}{% set ns.compact = true %}{% endif %}{% endfor %}
+      <div class="chat-group"{% if not ns.compact %} data-full-only{% endif %}>
         <span class="chat-group-name">{{ _(group_name) }}</span>
         <div class="chat-options">
-          {% for key, text in options %}
-            <button class="chat-option" type="button" data-message-key="{{ key }}">{{ _(text) }}</button>
+          {% for key, text, compact in options %}
+            {% if key.startswith("@") %}
+              {# @ 開頭：打開另一個選單（時間軸、宿舍、系館、推薦店家） #}
+              <button class="chat-option" type="button" data-open-sheet="chat-sheet-{{ key[1:] }}"{% if not compact %} data-full-only{% endif %}>{{ chat_picker_icons[key[1:]] }} {{ _(text) }}</button>
+            {% else %}
+              <button class="chat-option" type="button" data-message-key="{{ key }}"{% if not compact %} data-full-only{% endif %}>{{ _(text) }}</button>
+            {% endif %}
           {% endfor %}
         </div>
       </div>
     {% endfor %}
-    <div class="chat-group">
-      <span class="chat-group-name">{{ _("推薦|聊天選單") }}</span>
-      <div class="chat-options">
-        <button class="chat-option" type="button" data-open-sheet="chat-sheet-shop">🍽️ {{ _("推薦一間店…") }}</button>
+  </div>
+
+  {# 宿舍、系館：建築名稱不翻譯；點一下就送出（代號例如 dorm_義齋，伺服器會再核對名單） #}
+  {% for kind, prefix, names in chat_places %}
+    <div class="chat-sheet" id="chat-sheet-{{ kind }}" data-chat-sheet>
+      <p class="chat-sheet-title">{{ _("選一棟宿舍（送出「○○樓下見」）") if kind == "dorm" else _("選一棟系館（送出「○○門口見」）") }}</p>
+      <div class="chat-place-list">
+        {% for name in names %}
+          <button class="chat-option" type="button" data-message-key="{{ prefix }}{{ name }}">{{ name }}</button>
+        {% endfor %}
       </div>
     </div>
+  {% endfor %}
+
+  {# 揪人：從我的好友（好友列表頁上的那些人）選一位，送出「我們幾個要去吃飯，要一起來嗎？」 #}
+  <div class="chat-sheet" id="chat-sheet-friends" data-chat-sheet data-invite-key="{{ chat_invite_key }}">
+    <p class="chat-sheet-title">{{ _("要揪誰？") }}</p>
+    <label class="sr-only" for="chat-friend-search">{{ _("搜尋好友名稱") }}</label>
+    <input id="chat-friend-search" class="chat-shop-search" type="search"
+           placeholder="{{ _('搜尋好友名稱') }}" autocomplete="off" data-chat-friend-search>
+    <div class="chat-shop-list" data-chat-friend-list></div>
+    <p class="chat-hint" data-chat-friend-status aria-live="polite" hidden></p>
   </div>
 
   <div class="chat-sheet" id="chat-sheet-emoji" data-chat-sheet>
@@ -56,6 +90,30 @@
     <div class="chat-shop-list" data-chat-shop-list>
       <p class="chat-hint">{{ _("載入中…") }}</p>
     </div>
+  </div>
+
+  {# 時間軸：拖拉（或按 − ＋）選時間，上面即時顯示整句，按「送出」才傳出去。
+     數字（從 0 點起算的分鐘）來自 chat_service.py 的 TIME_PICKER_START / END / TIME_STEP_MINUTES #}
+  <div class="chat-sheet" id="chat-sheet-time" data-chat-sheet
+       data-time-prefix="{{ chat_time.prefix }}" data-time-start="{{ chat_time.start }}"
+       data-time-end="{{ chat_time.end }}" data-time-step="{{ chat_time.step }}">
+    <p class="chat-time-preview" data-chat-time-preview aria-live="polite"></p>
+    <div class="chat-time-axis">
+      <button class="chat-time-nudge" type="button" data-time-nudge="-{{ chat_time.step }}"
+              aria-label="{{ _('早 {n} 分鐘', n=chat_time.step) }}">−</button>
+      <label class="sr-only" for="chat-time-range">{{ _("選時間") }}</label>
+      <input id="chat-time-range" class="chat-time-range" type="range" data-chat-time-range
+             min="{{ chat_time.start }}" max="{{ chat_time.end }}" step="{{ chat_time.step }}">
+      <button class="chat-time-nudge" type="button" data-time-nudge="{{ chat_time.step }}"
+              aria-label="{{ _('晚 {n} 分鐘', n=chat_time.step) }}">＋</button>
+    </div>
+    {# 刻度：每 3 小時一個，位置照比例算（left 是百分比） #}
+    <div class="chat-time-ticks" aria-hidden="true">
+      {% for minute in range(chat_time.start, chat_time.end + 1, 180) %}
+        <span style="left: {{ (minute - chat_time.start) / (chat_time.end - chat_time.start) * 100 }}%">{{ "%02d:00" % (minute // 60) }}</span>
+      {% endfor %}
+    </div>
+    <button class="chat-time-send" type="button" data-chat-time-send>{{ _("送出|聊天時間") }}</button>
   </div>
 
   <div class="chat-bar">
