@@ -94,7 +94,9 @@
         unread: true,
       }));
       const rooms = (result.notifications || []).map((item) => ({
-        href: `/rooms/${encodeURIComponent(item.room_id)}`,
+        // 投票的通知加上 #poll-代號，點了直接捲到那個投票（一個群組可以同時有好幾個投票）
+        href: `/rooms/${encodeURIComponent(item.room_id)}`
+          + (item.poll_id ? `#poll-${encodeURIComponent(item.poll_id)}` : ""),
         kind: item.type,
         title: item.message,
         time: item.created_at,

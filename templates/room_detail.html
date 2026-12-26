@@ -24,11 +24,15 @@
     </div>
   </div>
 
-  {% if room.host_id == current_user.id %}
-    <div class="room-host-actions">
-      <a class="btn wheel" href="{{ url_for('create_room_poll', room_id=room.id) }}">{{ icon("vote") }}&nbsp;{{ _("發起投票") }}</a>
+  {# 「發起投票」所有成員都看得到；「邀請好友」只有房主 #}
+  <div class="room-host-actions">
+    <a class="btn wheel" href="{{ url_for('create_room_poll', room_id=room.id) }}">{{ icon("vote") }}&nbsp;{{ _("發起投票") }}</a>
+    {% if room.host_id == current_user.id %}
       <button class="btn room-secondary" type="button" data-open-invite>{{ icon("user-plus") }}&nbsp;{{ _("邀請好友") }}</button>
-    </div>
+    {% endif %}
+  </div>
+
+  {% if room.host_id == current_user.id %}
 
     <dialog class="room-dialog" data-invite-dialog>
       <form method="post" action="{{ url_for('room_detail', room_id=room.id) }}">
@@ -57,7 +61,10 @@
 
   <div class="room-polls">
     {% for poll in polls %}
-      <article class="card poll-card">
+      {# 發起人和房主才能終止投票、指定勝出店家 #}
+      {% set can_manage = current_user.id in (room.host_id, poll.created_by) %}
+      {# id="poll-代號"：通知的連結（/rooms/1#poll-5）會直接捲到這張卡片 #}
+      <article class="card poll-card" id="poll-{{ poll.id }}">
         {# 卡片最上面：桃紅「投票」小標＋狀態膠囊 #}
         <div class="poll-head">
           <span class="poll-kicker">{{ icon("vote", 18) }} {{ _("投票") }}</span>
@@ -66,7 +73,7 @@
           </span>
         </div>
         <h2 class="poll-title">{{ poll.title }}</h2>
-        <p class="poll-meta">{% if poll.meal_time %}{{ _("用餐 {time}", time=poll.meal_time) }} · {% endif %}{{ _("已投票 {n}/{total} 人", n=poll.voted_count, total=members|length) }}</p>
+        <p class="poll-meta">{% if poll.creator_name %}{{ _("由 {name} 發起", name=poll.creator_name) }} · {% endif %}{% if poll.meal_time %}{{ _("用餐 {time}", time=poll.meal_time) }} · {% endif %}{{ _("已投票 {n}/{total} 人", n=poll.voted_count, total=members|length) }}</p>
         {% if poll.note %}<p class="poll-note">{{ poll.note }}</p>{% endif %}
 
         {% if poll.status == "closed" %}
@@ -82,7 +89,7 @@
           {% else %}
             <div class="poll-winner no-consensus">{{ _("本次沒有共識") }}</div>
           {% endif %}
-          {% if room.host_id == current_user.id %}
+          {% if can_manage %}
             <details class="poll-tie">
               <summary>{{ _('指定並列勝出店家') }}</summary>
               <form method="post" action="{{ url_for('set_room_poll_tie', room_id=room.id, poll_id=poll.id) }}">
@@ -128,7 +135,7 @@
           {% endfor %}
         </div>
 
-        {% if poll.status == "active" and room.host_id == current_user.id %}
+        {% if poll.status == "active" and can_manage %}
           <form method="post" action="{{ url_for('close_room_poll', room_id=room.id, poll_id=poll.id) }}"
                 data-confirm-close>
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -138,7 +145,7 @@
       </article>
     {% else %}
       <div class="room-empty">
-        <p>{{ _("還沒有投票。") }}{{ _("主辦人可以建立第一個投票。") if room.host_id == current_user.id else _("等待主辦人建立投票。") }}</p>
+        <p>{{ _("還沒有投票。") }}{{ _("房間成員都可以發起投票。") }}</p>
       </div>
     {% endfor %}
   </div>

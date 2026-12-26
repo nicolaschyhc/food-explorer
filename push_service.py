@@ -315,31 +315,40 @@ ROOM_EVENTS = {
     # 種類: (通知句子, 點了要打開的網址)；{room_id} 會換成群組代號
     "room_invite": ("{room} 收到一則房間邀請", "/rooms"),   # 在群組列表接受或婉拒邀請
     "poll_started": ("{room} 開啟了一個投票 {title}", "/rooms/{room_id}"),
-    "poll_closed": ("{room} 的投票已結束", "/rooms/{room_id}"),
+    "poll_closed": ("{room} 的投票 {title} 已結束", "/rooms/{room_id}"),
 }
 
 
-def build_room_payload(kind, room_id, room_name, poll_title, lang):
-    """組出群組通知的推播內容（JSON 文字）。群組名稱、投票標題是使用者取的，不翻譯。"""
+def build_room_payload(kind, room_id, room_name, poll_title, lang, poll_id=None):
+    """組出群組通知的推播內容（JSON 文字）。群組名稱、投票標題是使用者取的，不翻譯。
+
+    poll_id：投票的通知要給，一個群組可以同時有好幾個投票，
+    有了它，每個投票的通知才不會互相蓋掉，點開也會直接跳到那個投票（網址的 #poll-代號）。
+    """
     sentence, url = ROOM_EVENTS[kind]
+    url = url.format(room_id=room_id)
+    tag = f"{kind}-{room_id}"
+    if poll_id is not None:
+        url += f"#poll-{poll_id}"
+        tag += f"-{poll_id}"
     return json.dumps({
         "title": "NTHU EAT",
         "body": i18n.translate(sentence, lang, room=room_name, title=poll_title or ""),
-        "url": url.format(room_id=room_id),
-        # 同一個群組的同一種通知疊成一則
-        "tag": f"{kind}-{room_id}",
+        "url": url,
+        # 同一個群組、同一個投票的同一種通知疊成一則
+        "tag": tag,
     }, ensure_ascii=False)
 
 
 def notify_room_event(database_path, kind, room_id, user_ids, room_name, poll_title,
-                      vapid_private_key, vapid_subject, actor_id=None):
+                      vapid_private_key, vapid_subject, actor_id=None, poll_id=None):
     """群組事件發生後呼叫：推播給 user_ids 裡的人，但不推給做這件事的人（actor_id）。
 
-    例：主辦人發起投票，其他成員收到「（群組） 開啟了一個投票 （標題）」，主辦人自己不會收到。
+    例：成員發起投票，其他成員收到「（群組） 開啟了一個投票 （標題）」，發起的人自己不會收到。
     """
     targets = [user_id for user_id in user_ids if user_id != actor_id]
     return _send_to_users(
         database_path, targets,
-        lambda lang: build_room_payload(kind, room_id, room_name, poll_title, lang),
+        lambda lang: build_room_payload(kind, room_id, room_name, poll_title, lang, poll_id),
         vapid_private_key, vapid_subject,
     )
