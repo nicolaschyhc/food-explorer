@@ -10,6 +10,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+import pandas as pd
+
 import app as food_app
 import auth_service
 import chat_service
@@ -145,7 +147,9 @@ class NotifyTests(PushTestBase):
         fake_send.assert_not_called()
 
 
-class PushRouteTests(PushTestBase):
+class PushRouteBase(PushTestBase):
+    """路由測試共用的準備（換成暫存資料庫、假金鑰、登入）；這個類別本身沒有測試。"""
+
     def setUp(self):
         super().setUp()
         self.patches = [
@@ -173,6 +177,8 @@ class PushRouteTests(PushTestBase):
         with self.client.session_transaction() as browser_session:
             return browser_session["_csrf_token"]
 
+
+class PushRouteTests(PushRouteBase):
     def test_requires_login_and_csrf(self):
         data = {"endpoint": FCM, "p256dh": KEY, "auth": AUTH}
         self.assertEqual(self.client.post("/api/push/subscribe", data=data).status_code, 401)
@@ -209,6 +215,85 @@ class PushRouteTests(PushTestBase):
             self._login(self.bob)
             page = self.client.get("/profile").get_data(as_text=True)
         self.assertNotIn("data-push-setting", page)
+
+
+
+class RoomPayloadTests(unittest.TestCase):
+    def test_room_payloads_use_language_and_room_urls(self):
+        invite = json.loads(push_service.build_room_payload("room_invite", 5, "週三午餐", None, "zh-Hant"))
+        self.assertEqual(invite["body"], "週三午餐 收到一則房間邀請")
+        self.assertEqual(invite["url"], "/rooms")
+        started = json.loads(push_service.build_room_payload("poll_started", 5, "週三午餐", "吃什麼", "en"))
+        self.assertEqual(started["body"], "週三午餐 started a poll: 吃什麼")   # 群組名、標題不翻譯
+        self.assertEqual(started["url"], "/rooms/5")
+        closed = json.loads(push_service.build_room_payload("poll_closed", 5, "週三午餐", "吃什麼", "zh-Hant"))
+        self.assertEqual(closed["body"], "週三午餐 的投票已結束")
+        self.assertNotEqual(started["tag"], closed["tag"])
+
+
+class RoomPushRouteTests(PushRouteBase):
+    """群組事件：邀請只推給被邀請的人；發起、結束投票推給成員，但不推給做這件事的主辦人。"""
+
+    def setUp(self):
+        super().setUp()
+        shops = pd.DataFrame([{"shop_id": 1, "name": "水木小吃部"}, {"shop_id": 2, "name": "風雲樓"}])
+        self.shops_patch = patch("app.load_restaurants", return_value=shops)
+        self.shops_patch.start()
+        # alice 是主辦人，bob 已經加入群組；兩個人都開了通知
+        self.room_id = room_service.create_room(self.db, self.alice["id"], "週三午餐")
+        invite_id = room_service.invite_friend(self.db, self.room_id, self.alice["id"], self.bob["friend_code"])
+        room_service.respond_room_invite(self.db, invite_id, self.bob["id"], True)
+        push_service.save_subscription(self.db, self.alice["id"], FCM + "alice", KEY, AUTH, "zh-Hant")
+        push_service.save_subscription(self.db, self.bob["id"], FCM + "bob", KEY, AUTH, "en")
+
+    def tearDown(self):
+        self.shops_patch.stop()
+        super().tearDown()
+
+    def _pushed(self, fake_send):
+        """回傳 [(收到的裝置網址, 通知內容), ...]"""
+        return [(call[0][0]["endpoint"], json.loads(call[0][1])) for call in fake_send.call_args_list]
+
+    def test_invite_pushes_only_the_invitee(self):
+        carol = auth_service.register_user(self.db, "carol", "小卡", "safePass123")
+        auth_service.send_friend_request(self.db, self.alice["id"], carol["friend_code"])
+        request_id = auth_service.get_friend_requests(self.db, carol["id"])[0]["id"]
+        auth_service.respond_to_friend_request(self.db, request_id, carol["id"], True)
+        push_service.save_subscription(self.db, carol["id"], FCM + "carol", KEY, AUTH, "zh-Hant")
+        token = self._login(self.alice)
+        with patch("push_service._send_one", return_value=True) as fake_send:
+            self.client.post(f"/rooms/{self.room_id}",
+                             data={"csrf_token": token, "action": "invite", "friend_code": carol["friend_code"]})
+        pushed = self._pushed(fake_send)
+        self.assertEqual([endpoint for endpoint, _ in pushed], [FCM + "carol"])
+        self.assertEqual(pushed[0][1]["body"], "週三午餐 收到一則房間邀請")
+
+    def test_failed_invite_does_not_push(self):
+        token = self._login(self.alice)
+        with patch("push_service._send_one", return_value=True) as fake_send:
+            # bob 已經是成員，邀請會失敗
+            self.client.post(f"/rooms/{self.room_id}",
+                             data={"csrf_token": token, "action": "invite", "friend_code": self.bob["friend_code"]})
+        fake_send.assert_not_called()
+
+    def test_poll_start_and_close_push_members_except_host(self):
+        token = self._login(self.alice)
+        with patch("push_service._send_one", return_value=True) as fake_send:
+            response = self.client.post(f"/rooms/{self.room_id}/poll/create", data={
+                "csrf_token": token, "title": "吃什麼", "meal_time": "12:00", "note": "",
+                "store_id": ["1", "2"]})
+        self.assertEqual(response.status_code, 302)
+        pushed = self._pushed(fake_send)
+        self.assertEqual([endpoint for endpoint, _ in pushed], [FCM + "bob"])   # 主辦人 alice 不會收到
+        self.assertEqual(pushed[0][1]["body"], "週三午餐 started a poll: 吃什麼")   # bob 用英文
+        self.assertEqual(pushed[0][1]["url"], f"/rooms/{self.room_id}")
+
+        poll_id = room_service.get_room_polls(self.db, self.room_id, self.alice["id"])[0]["id"]
+        with patch("push_service._send_one", return_value=True) as fake_send:
+            self.client.post(f"/rooms/{self.room_id}/poll/{poll_id}/close", data={"csrf_token": token})
+        pushed = self._pushed(fake_send)
+        self.assertEqual([endpoint for endpoint, _ in pushed], [FCM + "bob"])
+        self.assertEqual(pushed[0][1]["body"], "The poll in 週三午餐 has ended")
 
 
 if __name__ == "__main__":

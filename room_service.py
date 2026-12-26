@@ -604,6 +604,32 @@ def get_notifications(database_path, user_id, limit=50):
         connection.close()
 
 
+def push_info(database_path, room_id, poll_id=None):
+    """推播通知要用的資料：群組名稱、成員 id 清單、投票標題（沒給 poll_id 就是 None）。
+
+    push_service.py 用它決定「推給誰、通知寫什麼」。群組不存在時回傳 None。
+    """
+    connection = _connect(database_path)
+    try:
+        room = _room(connection, room_id)
+        if room is None:
+            return None
+        member_ids = [
+            row["user_id"] for row in connection.execute(
+                "SELECT user_id FROM room_members WHERE room_id = ?", (room_id,)
+            ).fetchall()
+        ]
+        poll_title = None
+        if poll_id is not None:
+            poll = connection.execute(
+                "SELECT title FROM polls WHERE id = ? AND room_id = ?", (poll_id, room_id)
+            ).fetchone()
+            poll_title = poll["title"] if poll else None
+        return {"name": room["name"], "member_ids": member_ids, "poll_title": poll_title}
+    finally:
+        connection.close()
+
+
 def notification_text(item):
     """把一筆通知組成要顯示的句子（翻成使用者選的語言）。
 
