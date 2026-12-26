@@ -2,19 +2,17 @@
 
 {% block title %}{{ _('群組聊天') }}｜NTHU EAT{% endblock %}
 {% from "_icons.html" import icon %}
-{% from "_notifications.html" import notification_bell, notification_panel %}
 {% block page_title %}{{ _('聊天') }}{% endblock %}
 {% block header_actions %}
   {% if current_user %}
     <a class="icon-btn room-friend-link" href="{{ url_for('friends', tab='add') }}" aria-label="{{ _('新增好友') }}">{{ icon("user-plus") }}</a>
-    {{ notification_bell() }}
   {% endif %}
 {% endblock %}
 
 {% block content %}
 {#
   群組聊天（介面改版 10）：現在的「房間」。最上面的切換跟聊天頁（friends.html）一樣，
-  房間邀請、房間列表、建立房間的對話框都沿用原本的功能（rooms.js 照常使用）；鈴鐺和通知列表在 _notifications.html。
+  房間邀請、房間列表、建立房間的對話框都沿用原本的功能（rooms.js 照常使用）；鈴鐺和通知列表在 _notifications.html，由 base.html 統一放進每一頁。
 #}
 {% if unauthenticated %}
   {# 07 未登入：跟聊天頁同一張卡片 #}
@@ -90,7 +88,6 @@
     </form>
   </dialog>
 
-  {{ notification_panel() }}
   <script defer src="{{ url_for('static', filename='rooms.js') }}"></script>
 {% endif %}
 {% endblock %}
