@@ -88,6 +88,7 @@ def init_db(database_path):
             """
         )
         _add_poll_creator_column(connection)
+        _add_option_adder_column(connection)
         connection.commit()
     finally:
         connection.close()
@@ -115,6 +116,22 @@ def _add_poll_creator_column(connection):
         "UPDATE polls SET created_by = "
         "(SELECT host_id FROM rooms WHERE rooms.id = polls.room_id) "
         "WHERE created_by IS NULL"
+    )
+
+
+def _add_option_adder_column(connection):
+    """幫 poll_options 加上 added_by（投票開始後「新增選項」的人的 user id）欄位。
+
+    發起投票時就選好的店，added_by 留空（NULL）；只有投票進行中才加進來的店會填。
+    所以「added_by 有沒有值」就代表「是不是後來加的」，舊資料不用補。
+    跟 _add_poll_creator_column 一樣：沒有這個欄位才加，重複執行也安全。
+    """
+    columns = [row["name"] for row in connection.execute("PRAGMA table_info(poll_options)")]
+    if "added_by" in columns:
+        return
+    connection.execute(
+        "ALTER TABLE poll_options ADD COLUMN added_by INTEGER "
+        "REFERENCES users(id) ON DELETE SET NULL"
     )
 
 
@@ -443,8 +460,11 @@ def get_room_polls(database_path, room_id, user_id):
         result = []
         for poll_row in polls:
             poll = dict(poll_row)
+            # LEFT JOIN users：後來新增的選項，順便查出是誰加的（發起時選的店 added_by 是空的）
             options = connection.execute(
-                "SELECT * FROM poll_options WHERE poll_id = ? ORDER BY id",
+                "SELECT o.*, u.display_name AS added_by_name "
+                "FROM poll_options AS o LEFT JOIN users AS u ON u.id = o.added_by "
+                "WHERE o.poll_id = ? ORDER BY o.id",
                 (poll["id"],),
             ).fetchall()
             option_result = []
@@ -470,6 +490,7 @@ def get_room_polls(database_path, room_id, user_id):
                     "approve": approved,
                     "reject": rejected,
                     "my_choice": my_vote["choice"] if my_vote else None,
+                    "added_by_name": option["added_by_name"],   # None＝發起時就選好的
                 })
             voted_users = connection.execute(
                 "SELECT COUNT(DISTINCT v.user_id) AS n "
@@ -516,6 +537,67 @@ def cast_vote(database_path, room_id, poll_id, option_id, user_id, choice):
             (option_id, user_id, choice),
         )
         connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
+    finally:
+        connection.close()
+
+
+MAX_POLL_OPTIONS = 10   # 一個投票最多幾間候選店家（發起時、之後新增都算在內）
+
+
+def add_poll_options(database_path, room_id, poll_id, user_id, store_ids):
+    """投票進行中，房間成員可以再加候選店家。回傳實際新增了幾間。
+
+    - 已經在投票裡的店會略過（不重複加）；全部都重複時回報錯誤
+    - 加完不能超過 MAX_POLL_OPTIONS 間
+    - 新選項從 0 票開始，原本選項的票不受影響（票是記在各自的選項上）
+    - 不送通知（使用者決定：打開群組就會看到）
+    """
+    # 整理成不重複的整數清單（亂填的值直接略過）
+    new_ids = []
+    for value in store_ids:
+        try:
+            store_id = int(value)
+        except (TypeError, ValueError):
+            continue
+        if store_id not in new_ids:
+            new_ids.append(store_id)
+    if not new_ids:
+        raise RoomError(t("請選擇要新增的店家。"))
+    connection = _connect(database_path)
+    try:
+        # BEGIN IMMEDIATE：先鎖住資料庫，避免兩個人同時加、一起超過 10 間
+        connection.execute("BEGIN IMMEDIATE")
+        if not _is_member(connection, room_id, user_id):
+            raise RoomError(t("你不是這個房間的成員。"))
+        poll = connection.execute(
+            "SELECT * FROM polls WHERE id = ? AND room_id = ?",
+            (poll_id, room_id),
+        ).fetchone()
+        if poll is None:
+            raise RoomError(t("找不到這個投票。"))
+        if poll["status"] != "active":
+            raise RoomError(t("投票已結束，不能再新增選項。"))
+        existing = {
+            row["store_id"] for row in connection.execute(
+                "SELECT store_id FROM poll_options WHERE poll_id = ?", (poll_id,)
+            ).fetchall()
+        }
+        new_ids = [store_id for store_id in new_ids if store_id not in existing]
+        if not new_ids:
+            raise RoomError(t("這些店家已經在投票裡了。"))
+        remaining = MAX_POLL_OPTIONS - len(existing)
+        if len(new_ids) > remaining:
+            raise RoomError(t("候選店家最多 10 間，這個投票還能再加 {n} 間。", n=max(remaining, 0)))
+        for store_id in new_ids:
+            connection.execute(
+                "INSERT INTO poll_options (poll_id, store_id, added_by) VALUES (?, ?, ?)",
+                (poll_id, store_id, user_id),
+            )
+        connection.commit()
+        return len(new_ids)
     except Exception:
         connection.rollback()
         raise

@@ -115,6 +115,8 @@
               {% else %}
                 <strong>{{ _('店家 ID：{id}', id=option.store_id) }}</strong>
               {% endif %}
+              {# 投票開始後才加進來的店，標出是誰加的（發起時選的店不標） #}
+              {% if option.added_by_name %}<p class="caption">{{ _("{name} 新增", name=option.added_by_name) }}</p>{% endif %}
               <div class="poll-counts">
                 <span class="approve-count">{{ _("附議 {n}", n=option.approve) }}</span>
                 <span class="reject-count">{{ _("拒絕 {n}", n=option.reject) }}</span>
@@ -134,6 +136,31 @@
             </article>
           {% endfor %}
         </div>
+
+        {# 新增選項：投票進行中、還沒滿 10 間時，所有成員都能加。
+           店家清單在展開時才由 rooms.js 載入（data-add-options），房間頁才不會一開始就載入一大堆店 #}
+        {% set remaining = 10 - poll.options|length %}
+        {% if poll.status == "active" and remaining > 0 %}
+          <details class="poll-tie" data-add-options
+                   data-search-url="{{ url_for('create_room_poll', room_id=room.id) }}"
+                   data-remaining="{{ remaining }}"
+                   data-existing="{{ poll.options|map(attribute='store_id')|join(',') }}">
+            <summary>{{ _("＋ 新增選項") }}</summary>
+            <form method="post" action="{{ url_for('add_room_poll_options', room_id=room.id, poll_id=poll.id) }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <p class="caption">{{ _("還能再加 {n} 間。", n=remaining) }}</p>
+              <div class="poll-shop-search">
+                <label class="sr-only" for="add-query-{{ poll.id }}">{{ _("搜尋現有店家") }}</label>
+                <input id="add-query-{{ poll.id }}" class="search" type="search" placeholder="{{ _('搜尋店家') }}" data-add-query>
+                <button class="btn" type="button" data-add-search>{{ _("搜尋") }}</button>
+              </div>
+              <div class="poll-shop-options" data-add-list>
+                <p class="caption">{{ _("載入中…") }}</p>
+              </div>
+              <button class="btn room-secondary" type="submit">{{ _("新增") }}</button>
+            </form>
+          </details>
+        {% endif %}
 
         {% if poll.status == "active" and can_manage %}
           <form method="post" action="{{ url_for('close_room_poll', room_id=room.id, poll_id=poll.id) }}"

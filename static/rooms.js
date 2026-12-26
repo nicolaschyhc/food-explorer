@@ -135,4 +135,85 @@ document.querySelectorAll("[data-vote-url]").forEach((button) => {
   });
 })();
 
+// 房間頁：投票進行中的「＋ 新增選項」。
+// 展開時才載入店家清單（跟發起投票頁一樣，從「發起投票頁 ?q=關鍵字」的 HTML 取出店家清單），
+// 已經在這個投票裡的店不顯示；勾選數量不能超過剩下的名額（伺服器也會再檢查一次）。
+document.querySelectorAll("[data-add-options]").forEach((details) => {
+  const list = details.querySelector("[data-add-list]");
+  const queryInput = details.querySelector("[data-add-query]");
+  const form = details.querySelector("form");
+  const remaining = Number(details.dataset.remaining) || 0;
+  const existing = new Set((details.dataset.existing || "").split(",").filter(Boolean));
+  let latestRequest = 0;   // 連續搜尋時只採用最後一次的結果
+  let loaded = false;
+
+  function checkedBoxes() {
+    return [...list.querySelectorAll('input[name="store_id"]:checked')];
+  }
+
+  async function loadShops() {
+    const requestId = ++latestRequest;
+    const url = new URL(details.dataset.searchUrl, window.location.origin);
+    const keyword = queryInput.value.trim();
+    if (keyword) url.searchParams.set("q", keyword);
+    try {
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(String(response.status));
+      const html = await response.text();
+      if (requestId !== latestRequest) return;
+      const page = new DOMParser().parseFromString(html, "text/html");
+      // 已勾選的留在最上面（搬原本的元素，勾選狀態不會不見）
+      const checked = checkedBoxes().map((input) => input.closest(".poll-shop-option"));
+      const checkedIds = new Set(checked.map((label) => label.querySelector("input").value));
+      // 搜尋結果：去掉已經在投票裡的、已經勾選的
+      const results = [...page.querySelectorAll(".poll-shop-options .poll-shop-option")].filter((label) => {
+        const id = label.querySelector('input[name="store_id"]')?.value;
+        return id && !existing.has(id) && !checkedIds.has(id);
+      });
+      if (!checked.length && !results.length) {
+        const empty = document.createElement("p");
+        empty.className = "friend-empty";
+        empty.textContent = t("找不到符合的店家。");
+        list.replaceChildren(empty);
+        return;
+      }
+      list.replaceChildren(...checked, ...results);
+    } catch {
+      if (requestId === latestRequest) window.alert(t("網路連線失敗，請稍後再試。"));
+    }
+  }
+
+  // 第一次展開才載入，沒展開的投票不會多抓資料
+  details.addEventListener("toggle", () => {
+    if (details.open && !loaded) {
+      loaded = true;
+      loadShops();
+    }
+  });
+  details.querySelector("[data-add-search]").addEventListener("click", loadShops);
+  queryInput.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();   // 不要送出新增選項的表單，改成搜尋
+      loadShops();
+    }
+  });
+  // 搜尋框清空時恢復顯示全部店家
+  queryInput.addEventListener("input", () => {
+    if (queryInput.value.trim() === "") loadShops();
+  });
+  // 勾超過剩下的名額就取消這一格
+  list.addEventListener("change", (event) => {
+    if (event.target.matches('input[name="store_id"]') && checkedBoxes().length > remaining) {
+      event.target.checked = false;
+      window.alert(t("還能再加 {n} 間。", { n: remaining }));
+    }
+  });
+  form.addEventListener("submit", (event) => {
+    if (!checkedBoxes().length) {
+      event.preventDefault();
+      window.alert(t("請選擇要新增的店家。"));
+    }
+  });
+});
+
 // 鈴鐺和通知列表的程式搬到 static/notifications.js（好友私訊頁也要用）

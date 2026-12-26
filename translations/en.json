@@ -530,6 +530,26 @@
   "只有發起人和主辦人可以終止投票。": "Only the poll creator or the host can end this poll.",
   "只有發起人和主辦人可以指定並列勝出店家。": "Only the poll creator or the host can break a tie.",
   "由 {name} 發起": "Started by {name}",
+  "{name} 新增": "Added by {name}",
+  "＋ 新增選項": "+ Add options",
+  "新增": "Add",
+  "還能再加 {n} 間。": {
+    "one": "You can add {n} more place.",
+    "other": "You can add {n} more places."
+  },
+  "請選擇要新增的店家。": "Pick at least one place to add.",
+  "投票已結束，不能再新增選項。": "This poll has ended. Options can't be added.",
+  "這些店家已經在投票裡了。": "These places are already in the poll.",
+  "候選店家最多 10 間，這個投票還能再加 {n} 間。": {
+    "one": "A poll can have up to 10 places. You can add {n} more.",
+    "other": "A poll can have up to 10 places. You can add {n} more."
+  },
+  "已新增 {n} 間候選店家。": {
+    "one": "Added {n} place.",
+    "other": "Added {n} places."
+  },
+  "伺服器暫時無法新增選項，請稍後再試。": "Couldn't add options right now. Please try again later.",
+  "候選店家必須來自現有店家資料。": "Options must be places from our list.",
   "登入": "Log in",
   "註冊": "Sign up",
   "使用者名稱": "Username",
