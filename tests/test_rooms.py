@@ -284,6 +284,66 @@ class RoomRoutesTestCase(unittest.TestCase):
         self.assertEqual({item["poll_id"] for item in closed}, {alice_poll, third})
         self.assertIn("多投票房 的投票 午餐 已結束", [item["message"] for item in closed])
 
+    def test_members_can_add_options_to_active_poll(self):
+        host = self._create_user("hostFive", "房主五")
+        alice = self._create_user("aliceFive", "成員丙")
+        outsider = self._create_user("outFive", "路人五")
+        room_id = room_service.create_room(self.database_path, host["id"], "加選項房")
+        self._join_room(room_id, host, alice)
+        poll_id = room_service.create_poll(
+            self.database_path, room_id, host["id"], "午餐", "", "", [1, 2])
+        first_option = self._polls_by_id(room_id, host)[poll_id]["options"][0]["id"]
+        room_service.cast_vote(self.database_path, room_id, poll_id, first_option, alice["id"], "approve")
+
+        # 成員可以加；已經在投票裡的店（2）會略過
+        added = room_service.add_poll_options(
+            self.database_path, room_id, poll_id, alice["id"], [2, 3, "3", "亂填"])
+        self.assertEqual(added, 1)
+        options = self._polls_by_id(room_id, host)[poll_id]["options"]
+        self.assertEqual([o["store_id"] for o in options], [1, 2, 3])
+        self.assertEqual([o["added_by_name"] for o in options], [None, None, "成員丙"])
+        self.assertEqual((options[0]["approve"], options[2]["approve"]), (1, 0))   # 原本的票不變，新的從 0 開始
+
+        # 不能加的情況
+        with self.assertRaises(room_service.RoomError):   # 全部都重複
+            room_service.add_poll_options(self.database_path, room_id, poll_id, alice["id"], [1, 3])
+        with self.assertRaises(room_service.RoomError):   # 什麼都沒選
+            room_service.add_poll_options(self.database_path, room_id, poll_id, alice["id"], [])
+        with self.assertRaises(room_service.RoomError):   # 不是成員
+            room_service.add_poll_options(self.database_path, room_id, poll_id, outsider["id"], [4])
+        with self.assertRaises(room_service.RoomError):   # 超過 10 間（已有 3 間，再加 8 間）
+            room_service.add_poll_options(
+                self.database_path, room_id, poll_id, alice["id"], list(range(4, 12)))
+        room_service.add_poll_options(   # 剛好加到 10 間可以
+            self.database_path, room_id, poll_id, alice["id"], list(range(4, 11)))
+        self.assertEqual(len(self._polls_by_id(room_id, host)[poll_id]["options"]), 10)
+
+        # 滿 10 間時房間頁不顯示「新增選項」；沒滿的投票有
+        other = room_service.create_poll(
+            self.database_path, room_id, alice["id"], "晚餐", "", "", [1])
+        client = self._client()
+        self._login(client, alice)
+        page = client.get(f"/rooms/{room_id}").get_data(as_text=True)
+        self.assertNotIn(f"/poll/{poll_id}/options", page)
+        self.assertIn(f"/poll/{other}/options", page)
+        self.assertIn("成員丙 新增", page)
+
+        # 透過網頁路由新增：店家要是試算表裡有的，成功後回到那個投票
+        with patch("app.load_restaurants") as fake_load:
+            import pandas as pd
+            fake_load.return_value = pd.DataFrame({"shop_id": [1, 2, 3]})
+            response = client.post(f"/rooms/{room_id}/poll/{other}/options", data={
+                "csrf_token": self._csrf(client, f"/rooms/{room_id}"), "store_id": ["2", "3"]})
+            self.assertTrue(response.headers["Location"].endswith(f"#poll-{other}"))
+            client.post(f"/rooms/{room_id}/poll/{other}/options", data={
+                "csrf_token": self._csrf(client, f"/rooms/{room_id}"), "store_id": ["999"]})
+        self.assertEqual([o["store_id"] for o in self._polls_by_id(room_id, alice)[other]["options"]], [1, 2, 3])
+
+        # 投票結束後就不能加
+        room_service.close_poll(self.database_path, room_id, other, alice["id"])
+        with self.assertRaises(room_service.RoomError):
+            room_service.add_poll_options(self.database_path, room_id, other, alice["id"], [4])
+
     def test_old_database_gets_creator_column(self):
         """舊資料庫（polls 沒有 created_by）：init_db 會加上欄位，舊投票的發起人填成房主，資料不會不見。"""
         old_path = os.path.join(self.temp_dir.name, "old.sqlite3")
@@ -303,10 +363,15 @@ class RoomRoutesTestCase(unittest.TestCase):
                     status TEXT NOT NULL DEFAULT 'draft', winner_store_id INTEGER,
                     created_at TEXT NOT NULL DEFAULT '', closed_at TEXT
                 );
+                CREATE TABLE poll_options (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, poll_id INTEGER NOT NULL,
+                    store_id INTEGER NOT NULL, UNIQUE (poll_id, store_id)
+                );
                 """
             )
             connection.execute("INSERT INTO rooms (id, name, host_id) VALUES (1, '舊房', ?)", (host["id"],))
             connection.execute("INSERT INTO polls (room_id, title, status) VALUES (1, '舊投票', 'active')")
+            connection.execute("INSERT INTO poll_options (poll_id, store_id) VALUES (1, 7)")
             connection.commit()
         finally:
             connection.close()
@@ -316,9 +381,11 @@ class RoomRoutesTestCase(unittest.TestCase):
         connection = sqlite3.connect(old_path)
         try:
             row = connection.execute("SELECT title, created_by FROM polls").fetchone()
+            option = connection.execute("SELECT store_id, added_by FROM poll_options").fetchone()
         finally:
             connection.close()
         self.assertEqual(row, ("舊投票", host["id"]))
+        self.assertEqual(option, (7, None))   # 舊選項保留，added_by 留空（＝發起時就選好的）
 
     def test_room_limit_blocks_twentieth_addition(self):
         host = self._create_user("hostLimit", "限額房主")

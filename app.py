@@ -665,6 +665,36 @@ def cast_room_vote(room_id, poll_id):
         return jsonify(success=False, message=i18n.t("暫時無法寫入投票。")), 500
 
 
+@app.route("/rooms/<int:room_id>/poll/<int:poll_id>/options", methods=["POST"])
+def add_room_poll_options(room_id, poll_id):
+    """投票進行中，成員新增候選店家（規則在 room_service.add_poll_options）。"""
+    if not g.current_user:
+        return redirect(url_for("login"))
+    back = url_for("room_detail", room_id=room_id) + f"#poll-{poll_id}"   # 回到那個投票
+    if not valid_csrf_token():
+        flash(i18n.t("表單已過期，請重新整理後再試。"))
+        return redirect(back)
+    store_ids = request.form.getlist("store_id")
+    try:
+        # 跟發起投票一樣：店家 id 一定要是試算表裡真的有的店
+        existing_store_ids = {
+            int(value) for value in load_restaurants()["shop_id"].dropna().tolist()
+        }
+        for value in store_ids:
+            if not str(value).isdigit() or int(value) not in existing_store_ids:
+                raise room_service.RoomError(i18n.t("候選店家必須來自現有店家資料。"))
+        added = room_service.add_poll_options(
+            config.auth_database_path(), room_id, poll_id, g.current_user["id"], store_ids
+        )
+        flash(i18n.t("已新增 {n} 間候選店家。", n=added))
+    except room_service.RoomError as error:
+        flash(str(error))
+    except sqlite3.Error:
+        app.logger.exception("新增投票選項時無法存取資料庫")
+        flash(i18n.t("伺服器暫時無法新增選項，請稍後再試。"))
+    return redirect(back)
+
+
 @app.route("/rooms/<int:room_id>/poll/<int:poll_id>/close", methods=["POST"])
 def close_room_poll(room_id, poll_id):
     if not g.current_user:
