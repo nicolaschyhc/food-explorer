@@ -188,6 +188,138 @@ class RoomRoutesTestCase(unittest.TestCase):
         )
         self.assertFalse(blocked.get_json()["success"])
 
+    def _join_room(self, room_id, host, user):
+        """房主邀請好友 user，user 接受，變成房間成員。"""
+        self._make_friends(host, user)
+        room_service.invite_friend(self.database_path, room_id, host["id"], user["friend_code"])
+        invite_id = room_service.get_rooms(self.database_path, user["id"])[1][0]["id"]
+        room_service.respond_room_invite(self.database_path, invite_id, user["id"], True)
+
+    def _polls_by_id(self, room_id, user):
+        polls = room_service.get_room_polls(self.database_path, room_id, user["id"])
+        return {poll["id"]: poll for poll in polls}
+
+    def test_members_can_run_several_polls_at_once(self):
+        host = self._create_user("hostFour", "房主四")
+        alice = self._create_user("aliceFour", "成員甲")
+        bob = self._create_user("bobFour", "成員乙")
+        outsider = self._create_user("outFour", "路人")
+        room_id = room_service.create_room(self.database_path, host["id"], "多投票房")
+        self._join_room(room_id, host, alice)
+        self._join_room(room_id, host, bob)
+
+        # 一般成員可以發起，而且同一房間可以同時有好幾個進行中的投票
+        alice_poll = room_service.create_poll(
+            self.database_path, room_id, alice["id"], "午餐", "12:00", "", [1, 2])
+        host_poll = room_service.create_poll(
+            self.database_path, room_id, host["id"], "晚餐", "18:00", "", [3, 4])
+        with self.assertRaises(room_service.RoomError):
+            room_service.create_poll(
+                self.database_path, room_id, outsider["id"], "我也要", "", "", [1])
+        polls = self._polls_by_id(room_id, bob)
+        self.assertEqual(polls[alice_poll]["status"], "active")
+        self.assertEqual(polls[host_poll]["status"], "active")
+        self.assertEqual(polls[alice_poll]["creator_name"], "成員甲")
+
+        # 票數各自計算
+        option_id = polls[alice_poll]["options"][0]["id"]
+        room_service.cast_vote(self.database_path, room_id, alice_poll, option_id, bob["id"], "approve")
+        polls = self._polls_by_id(room_id, bob)
+        self.assertEqual(polls[alice_poll]["options"][0]["approve"], 1)
+        self.assertEqual(polls[alice_poll]["voted_count"], 1)
+        self.assertEqual(polls[host_poll]["voted_count"], 0)
+        self.assertTrue(all(o["approve"] == 0 for o in polls[host_poll]["options"]))
+
+        # 房間頁：成員看得到「發起投票」；終止按鈕只給發起人和房主
+        bob_client = self._client()
+        self._login(bob_client, bob)
+        bob_page = bob_client.get(f"/rooms/{room_id}").get_data(as_text=True)
+        self.assertIn(f"/rooms/{room_id}/poll/create", bob_page)
+        self.assertNotIn(f"/poll/{alice_poll}/close", bob_page)
+        alice_client = self._client()
+        self._login(alice_client, alice)
+        alice_page = alice_client.get(f"/rooms/{room_id}").get_data(as_text=True)
+        self.assertIn(f"/poll/{alice_poll}/close", alice_page)
+        self.assertNotIn(f"/poll/{host_poll}/close", alice_page)
+        self.assertIn(f'id="poll-{alice_poll}"', alice_page)
+
+        # 不是發起人也不是房主：不能終止
+        bob_close = bob_client.post(
+            f"/rooms/{room_id}/poll/{alice_poll}/close",
+            data={"csrf_token": self._csrf(bob_client, f"/rooms/{room_id}")},
+        )
+        self.assertEqual(bob_close.status_code, 302)
+        self.assertEqual(self._polls_by_id(room_id, bob)[alice_poll]["status"], "active")
+
+        # 發起人終止自己的投票：推播帶正確的 poll_id，而且不影響另一個投票
+        with patch("app.push_service.notify_room_event") as notify:
+            alice_client.post(
+                f"/rooms/{room_id}/poll/{alice_poll}/close",
+                data={"csrf_token": self._csrf(alice_client, f"/rooms/{room_id}")},
+            )
+        self.assertEqual(notify.call_args.kwargs["poll_id"], alice_poll)
+        self.assertEqual(notify.call_args.args[1], "poll_closed")
+        polls = self._polls_by_id(room_id, bob)
+        self.assertEqual(polls[alice_poll]["status"], "closed")
+        self.assertEqual(polls[host_poll]["status"], "active")
+        # 結束後還能對另一個投票投票
+        room_service.cast_vote(
+            self.database_path, room_id, host_poll,
+            polls[host_poll]["options"][0]["id"], bob["id"], "reject")
+
+        # 指定並列勝出：發起人可以、其他成員不行
+        room_service.set_tie_winner(self.database_path, room_id, alice_poll, alice["id"], 2)
+        with self.assertRaises(room_service.RoomError):
+            room_service.set_tie_winner(self.database_path, room_id, alice_poll, bob["id"], 1)
+
+        # 房主可以終止成員發起的投票
+        third = room_service.create_poll(
+            self.database_path, room_id, bob["id"], "宵夜", "", "", [5])
+        room_service.close_poll(self.database_path, room_id, third, host["id"])
+        self.assertEqual(self._polls_by_id(room_id, bob)[third]["status"], "closed")
+
+        # 🔔 通知：結束的句子帶投票標題，分得出是哪一個
+        items, _ = room_service.get_notifications(self.database_path, bob["id"])
+        closed = [item for item in items if item["type"] == "poll_closed"]
+        self.assertEqual({item["poll_id"] for item in closed}, {alice_poll, third})
+        self.assertIn("多投票房 的投票 午餐 已結束", [item["message"] for item in closed])
+
+    def test_old_database_gets_creator_column(self):
+        """舊資料庫（polls 沒有 created_by）：init_db 會加上欄位，舊投票的發起人填成房主，資料不會不見。"""
+        old_path = os.path.join(self.temp_dir.name, "old.sqlite3")
+        auth_service.init_db(old_path)
+        host = auth_service.register_user(old_path, "oldHost", "舊房主", "safePass123")
+        connection = sqlite3.connect(old_path)
+        try:
+            connection.executescript(
+                """
+                CREATE TABLE rooms (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL,
+                    host_id INTEGER NOT NULL, created_at TEXT NOT NULL DEFAULT ''
+                );
+                CREATE TABLE polls (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, room_id INTEGER NOT NULL,
+                    title TEXT NOT NULL, meal_time TEXT, note TEXT,
+                    status TEXT NOT NULL DEFAULT 'draft', winner_store_id INTEGER,
+                    created_at TEXT NOT NULL DEFAULT '', closed_at TEXT
+                );
+                """
+            )
+            connection.execute("INSERT INTO rooms (id, name, host_id) VALUES (1, '舊房', ?)", (host["id"],))
+            connection.execute("INSERT INTO polls (room_id, title, status) VALUES (1, '舊投票', 'active')")
+            connection.commit()
+        finally:
+            connection.close()
+
+        room_service.init_db(old_path)
+        room_service.init_db(old_path)   # 重複執行也不會出錯
+        connection = sqlite3.connect(old_path)
+        try:
+            row = connection.execute("SELECT title, created_by FROM polls").fetchone()
+        finally:
+            connection.close()
+        self.assertEqual(row, ("舊投票", host["id"]))
+
     def test_room_limit_blocks_twentieth_addition(self):
         host = self._create_user("hostLimit", "限額房主")
         room_id = room_service.create_room(

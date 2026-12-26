@@ -227,8 +227,16 @@ class RoomPayloadTests(unittest.TestCase):
         self.assertEqual(started["body"], "週三午餐 started a poll: 吃什麼")   # 群組名、標題不翻譯
         self.assertEqual(started["url"], "/rooms/5")
         closed = json.loads(push_service.build_room_payload("poll_closed", 5, "週三午餐", "吃什麼", "zh-Hant"))
-        self.assertEqual(closed["body"], "週三午餐 的投票已結束")
+        self.assertEqual(closed["body"], "週三午餐 的投票 吃什麼 已結束")
         self.assertNotEqual(started["tag"], closed["tag"])
+
+    def test_poll_payloads_are_separate_per_poll(self):
+        """同一個群組的兩個投票：通知不互相蓋掉（tag 不同），點開跳到各自的投票。"""
+        first = json.loads(push_service.build_room_payload("poll_started", 5, "群組", "午餐", "zh-Hant", 11))
+        second = json.loads(push_service.build_room_payload("poll_started", 5, "群組", "晚餐", "zh-Hant", 12))
+        self.assertNotEqual(first["tag"], second["tag"])
+        self.assertEqual(first["url"], "/rooms/5#poll-11")
+        self.assertEqual(second["url"], "/rooms/5#poll-12")
 
 
 class RoomPushRouteTests(PushRouteBase):
@@ -286,14 +294,14 @@ class RoomPushRouteTests(PushRouteBase):
         pushed = self._pushed(fake_send)
         self.assertEqual([endpoint for endpoint, _ in pushed], [FCM + "bob"])   # 主辦人 alice 不會收到
         self.assertEqual(pushed[0][1]["body"], "週三午餐 started a poll: 吃什麼")   # bob 用英文
-        self.assertEqual(pushed[0][1]["url"], f"/rooms/{self.room_id}")
-
         poll_id = room_service.get_room_polls(self.db, self.room_id, self.alice["id"])[0]["id"]
+        self.assertEqual(pushed[0][1]["url"], f"/rooms/{self.room_id}#poll-{poll_id}")   # 跳到那個投票
+
         with patch("push_service._send_one", return_value=True) as fake_send:
             self.client.post(f"/rooms/{self.room_id}/poll/{poll_id}/close", data={"csrf_token": token})
         pushed = self._pushed(fake_send)
         self.assertEqual([endpoint for endpoint, _ in pushed], [FCM + "bob"])
-        self.assertEqual(pushed[0][1]["body"], "The poll in 週三午餐 has ended")
+        self.assertEqual(pushed[0][1]["body"], "週三午餐: the poll 吃什麼 has ended")
 
 
 if __name__ == "__main__":

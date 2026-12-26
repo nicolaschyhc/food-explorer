@@ -87,9 +87,40 @@ def init_db(database_path):
             CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, read_at, created_at);
             """
         )
+        _add_poll_creator_column(connection)
         connection.commit()
     finally:
         connection.close()
+
+
+def _add_poll_creator_column(connection):
+    """幫 polls 資料表加上 created_by（發起人的 user id）欄位。
+
+    以前只有房主能發起投票，所以沒有記錄發起人；現在成員都能發起，
+    「只有發起人和房主可以終止」需要知道是誰發起的。
+    舊的資料庫（例如 PythonAnywhere 上的）沒有這個欄位，所以 app 啟動時檢查一次：
+    沒有就用 ALTER TABLE 加上去（只加欄位，原本的資料都會保留），
+    再把舊投票的發起人填成房主（以前只有房主能發起，這樣填是正確的）。
+    已經有這個欄位時什麼都不做，所以重複執行也安全。
+    """
+    # PRAGMA table_info 會列出資料表的每個欄位，row["name"] 是欄位名稱
+    columns = [row["name"] for row in connection.execute("PRAGMA table_info(polls)")]
+    if "created_by" in columns:
+        return
+    connection.execute(
+        "ALTER TABLE polls ADD COLUMN created_by INTEGER "
+        "REFERENCES users(id) ON DELETE SET NULL"
+    )
+    connection.execute(
+        "UPDATE polls SET created_by = "
+        "(SELECT host_id FROM rooms WHERE rooms.id = polls.room_id) "
+        "WHERE created_by IS NULL"
+    )
+
+
+def _can_manage_poll(room, poll, user_id):
+    """發起人或房主才能終止投票、指定勝出店家。"""
+    return user_id in (room["host_id"], poll["created_by"])
 
 
 def _room(connection, room_id):
@@ -340,7 +371,8 @@ def respond_room_invite(database_path, invite_id, user_id, accept):
         connection.close()
 
 
-def create_poll(database_path, room_id, host_id, title, meal_time, note, store_ids):
+def create_poll(database_path, room_id, user_id, title, meal_time, note, store_ids):
+    """發起投票：房間成員都可以發起，同一個房間可以同時有好幾個進行中的投票。"""
     title = (title or "").strip()
     if not title:
         raise RoomError(t("請輸入投票標題。"))
@@ -360,18 +392,13 @@ def create_poll(database_path, room_id, host_id, title, meal_time, note, store_i
         room = _room(connection, room_id)
         if room is None:
             raise RoomError(t("找不到這個房間。"))
-        if room["host_id"] != host_id:
-            raise RoomError(t("只有主辦人可以建立投票。"))
-        active = connection.execute(
-            "SELECT 1 FROM polls WHERE room_id = ? AND status = 'active'",
-            (room_id,),
-        ).fetchone()
-        if active:
-            raise RoomError(t("這個房間已有進行中的投票。"))
+        if not _is_member(connection, room_id, user_id):
+            raise RoomError(t("你不是這個房間的成員。"))
         cursor = connection.execute(
-            "INSERT INTO polls (room_id, title, meal_time, note, status) "
-            "VALUES (?, ?, ?, ?, 'active')",
-            (room_id, title[:100], (meal_time or "").strip()[:30], (note or "").strip()[:500]),
+            "INSERT INTO polls (room_id, title, meal_time, note, status, created_by) "
+            "VALUES (?, ?, ?, ?, 'active', ?)",
+            (room_id, title[:100], (meal_time or "").strip()[:30],
+             (note or "").strip()[:500], user_id),
         )
         poll_id = cursor.lastrowid
         for store_id in unique_ids:
@@ -404,8 +431,13 @@ def get_room_polls(database_path, room_id, user_id):
     try:
         if not _is_member(connection, room_id, user_id):
             raise RoomError(t("你不是這個房間的成員。"))
+        # LEFT JOIN users：順便查出發起人的顯示名稱（帳號被刪掉時會是 None）
+        # 排序：進行中的投票排前面，同一種狀態裡新的排前面
         polls = connection.execute(
-            "SELECT * FROM polls WHERE room_id = ? ORDER BY created_at DESC, id DESC",
+            "SELECT p.*, u.display_name AS creator_name "
+            "FROM polls AS p LEFT JOIN users AS u ON u.id = p.created_by "
+            "WHERE p.room_id = ? "
+            "ORDER BY (p.status = 'active') DESC, p.created_at DESC, p.id DESC",
             (room_id,),
         ).fetchall()
         result = []
@@ -491,19 +523,22 @@ def cast_vote(database_path, room_id, poll_id, option_id, user_id, choice):
         connection.close()
 
 
-def close_poll(database_path, room_id, poll_id, host_id):
+def close_poll(database_path, room_id, poll_id, user_id):
+    """終止一個投票（只有發起人和房主可以）；只會結束這一個，不影響同房間的其他投票。"""
     connection = _connect(database_path)
     try:
         connection.execute("BEGIN IMMEDIATE")
         room = _room(connection, room_id)
-        if room is None or room["host_id"] != host_id:
-            raise RoomError(t("只有主辦人可以終止投票。"))
+        if room is None:
+            raise RoomError(t("找不到這個房間。"))
         poll = connection.execute(
             "SELECT * FROM polls WHERE id = ? AND room_id = ?",
             (poll_id, room_id),
         ).fetchone()
         if poll is None:
             raise RoomError(t("找不到這個投票。"))
+        if not _can_manage_poll(room, poll, user_id):
+            raise RoomError(t("只有發起人和主辦人可以終止投票。"))
         if poll["status"] != "active":
             raise RoomError(t("投票已經結束。"))
         options = connection.execute(
@@ -536,7 +571,7 @@ def close_poll(database_path, room_id, poll_id, host_id):
                 "INSERT INTO notifications "
                 "(user_id, type, room_id, poll_id, message) "
                 "VALUES (?, 'poll_closed', ?, ?, ?)",
-                (member["user_id"], room_id, poll_id, f"{room['name']} 的投票已結束"),
+                (member["user_id"], room_id, poll_id, f"{room['name']} 的投票 {poll['title']} 已結束"),
             )
         connection.commit()
         return winner_store_id
@@ -547,18 +582,21 @@ def close_poll(database_path, room_id, poll_id, host_id):
         connection.close()
 
 
-def set_tie_winner(database_path, room_id, poll_id, host_id, store_id):
+def set_tie_winner(database_path, room_id, poll_id, user_id, store_id):
+    """投票結束後手動指定勝出店家（只有發起人和房主可以）。"""
     connection = _connect(database_path)
     try:
         room = _room(connection, room_id)
-        if room is None or room["host_id"] != host_id:
-            raise RoomError(t("只有主辦人可以指定並列勝出店家。"))
+        if room is None:
+            raise RoomError(t("找不到這個房間。"))
         poll = connection.execute(
             "SELECT * FROM polls WHERE id = ? AND room_id = ? AND status = 'closed'",
             (poll_id, room_id),
         ).fetchone()
         if poll is None:
             raise RoomError(t("只有已結束的投票可以指定勝出店家。"))
+        if not _can_manage_poll(room, poll, user_id):
+            raise RoomError(t("只有發起人和主辦人可以指定並列勝出店家。"))
         option = connection.execute(
             "SELECT 1 FROM poll_options WHERE poll_id = ? AND store_id = ?",
             (poll_id, store_id),
@@ -645,6 +683,9 @@ def notification_text(item):
     if item["type"] == "poll_started" and item.get("poll_title") is not None:
         return t("{room} 開啟了一個投票 {title}", room=room, title=item["poll_title"])
     if item["type"] == "poll_closed":
+        # 一個房間可以有好幾個投票，所以句子帶上投票標題，才分得出是哪一個結束了
+        if item.get("poll_title") is not None:
+            return t("{room} 的投票 {title} 已結束", room=room, title=item["poll_title"])
         return t("{room} 的投票已結束", room=room)
     return item["message"]
 

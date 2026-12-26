@@ -503,6 +503,7 @@ def push_room_event(kind, room_id, poll_id=None, invitee_code=None):
         push_service.notify_room_event(
             config.auth_database_path(), kind, room_id, user_ids, info["name"], info["poll_title"],
             config.vapid_private_key(), config.vapid_subject(), actor_id=g.current_user["id"],
+            poll_id=poll_id,   # 每個投票各自一則推播，點開跳到那個投票
         )
     except sqlite3.Error:
         app.logger.exception("群組推播時無法存取資料庫")
@@ -624,12 +625,10 @@ def create_room_poll(room_id):
         return redirect(url_for("create_room_poll", room_id=room_id))
 
     try:
+        # 房間成員都可以發起投票；不是成員的話 get_room 會丟出 RoomError
         data = room_service.get_room(
             config.auth_database_path(), room_id, g.current_user["id"]
         )
-        if data["room"]["host_id"] != g.current_user["id"]:
-            flash(i18n.t("只有主辦人可以建立投票。"))
-            return redirect(url_for("room_detail", room_id=room_id))
     except room_service.RoomError as error:
         flash(str(error))
         return redirect(url_for("rooms"))
