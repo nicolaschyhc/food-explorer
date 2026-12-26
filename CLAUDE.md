@@ -7,7 +7,7 @@
 - `main` 分支：主線，Flask 版（三個 MVP 頁面：店家資訊、骰子、評分留言）。新功能開分支，PR 合併回 main
 - `Branch_flask` 已在 PR #15 併進 main，不再使用
 - 接下來：部署成 https 網站 → PWA → 用 PWABuilder 打包 Android APK
-- 店家資料：Google 試算表（本機備用：data/restaurants.csv）
+- 店家資料：Google 試算表。沒設定試算表網址時讀 data/restaurants.csv（9 間範例）；讀不到試算表（斷網、權限被改）時，用這次開機上次讀到的資料，沒有的話讀 data/restaurants_backup.csv（完整備份）。改完試算表要跑 `python tools/backup_restaurants.py` 更新備份再 commit
 - 評論：SQLite 資料庫 data/reviews.db（review_store.py 負責讀寫；刪留言、備份、搬舊資料用 tools/reviews_admin.py）
 - 使用者回報：錯誤回報、店家資料回報、建議新店存在 data/reports.db（report_store.py 存取、report_service.py 驗證與限頻）；後台 /admin/reports 只給 .env 的 ADMIN_USERNAMES
 - 人潮回報（階段 2）：店家卡片和 /shop/<id> 的「現在人多嗎？」，存在 data/reports.db 的 crowd_reports（匿名、不審核、不收位置）；即時標籤的計算集中在 report_service.crowd_summary()，相關常數在 report_service.py 上方；本機測試步驟見 docs/crowd-testing.md。crowd-demo 指令和 .env 的 CROWD_SKIP_OPEN_CHECK 只能在本機用
@@ -45,7 +45,7 @@
 - static/notifications.js：通知鈴鐺和通知列表（跟 /api/notifications 要資料）
 - static/sw.js：service worker（快取、離線頁面、顯示推播通知）
 - static/i18n.js：JS 用的翻譯函式 window.t()（字典是 base.html 放的 window.I18N），比其他 JS 先載入
-- tools/：工具腳本（reviews_admin.py 管理評論和回報資料庫，含人潮回報的 crowd-delete、crowd-demo、crowd-history-demo、crowd-clear-demo；i18n_check.py 列出還沒翻譯的中文；make_vapid_keys.py 產生推播用的金鑰；check_shop_status.py 用 Google 檢查試算表的店有沒有歇業、搬家，只輸出 shop_status_check.csv、不改試算表；其他是一次性工具）
+- tools/：工具腳本（reviews_admin.py 管理評論和回報資料庫，含人潮回報的 crowd-delete、crowd-demo、crowd-history-demo、crowd-clear-demo；i18n_check.py 列出還沒翻譯的中文；make_vapid_keys.py 產生推播用的金鑰；check_shop_status.py 用 Google 檢查試算表的店有沒有歇業、搬家，只輸出 shop_status_check.csv、不改試算表；backup_restaurants.py 把試算表下載成 data/restaurants_backup.csv；其他是一次性工具）
 - docs/：測試步驟文件（report-testing.md 回報系統、crowd-testing.md 人潮回報，含階段 3；push-testing.md 推播通知）
 - tests/：自動測試（`python -m unittest discover -s tests`）
 - .streamlit/secrets.toml：金鑰（Flask 版也會讀，不要刪、不要 commit）
