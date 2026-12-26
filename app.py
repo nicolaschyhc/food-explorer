@@ -39,6 +39,7 @@ import auth_service
 import chat_service
 import config
 import i18n
+import push_service
 import recommend
 import report_service
 import report_store
@@ -68,6 +69,7 @@ auth_service.init_db(config.auth_database_path())
 report_store.init_db()   # 回報資料庫 data/reports.db：資料表不存在就自動建立
 room_service.init_db(config.auth_database_path())
 chat_service.init_db(config.auth_database_path())   # 好友對話（要在 users 資料表之後建立）
+push_service.init_db(config.auth_database_path())   # 推播通知的訂閱資料（也要在 users 之後）
 
 ASSET_DIR = Path(__file__).parent / "assets"   # 吉祥物、logo 等圖片（跟 Streamlit 版共用）
 
@@ -406,6 +408,8 @@ def profile():
     response = app.make_response(render_template(
         "profile.html",
         friend_count=friend_count,
+        # 推播通知的公鑰；沒設定時是空字串，頁面就不顯示「好友訊息通知」開關
+        vapid_public_key=config.vapid_public_key(),
     ))
     response.headers["Cache-Control"] = "no-store"
     return response
@@ -886,6 +890,11 @@ def api_chat(friend_code):
                 config.auth_database_path(), user_id, friend_code,
                 message_key, shop_id, shop_name,
             )
+            # 推播通知對方（app 關著也收得到）；送不出去不影響這則訊息
+            push_service.notify_friend_message(
+                config.auth_database_path(), g.current_user, friend_code,
+                config.vapid_private_key(), config.vapid_subject(),
+            )
             return no_store_json(success=True, sent=sent)   # sent：剛送出的那則訊息
 
         friend, messages = chat_service.get_conversation(
@@ -898,6 +907,50 @@ def api_chat(friend_code):
     except sqlite3.Error:
         app.logger.exception("好友對話無法存取使用者資料庫")
         return no_store_json(500, success=False, message=i18n.t("伺服器暫時無法處理訊息，請稍後再試。"))
+
+
+# ------------------------------------------------------------------
+# 推播通知（Web Push）：邏輯在 push_service.py，按鈕在個人資料頁（static/push.js）
+#   POST /api/push/subscribe   → 存這台裝置的訂閱資料（endpoint、p256dh、auth）
+#   POST /api/push/unsubscribe → 關掉這台裝置的通知
+# 只收推播服務給的資料，不收位置或其他個人資訊
+# ------------------------------------------------------------------
+@app.route("/api/push/subscribe", methods=["POST"])
+def api_push_subscribe():
+    if not g.current_user:
+        return no_store_json(401, success=False, message=i18n.t("請先登入。"))
+    if not valid_csrf_token():
+        return no_store_json(400, success=False, message=i18n.t("表單已過期，請重新整理後再試。"))
+    if not config.vapid_public_key():
+        return no_store_json(400, success=False, message=i18n.t("推播通知尚未開放。"))
+    try:
+        push_service.save_subscription(
+            config.auth_database_path(), g.current_user["id"],
+            request.form.get("endpoint", ""), request.form.get("p256dh", ""),
+            request.form.get("auth", ""), i18n.get_lang(),
+        )
+    except push_service.PushError as error:
+        return no_store_json(400, success=False, message=str(error))
+    except sqlite3.Error:
+        app.logger.exception("儲存推播訂閱時無法存取使用者資料庫")
+        return no_store_json(500, success=False, message=i18n.t("伺服器暫時無法處理，請稍後再試。"))
+    return no_store_json(success=True)
+
+
+@app.route("/api/push/unsubscribe", methods=["POST"])
+def api_push_unsubscribe():
+    if not g.current_user:
+        return no_store_json(401, success=False, message=i18n.t("請先登入。"))
+    if not valid_csrf_token():
+        return no_store_json(400, success=False, message=i18n.t("表單已過期，請重新整理後再試。"))
+    try:
+        push_service.delete_subscription(
+            config.auth_database_path(), g.current_user["id"], request.form.get("endpoint", "")
+        )
+    except sqlite3.Error:
+        app.logger.exception("刪除推播訂閱時無法存取使用者資料庫")
+        return no_store_json(500, success=False, message=i18n.t("伺服器暫時無法處理，請稍後再試。"))
+    return no_store_json(success=True)
 
 
 # ------------------------------------------------------------------

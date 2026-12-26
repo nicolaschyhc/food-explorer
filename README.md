@@ -74,6 +74,7 @@ food-explorer/
 ├── report_store.py     ← 回報存在哪裡：SQLite 資料庫 data/reports.db
 ├── time_utils.py       ← 時間工具：存資料庫用 UTC、顯示和判斷營業時段用台北時間
 ├── places_api.py       ← 查 Google Places 的即時營業狀態、評分
+├── push_service.py     ← 推播通知：存訂閱、好友傳訊息時送通知到手機（app 關著也收得到）
 ├── templates/          ← HTML 模板（畫面的「結構」）
 │   ├── base.html           每一頁共用的外框與左側滑出導覽選單
 │   ├── home.html           首頁
@@ -109,11 +110,14 @@ food-explorer/
 │   ├── auth.js         ← 登入註冊表單互動（顯示密碼、送出狀態）
 │   ├── report.js       ← 回報和評論表單：離線時擋下送出、營業時間格式提示
 │   ├── navigation.js   ← 左側滑出選單與好友在線狀態心跳
+│   ├── notifications.js ← 右上角的通知鈴鐺和通知列表（登入後每一頁都有）
+│   ├── push.js         ← 個人資料頁的「好友訊息通知」開關
 │   ├── manifest.webmanifest  ← PWA：app 名稱、圖示、顏色
-│   ├── sw.js           ← PWA：service worker（快取、離線頁面）
+│   ├── sw.js           ← PWA：service worker（快取、離線頁面、顯示推播通知）
 │   └── icons/          ← app 圖示
 ├── tools/
 │   ├── reviews_admin.py ← 管理評論資料庫：看評論、刪留言、備份、匯出、搬舊資料；也能備份、匯出回報資料庫
+│   ├── make_vapid_keys.py ← 產生推播通知用的金鑰（只要跑一次）
 │   └── …               ← 一次性工具（補 place_id、從 OpenStreetMap 找店家），用法寫在檔案開頭
 ├── data/               ← 離線測試用的範例資料；reviews.db、reports.db、users.sqlite3（資料庫，不在 GitHub 上）
 ├── docs/report-testing.md ← 回報系統的本機測試步驟
@@ -303,6 +307,13 @@ python tools/reviews_admin.py import-csv data/reviews.csv   # 在自己電腦上
 - 不用登入也能回報；不記錄位置和 IP，只存「加鹽雜湊」後的匿名裝置代碼，用來限頻（每小時 5 筆、同店同欄位 24 小時 1 筆）
 - 組員在 `/admin/reports` 審核；「已採用」**不會**自動改試算表，要自己去改
 - 部署要在 `.env` 加 `ADMIN_USERNAMES`、`REPORT_HASH_SALT`（見 DEPLOY.md）；本機測試步驟見 `docs/report-testing.md`
+
+### 推播通知：`data/users.sqlite3` 的 `push_subscriptions`
+好友傳訊息時，就算 app 關著，手機也會跳出「（名字） 傳了訊息給你」，點一下打開那段對話。
+- 流程：個人資料頁按「開啟」→ 瀏覽器給一組訂閱資料 → 存進 `push_subscriptions` → 好友傳訊息時 `push_service.py` 送到推播服務（Android 是 Google）→ 手機叫醒 `static/sw.js` 顯示通知
+- 推播內容只寫誰傳的，不放訊息內容；同一位好友 2 分鐘內還沒讀，只通知第一則
+- 要在 `.env` 設 `VAPID_PUBLIC_KEY`、`VAPID_PRIVATE_KEY`、`VAPID_SUBJECT`（`python tools/make_vapid_keys.py` 產生）；沒設定時這個功能關閉
+- 本機測試步驟見 `docs/push-testing.md`
 
 ### 加權推薦：分數怎麼算
 推薦分數（0～100）= 距離、評價、預算三個「符合度」（0～1）乘上模式權重再加總：

@@ -732,5 +732,17 @@
   "下載 Android APK": "Download Android APK",
   "若在 LINE 裡打開無法下載，請點右上角改用 Chrome 開啟": "Can't download inside LINE? Tap the menu in the top-right corner and open this page in Chrome.",
   "用 Safari 開啟網頁版 → 點分享 → 加入主畫面": "Open the web version in Safari → tap Share → Add to Home Screen",
-  "GitHub 原始碼": "Source code on GitHub"
+  "GitHub 原始碼": "Source code on GitHub",
+  "{name} 傳了訊息給你": "{name} sent you a message",
+  "這個瀏覽器的推播服務不支援。": "Notifications aren't supported in this browser.",
+  "通知設定資料不完整，請重新開啟一次。": "Notification setup was incomplete. Please turn it on again.",
+  "推播通知尚未開放。": "Notifications aren't available yet.",
+  "設定失敗，請稍後再試。": "Couldn't update the setting. Please try again later.",
+  "已開啟": "On",
+  "未開啟": "Off",
+  "關閉|通知開關": "Turn off",
+  "開啟|通知開關": "Turn on",
+  "已封鎖，請到手機設定允許通知": "Blocked. Allow notifications in your phone settings.",
+  "設定中…": "Updating…",
+  "好友訊息通知": "Friend message notifications"
 }

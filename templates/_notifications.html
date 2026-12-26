@@ -1,9 +1,8 @@
 {#
-  通知（介面改版 12）：鈴鐺按鈕和通知列表，「好友私訊」（friends.html）和「群組聊天」（rooms.html）共用。
-  用法：
-    {% from "_notifications.html" import notification_bell, notification_panel %}
+  通知（介面改版 12）：鈴鐺按鈕和通知列表。
+  base.html 已經在每一頁放好了（登入、而且是橘色大頁首的頁面），個別頁面不用再放，放了會出現兩個鈴鐺：
     頁首右上：{{ notification_bell() }}
-    頁面內容最後：{{ notification_panel() }}
+    頁面最後：{{ notification_panel() }}
   程式在 static/notifications.js：按鈴鐺 → 跟 /api/notifications 要資料 → 一則一則做成卡片放進列表。
   data-notification-* 這些屬性是 JS 找元素用的，不能改名。
 #}

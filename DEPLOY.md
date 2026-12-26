@@ -70,10 +70,18 @@ pip install --no-cache-dir -r requirements.txt
    SESSION_COOKIE_SECURE=true
    ADMIN_USERNAMES=組長的帳號,另一個組員的帳號
    REPORT_HASH_SALT=這裡再打另一串很長的英數亂碼（不要跟 SECRET_KEY 一樣）
+   VAPID_PUBLIC_KEY=（推播通知的公鑰，見下面說明）
+   VAPID_PRIVATE_KEY=（推播通知的私鑰）
+   VAPID_SUBJECT=mailto:你們的聯絡信箱
    ```
 
    - `ADMIN_USERNAMES`：能進回報後台 `/admin/reports` 的帳號（先在網站上註冊好），逗號分隔、不分大小寫。其他人打開後台網址只會看到「找不到這個頁面」。
    - `REPORT_HASH_SALT`：回報的匿名裝置代碼雜湊用的鹽。**設定後不要再改**，改了舊回報的裝置代碼會對不起來。
+   - `VAPID_*` 三行：好友傳訊息的推播通知用的金鑰。在自己電腦跑 `python tools/make_vapid_keys.py`，把印出來的三行貼進來（`VAPID_SUBJECT` 改成真的信箱）。
+     - **本機和正式站用同一組**，而且**只產生一次**：換掉金鑰後，大家已開啟的通知都會失效，要到個人資料頁重新開啟
+     - `VAPID_PRIVATE_KEY` 是機密，不要 commit、不要貼到群組
+     - 不填這三行也可以：推播功能會整個關閉（個人資料頁不顯示開關），其他功能照常
+     - PythonAnywhere 免費帳號只能連白名單上的網站：Android、Chrome 用的 Google 推播服務（`fcm.googleapis.com`）連得到；iPhone 的 `web.push.apple.com` 可能不在白名單上，iPhone 會收不到
    - 回報存在 `data/reports.db`，網站第一次啟動時自動建立；備份和匯出：
      ```
      python tools/reviews_admin.py reports-backup
@@ -186,6 +194,11 @@ from app import app as application  # PythonAnywhere 規定變數名稱要叫 ap
 `git pull` 不會動到 `data/reviews.db`、`data/reports.db` 和 `data/users.sqlite3`（它們被 `.gitignore` 擋掉、不在 GitHub 上），所以更新程式不會弄丟評論、回報和帳號。
 **第一次更新到有回報系統的版本時**，記得先在 `.env` 加上 `ADMIN_USERNAMES`、`REPORT_HASH_SALT`（見上面第 4 步），再按 Reload。
 **從舊的試算表版本第一次更新上來時**，pull 完記得做一次上面的「4.5 把舊評論搬進資料庫」。
+**第一次更新到有推播通知的版本時**：
+1. 在 Bash console 跑 `workon nthu-eat` 後 `pip install --no-cache-dir pywebpush`（`--no-cache-dir` 省空間）
+2. 在 `.env` 加上 `VAPID_PUBLIC_KEY`、`VAPID_PRIVATE_KEY`、`VAPID_SUBJECT`（見上面第 4 步），再按 Reload
+3. 手機上測試：打開 app → 個人資料頁「好友訊息通知」按「開啟」→ 把 app 完全關掉 → 請組員傳訊息給你，應該會跳出「（名字） 傳了訊息給你」。詳細步驟和收不到時怎麼查，見 `docs/push-testing.md`
+4. 用 PWABuilder 打包的 APK 收不到通知時：Android 13 以上要允許 app 的通知權限；打包時把 notification delegation（通知委派）打開，再重新打包
 
 如果改了 `static/style.css`，手機上卻還是舊樣式：把 `static/sw.js` 最上面的 `VERSION` 改成下一個數字（例如 `"v2"`），再部署一次。
 

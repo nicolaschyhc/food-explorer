@@ -25,6 +25,8 @@
   {% block head %}{% endblock %}
 </head>
 {% from "_icons.html" import icon %}
+{# 通知鈴鐺和通知列表（_notifications.html）：登入後每一頁的頁首右上角都有 #}
+{% from "_notifications.html" import notification_bell, notification_panel %}
 {#
   ---------- 頁面可以覆寫（{% block 名稱 %}...{% endblock %}）的小區塊 ----------
   page_title     頁首的大標題（沒寫就用 app.py 傳來的 label，英文會換成中文）
@@ -57,7 +59,8 @@
               {% else %}<div class="logo">NTHU<br>EAT</div>{% endif %}
             </a>
           </div>
-          <div class="header-actions">{% block header_actions %}{% endblock %}</div>
+          {# 右上角：先放各頁自己的按鈕（例如首頁的頭像），登入的話最右邊再加通知鈴鐺 #}
+          <div class="header-actions">{% block header_actions %}{% endblock %}{% if current_user %}{{ notification_bell() }}{% endif %}</div>
         </div>
         {% set subtitle = self.page_subtitle() | trim %}
         {% if subtitle %}<p class="header-subtitle">{{ subtitle }}</p>{% endif %}
@@ -178,6 +181,9 @@
       {% endif %}
     </div>
   </nav>
+  {# 通知列表（按鈴鐺才打開、蓋滿整個畫面）：跟上面的鈴鐺條件一樣，
+     登入、而且是橘色大頁首的頁面才有（「‹ 返回」的窄頁首沒有鈴鐺）。程式在 static/notifications.js #}
+  {% if current_user and not (self.back_url() | trim) %}{{ notification_panel() }}{% endif %}
   <script defer src="{{ url_for('static', filename='navigation.js') }}"></script>
   {# 註冊 service worker（static/sw.js）。瀏覽器不支援就略過，網站照常運作 #}
   <script>
