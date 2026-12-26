@@ -118,6 +118,7 @@ food-explorer/
 ├── tools/
 │   ├── reviews_admin.py ← 管理評論資料庫：看評論、刪留言、備份、匯出、搬舊資料；也能備份、匯出回報資料庫
 │   ├── make_vapid_keys.py ← 產生推播通知用的金鑰（只要跑一次）
+│   ├── check_shop_status.py ← 用 Google 檢查試算表的店有沒有歇業、搬家（只列清單，不改試算表）
 │   └── …               ← 一次性工具（補 place_id、從 OpenStreetMap 找店家），用法寫在檔案開頭
 ├── data/               ← 離線測試用的範例資料；reviews.db、reports.db、users.sqlite3（資料庫，不在 GitHub 上）
 ├── docs/report-testing.md ← 回報系統的本機測試步驟
@@ -286,6 +287,17 @@ render_template("info.html", shops=...) 把資料塞進模板
 | `lat` / `lon` | 座標（地圖用） | `24.7921` / `120.9948` |
 | `place_id` | Google 的店家代號（有填才會顯示 Google 即時資訊） | 用 `tools/find_place_ids.py` 查 |
 
+**定期檢查有沒有倒掉、搬走的店**（例如每學期一次）：
+```bash
+python tools/check_shop_status.py --limit 10   # 先試 10 間
+python tools/check_shop_status.py              # 全部檢查（開始前會說要呼叫 Google 幾次、問你要不要繼續）
+```
+- 結果在 `shop_status_check.csv`，用 Excel 依「結果」欄篩選：永久歇業、暫時歇業、疑似搬家、找不到（要人工確認）、找到了（附建議的 place_id，可以貼回試算表）
+- 工具**不會改試算表**，要刪店、改資料請自己到試算表改（Google 偶爾會判斷錯，例如 place_id 指到同名的別家分店）
+- 每查一間店就用一次 Places API 額度；網路斷掉再執行一次會接著查，不會重複用額度
+- 看完就刪掉 `shop_status_check.csv`：Google 規定除了 place_id，查到的資料不能長期保存
+- 沒有 place_id 的店只能用店名搜尋，比較不準；替還在營業的店補上 place_id，下次檢查才查得到
+
 ### 評論：SQLite 資料庫 `data/reviews.db`
 資料庫裡有一張 `reviews` 資料表：`id`（評論編號，刪除時用）、`shop_id`、`nickname`、`score`（1～5）、`comment`、`time`。
 第一次有人送出評論時會自動建立；每台電腦的 `reviews.db` 是各自的資料，**不會**放上 GitHub。
@@ -342,6 +354,8 @@ python tools/reviews_admin.py import-csv data/reviews.csv   # 在自己電腦上
 | 改轉盤放幾家、2.5 次方權重、走路可接受的距離、店家沒座標時的距離分數 | `static/recommend.js` 上方的數字 |
 | 改推薦分數、量尺、轉盤的顏色 | `static/style.css` 最上面的 `--rec-pink`、`--g-distance`、`--g-rating`、`--g-budget` |
 | 刪不當留言、備份評論 | `python tools/reviews_admin.py`（不用改程式） |
+| 找出已經歇業、搬家的店 | `python tools/check_shop_status.py`（不用改程式，見「3. 資料」） |
+| 改「疑似搬家」的距離門檻、連線等待秒數 | `tools/check_shop_status.py` 最上面的設定值 |
 | 新增一頁 | 看下面的「新增一頁」 |
 | 加 logo、吉祥物圖片 | 建一個 `assets/` 資料夾，放 `logo.png`、`mascot.png`、`panda.png`、`fastest.png`、`sad_panda.png`，會自動顯示（沒有就用文字和 emoji） |
 
@@ -390,8 +404,8 @@ main（主線：Flask 版）
 4. **Commit 前先看 Diff**：在 Commit 視窗雙擊檔案，確認每個改動都是你想要的
 5. **Push**，到 GitHub 開 Pull Request 合併回 `main`，請一位組員看過再合併
 
-⚠️ **絕對不要 commit 的檔案**：`.env`、`.streamlit/secrets.toml`、任何 `.json` 金鑰、`place_id_check.csv`。
-`.gitignore` 已經擋掉 `.env`、`secrets.toml` 和 `place_id_check.csv`，但 `.json` 金鑰沒有擋，看 Diff 時要留意。
+⚠️ **絕對不要 commit 的檔案**：`.env`、`.streamlit/secrets.toml`、任何 `.json` 金鑰、`place_id_check.csv`、`shop_status_check.csv`。
+`.gitignore` 已經擋掉 `.env`、`secrets.toml`、`place_id_check.csv` 和 `shop_status_check.csv`，但 `.json` 金鑰沒有擋，看 Diff 時要留意。
 
 ---
 

@@ -6,6 +6,8 @@ __pycache__/
 place_id_check.csv
 /restaurants.csv
 osm_places.csv
+# tools/check_shop_status.py 的結果：Google 規定查到的資料不能長期保存，看完就刪，不要 commit
+shop_status_check.csv
 .env
 data/users.sqlite3
 data/users.sqlite3-shm
