@@ -3,8 +3,10 @@ Flask 版：這個檔案已經不 import streamlit，可以單獨用 python 測�
 import re
 import time
 from datetime import datetime, timedelta, timezone
+from io import BytesIO
 from pathlib import Path
 from urllib.parse import quote
+from urllib.request import urlopen
 
 import pandas as pd
 
@@ -13,7 +15,10 @@ from i18n import t   # 多國語言：t('中文') 依使用者選的語言翻譯
 from time_utils import to_taipei, now_taipei
 
 DATA_DIR = Path(__file__).parent / "data"
-RESTAURANTS_CSV = DATA_DIR / "restaurants.csv"
+RESTAURANTS_CSV = DATA_DIR / "restaurants.csv"                  # 9 間範例店，沒設定試算表時用
+RESTAURANTS_BACKUP_CSV = DATA_DIR / "restaurants_backup.csv"    # 試算表的完整備份，讀不到試算表時用
+REQUIRED_COLUMNS = ["shop_id", "name"]   # 店家資料至少要有這兩欄，不然一定是讀錯東西
+SHEET_TIMEOUT_SECONDS = 10               # 下載試算表最多等幾秒
 REVIEWS_CSV = DATA_DIR / "reviews.csv"
 REVIEW_COLUMNS = ["shop_id", "nickname", "score", "comment", "time"]
 TAIWAN_TZ = timezone(timedelta(hours=8))   # 台灣時間（UTC+8）
@@ -24,7 +29,8 @@ _cache = {"time": 0, "df": None, "source": None}   # source：這次資料是從
 
 
 def data_source():
-    """回傳 "sheet"（Google 試算表）或 "local"（本機 data/restaurants.csv）。"""
+    """回傳 "sheet"（Google 試算表）、"backup"（讀不到試算表，改用備份檔）
+    或 "local"（沒設定試算表，用本機 data/restaurants.csv）。"""
     return _cache["source"]
 
 
@@ -39,19 +45,56 @@ def _sheet_csv_url(url):
     return csv_url + (f"&gid={gid.group(1)}" if gid else "")
 
 
+def download_sheet_csv(url):
+    """從 Google 試算表下載 CSV，回傳原始的位元組（bytes）。
+
+    新觀念：timeout=10 代表最多等 10 秒，Google 沒回應就放棄並丟出錯誤，
+    不然整個網頁會一直卡著等。（原本的 pd.read_csv(網址) 沒有時間限制。）"""
+    with urlopen(_sheet_csv_url(url), timeout=SHEET_TIMEOUT_SECONDS) as response:
+        return response.read()
+
+
+def parse_restaurants_csv(raw):
+    """把下載到的 CSV 位元組轉成表格，並檢查內容像不像店家資料。
+
+    試算表的共用權限被改成「不公開」時，Google 不會回傳錯誤，而是回傳一個登入網頁（HTML），
+    所以要檢查有沒有 shop_id、name 欄位、至少一間店，不像就丟出 ValueError。"""
+    df = pd.read_csv(BytesIO(raw), encoding="utf-8-sig")
+    missing = [col for col in REQUIRED_COLUMNS if col not in df.columns]
+    if missing:
+        raise ValueError(f"試算表內容不對，缺少欄位：{', '.join(missing)}（可能是共用權限被改掉了）")
+    if df["shop_id"].dropna().empty:
+        raise ValueError("試算表裡沒有任何店家")
+    return df
+
+
 def load_restaurants():
     """讀取店家資料，10 分鐘內重複呼叫會直接用上次的結果。
 
     有設定試算表網址（.env 或 .streamlit/secrets.toml）就讀 Google 試算表，
-    沒有就讀 data/restaurants.csv，方便離線測試。
+    沒有就讀 data/restaurants.csv（9 間範例店），方便離線測試。
+
+    讀不到試算表時（斷網、Google 擋下、試算表被刪或權限被改），網站不會壞掉：
+      1. 這次開機有成功讀過 → 繼續用上次讀到的資料
+      2. 從來沒讀成功過 → 改讀備份檔 data/restaurants_backup.csv
+         （用 python tools/backup_restaurants.py 從試算表更新）
     """
     if _cache["df"] is not None and time.time() - _cache["time"] < CACHE_SECONDS:
         return _cache["df"].copy()
 
     url = config.spreadsheet_url()
     if url:
-        df = pd.read_csv(_sheet_csv_url(url))
-        _cache["source"] = "sheet"
+        try:
+            df = parse_restaurants_csv(download_sheet_csv(url))
+            _cache["source"] = "sheet"
+        except Exception as error:   # 不管是哪一種錯誤，都改用備用資料
+            if _cache["df"] is not None:
+                print(f"[警告] 讀不到 Google 試算表（{error}），繼續使用上次讀到的店家資料")
+                _cache["time"] = time.time()   # 10 分鐘後再試，不要每個請求都去等 Google
+                return _cache["df"].copy()
+            print(f"[警告] 讀不到 Google 試算表（{error}），改用備份檔 {RESTAURANTS_BACKUP_CSV.name}")
+            df = pd.read_csv(RESTAURANTS_BACKUP_CSV, encoding="utf-8-sig")
+            _cache["source"] = "backup"
     else:
         df = pd.read_csv(RESTAURANTS_CSV, encoding="utf-8-sig")
         _cache["source"] = "local"
