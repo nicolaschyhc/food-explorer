@@ -74,7 +74,7 @@ food-explorer/
 ├── report_store.py     ← 回報存在哪裡：SQLite 資料庫 data/reports.db
 ├── time_utils.py       ← 時間工具：存資料庫用 UTC、顯示和判斷營業時段用台北時間
 ├── places_api.py       ← 查 Google Places 的即時營業狀態、評分
-├── push_service.py     ← 推播通知：存訂閱、好友傳訊息時送通知到手機（app 關著也收得到）
+├── push_service.py     ← 推播通知：存訂閱、好友傳訊息和群組邀請／投票時送通知到手機（app 關著也收得到）
 ├── templates/          ← HTML 模板（畫面的「結構」）
 │   ├── base.html           每一頁共用的外框與左側滑出導覽選單
 │   ├── home.html           首頁
@@ -111,7 +111,7 @@ food-explorer/
 │   ├── report.js       ← 回報和評論表單：離線時擋下送出、營業時間格式提示
 │   ├── navigation.js   ← 左側滑出選單與好友在線狀態心跳
 │   ├── notifications.js ← 右上角的通知鈴鐺和通知列表（登入後每一頁都有）
-│   ├── push.js         ← 個人資料頁的「好友訊息通知」開關
+│   ├── push.js         ← 個人資料頁的「推播通知」開關
 │   ├── manifest.webmanifest  ← PWA：app 名稱、圖示、顏色
 │   ├── sw.js           ← PWA：service worker（快取、離線頁面、顯示推播通知）
 │   └── icons/          ← app 圖示
@@ -321,9 +321,9 @@ python tools/reviews_admin.py import-csv data/reviews.csv   # 在自己電腦上
 - 部署要在 `.env` 加 `ADMIN_USERNAMES`、`REPORT_HASH_SALT`（見 DEPLOY.md）；本機測試步驟見 `docs/report-testing.md`
 
 ### 推播通知：`data/users.sqlite3` 的 `push_subscriptions`
-好友傳訊息時，就算 app 關著，手機也會跳出「（名字） 傳了訊息給你」，點一下打開那段對話。
-- 流程：個人資料頁按「開啟」→ 瀏覽器給一組訂閱資料 → 存進 `push_subscriptions` → 好友傳訊息時 `push_service.py` 送到推播服務（Android 是 Google）→ 手機叫醒 `static/sw.js` 顯示通知
-- 推播內容只寫誰傳的，不放訊息內容；同一位好友 2 分鐘內還沒讀，只通知第一則
+好友傳訊息時，就算 app 關著，手機也會跳出「（名字） 傳了訊息給你」，點一下打開那段對話。被邀請進群組、群組發起投票、投票結束時也會通知（做這件事的人自己不會收到）。
+- 流程：個人資料頁按「開啟」→ 瀏覽器給一組訂閱資料 → 存進 `push_subscriptions` → 好友傳訊息或群組有事時 `push_service.py` 送到推播服務（Android 是 Google）→ 手機叫醒 `static/sw.js` 顯示通知
+- 好友訊息的推播只寫誰傳的，不放訊息內容；同一位好友 2 分鐘內還沒讀，只通知第一則
 - 要在 `.env` 設 `VAPID_PUBLIC_KEY`、`VAPID_PRIVATE_KEY`、`VAPID_SUBJECT`（`python tools/make_vapid_keys.py` 產生）；沒設定時這個功能關閉
 - 本機測試步驟見 `docs/push-testing.md`
 

@@ -408,7 +408,7 @@ def profile():
     response = app.make_response(render_template(
         "profile.html",
         friend_count=friend_count,
-        # 推播通知的公鑰；沒設定時是空字串，頁面就不顯示「好友訊息通知」開關
+        # 推播通知的公鑰；沒設定時是空字串，頁面就不顯示「推播通知」開關
         vapid_public_key=config.vapid_public_key(),
     ))
     response.headers["Cache-Control"] = "no-store"
@@ -485,6 +485,29 @@ def rooms():
     return response
 
 
+def push_room_event(kind, room_id, poll_id=None, invitee_code=None):
+    """群組事件的推播（app 關著也收得到）：查群組資料 → 推給成員，不推給做這件事的人自己。
+
+    kind：room_invite（只推給被邀請的人，用 invitee_code 找）、poll_started、poll_closed（推給群組成員）。
+    要在動作成功之後才呼叫；推播失敗只記錄在 log，不影響原本的動作。
+    """
+    try:
+        info = room_service.push_info(config.auth_database_path(), room_id, poll_id)
+        if info is None:
+            return
+        if kind == "room_invite":
+            invitee_id = push_service.user_id_by_friend_code(config.auth_database_path(), invitee_code)
+            user_ids = [invitee_id] if invitee_id else []
+        else:
+            user_ids = info["member_ids"]
+        push_service.notify_room_event(
+            config.auth_database_path(), kind, room_id, user_ids, info["name"], info["poll_title"],
+            config.vapid_private_key(), config.vapid_subject(), actor_id=g.current_user["id"],
+        )
+    except sqlite3.Error:
+        app.logger.exception("群組推播時無法存取資料庫")
+
+
 @app.route("/rooms/<int:room_id>", methods=["GET", "POST"])
 def room_detail(room_id):
     if not g.current_user:
@@ -499,6 +522,7 @@ def room_detail(room_id):
                     config.auth_database_path(), room_id, g.current_user["id"],
                     request.form.get("friend_code", ""),
                 )
+                push_room_event("room_invite", room_id, invitee_code=request.form.get("friend_code", ""))
                 flash(i18n.t("已送出房間邀請。"))
             elif action == "leave":
                 room_service.leave_room(
@@ -589,6 +613,7 @@ def create_room_poll(room_id):
                 request.form.get("note", ""),
                 store_ids,
             )
+            push_room_event("poll_started", room_id, poll_id)
             flash(i18n.t("投票已發起。"))
             return redirect(url_for("room_detail", room_id=room_id))
         except room_service.RoomError as error:
@@ -651,6 +676,7 @@ def close_room_poll(room_id, poll_id):
         room_service.close_poll(
             config.auth_database_path(), room_id, poll_id, g.current_user["id"]
         )
+        push_room_event("poll_closed", room_id, poll_id)
         flash(i18n.t("投票已終止。"))
     except room_service.RoomError as error:
         flash(str(error))

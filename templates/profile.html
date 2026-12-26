@@ -76,11 +76,11 @@
       <span class="setting-value" lang="{{ lang }}">{{ lang_names[lang] }} <span class="setting-arrow" aria-hidden="true">›</span></span>
     </a>
 
-    {# 好友訊息通知（推播）：static/push.js 會先檢查瀏覽器支不支援，支援才拿掉 hidden 顯示這一列。
+    {# 推播通知（好友訊息、群組邀請、投票）：static/push.js 會先檢查瀏覽器支不支援，支援才拿掉 hidden 顯示這一列。
        伺服器沒設定 VAPID 金鑰時整列不輸出。data-vapid-key 是公鑰，公開沒關係 #}
     {% if vapid_public_key %}
     <div class="profile-setting setting-static" data-push-setting data-vapid-key="{{ vapid_public_key }}" hidden>
-      <span>{{ _("好友訊息通知") }}</span>
+      <span>{{ _("推播通知") }}</span>
       <span class="setting-value">
         <span data-push-status aria-live="polite"></span>
         <button class="btn small outline" type="button" data-push-toggle></button>

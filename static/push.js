@@ -1,4 +1,4 @@
-// 好友訊息通知（推播）的開關：在個人資料頁（templates/profile.html）。
+// 推播通知的開關：在個人資料頁（templates/profile.html）。開啟後會收到好友訊息、群組邀請、投票開始和結束的通知。
 // 伺服器端的邏輯在 push_service.py，手機收到推播後由 static/sw.js 顯示通知。
 //
 // 新觀念：

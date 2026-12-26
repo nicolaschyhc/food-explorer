@@ -13,7 +13,7 @@
 - 人潮回報（階段 2）：店家卡片和 /shop/<id> 的「現在人多嗎？」，存在 data/reports.db 的 crowd_reports（匿名、不審核、不收位置）；即時標籤的計算集中在 report_service.crowd_summary()，相關常數在 report_service.py 上方；本機測試步驟見 docs/crowd-testing.md。crowd-demo 指令和 .env 的 CROWD_SKIP_OPEN_CHECK 只能在本機用
 - 人潮回報（階段 3）：/info 排序選單的「人少優先」（static/info.js 依卡片的 data-crowd 在瀏覽器排序，只排頁面上已有的卡片）；/shop/<id> 的「熱門時段」統計圖（report_service.crowd_hourly_grid / crowd_hourly_stats / crowd_chart，最近 28 天、平日／週末 × 小時取中位數、每格至少 3 筆、每間店快取 10 分鐘，常數在階段 2 常數下方；平日／週末切換只用 CSS）。crowd-history-demo 指令只能在本機用
 - 下一階段（還沒做）：recommend.py 加入人潮因素（要重用 crowd_summary / crowd_labels，不要另寫一套）；等正式站有足夠的人潮回報再做
-- 推播通知（Web Push）：好友傳訊息時，app 關著也會收到通知。push_service.py 負責存訂閱（users.sqlite3 的 push_subscriptions）和送推播，在 app.py 的 /api/chat 送出訊息後呼叫；開關在個人資料頁（static/push.js），手機收到後由 static/sw.js 的 push、notificationclick 顯示和開啟對話。推播內容只寫誰傳的、不放訊息內容；同一位好友 2 分鐘內未讀只通知一次。金鑰是 .env 的 VAPID_PUBLIC_KEY、VAPID_PRIVATE_KEY、VAPID_SUBJECT（tools/make_vapid_keys.py 產生，只產生一次，換掉後大家要重新開啟；私鑰不能 commit），沒設定時整個功能關閉。測試步驟見 docs/push-testing.md
+- 推播通知（Web Push）：好友傳訊息、被邀請進群組、群組發起投票、投票結束時，app 關著也會收到通知（只有一個開關「推播通知」）。push_service.py 負責存訂閱（users.sqlite3 的 push_subscriptions）和送推播：好友訊息在 app.py 的 /api/chat 送出後呼叫 notify_friend_message；群組事件在邀請、發起投票、結束投票成功後呼叫 app.py 的 push_room_event（不推給做這件事的人自己，群組資料由 room_service.push_info 提供）；開關在個人資料頁（static/push.js），手機收到後由 static/sw.js 的 push、notificationclick 顯示和開啟對話。好友訊息的推播只寫誰傳的、不放訊息內容，同一位好友 2 分鐘內未讀只通知一次；群組通知的句子和 🔔 通知列表相同（room_service.notification_text）。金鑰是 .env 的 VAPID_PUBLIC_KEY、VAPID_PRIVATE_KEY、VAPID_SUBJECT（tools/make_vapid_keys.py 產生，只產生一次，換掉後大家要重新開啟；私鑰不能 commit），沒設定時整個功能關閉。測試步驟見 docs/push-testing.md
 - 通知鈴鐺：base.html 在登入後每一頁的頁首右上角放鈴鐺和通知列表（_notifications.html、static/notifications.js），「‹ 返回」窄頁首的頁面（群組對話、發起投票）沒有；個別頁面不要再自己放，會出現兩個
 - 時間：一律用 time_utils.py（存 UTC、顯示和判斷營業時段用台北時間），不要直接寫 datetime.now()
 - 加權推薦：店家資訊頁「✨ 幫我推薦」、骰子頁「🎡 轉盤」（伺服器算評價、預算符合度：recommend.py；瀏覽器算距離、排名、抽籤：static/recommend.js、static/wheel.js；四個模式的權重在 recommend.py 上方）
@@ -30,7 +30,7 @@
 - i18n.py：多國語言的翻譯（讀 translations/*.json、從 cookie lang 讀語言、t() 翻譯）；translations/en.json 是英文翻譯（中文原文 → 英文）
 - recommend.py：加權推薦裡不需要位置的部分（評價、預算符合度、模式權重），不含畫面
 - places_api.py：Google Places API 即時資訊
-- push_service.py：推播通知的訂閱和送出（只接受已知推播服務的網址，避免伺服器被拿去連內部網址）
+- push_service.py：推播通知的訂閱和送出（只接受已知推播服務的網址，避免伺服器被拿去連內部網址）；群組通知的句子和網址在檔案下方的 ROOM_EVENTS
 - chat_service.py：好友對話（點選式訊息）的邏輯；訊息選項、表情列表在檔案上方，「??:?? 可以嗎？」用時間軸自選（代號 time_HHMM，設定是 TIME_ 開頭的常數），宿舍／系館選單（代號 dorm_名稱、dept_名稱，名單 DORMS、DEPT_BUILDINGS），每句標 COMPACT／FULL（選單可切換精簡／完整），LINK_MESSAGES 帶連結、ASK_MESSAGES 會讓對方回答（「要揪其他人嗎？」回答「要！」後可從自己的好友選人邀請，不用 username 搜尋），資料存 users.sqlite3 的 friend_messages，只保留 30 天
 - templates/：HTML 模板（base.html 共用外框，_map.html 共用地圖，_review_card.html 評論卡片，_chat_dialog.html 好友對話框，_crowd.html 人潮標籤與回報按鈕，_notifications.html 通知鈴鐺與通知列表，由 base.html 放進每一頁）
 - static/style.css：全站樣式
@@ -41,7 +41,7 @@
 - static/map3d.js：/map 的 3D 地圖（MapLibre）；static/map.js 是其他頁面的 Leaflet 小地圖，兩者無關
 - static/crowd.js：人潮回報按鈕（fetch 送到 /api/crowd/...，用事件委派，「幫我推薦」的卡片也能按）；只有 /info 和 /shop 載入
 - static/chat.js：好友列表的對話框（上拉選單送訊息、每 5 秒抓新訊息）；訊息一律用 textContent 顯示
-- static/push.js：個人資料頁的「好友訊息通知」開關（要權限、訂閱、把訂閱資料送到 /api/push/subscribe）
+- static/push.js：個人資料頁的「推播通知」開關（要權限、訂閱、把訂閱資料送到 /api/push/subscribe）
 - static/notifications.js：通知鈴鐺和通知列表（跟 /api/notifications 要資料）
 - static/sw.js：service worker（快取、離線頁面、顯示推播通知）
 - static/i18n.js：JS 用的翻譯函式 window.t()（字典是 base.html 放的 window.I18N），比其他 JS 先載入

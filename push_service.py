@@ -1,4 +1,4 @@
-"""推播通知（Web Push）：app 關掉時也能收到「好友傳訊息給你」的通知。不含 Flask 畫面或路由。
+"""推播通知（Web Push）：app 關掉時也能收到通知（好友傳訊息、群組邀請、投票開始和結束）。不含 Flask 畫面或路由。
 
 新觀念：Web Push 的流程
 1. 使用者在個人資料頁按「開啟」→ 瀏覽器跳出通知權限視窗
@@ -219,37 +219,30 @@ def _send_one(subscription, payload, vapid_private_key, vapid_subject):
         raise
 
 
-def notify_friend_message(database_path, sender, friend_code, vapid_private_key, vapid_subject):
-    """好友傳訊息後呼叫：通知收訊息的人的每一台裝置。
+def _send_to_users(database_path, user_ids, make_payload, vapid_private_key, vapid_subject):
+    """把推播送到這些使用者的每一台裝置（好友訊息、群組通知共用）。
 
-    sender：傳訊息的人（g.current_user）。friend_code：收訊息的人的好友代碼。
-    推播失敗只記錄在 log，不會丟出例外：通知送不出去，不該讓「送訊息」失敗。
+    make_payload(lang)：給一個語言代碼，回傳要送的內容（JSON 文字）。
+    每台裝置用它自己開啟通知時的語言，所以同一則通知，中文使用者收到中文、英文使用者收到英文。
+    推播失敗只記錄在 log，不會丟出例外：通知送不出去，不該讓原本的動作（送訊息、發起投票…）失敗。
     回傳實際送出的則數（測試用）。
     """
-    if not vapid_private_key:
+    if not vapid_private_key or not user_ids:
         return 0   # 沒設定 VAPID 金鑰 = 推播功能關閉
     sent = 0
     try:
         connection = _connect(database_path)
         try:
-            recipient = connection.execute(
-                "SELECT id FROM users WHERE friend_code = ? COLLATE NOCASE",
-                ((friend_code or "").strip().upper(),),
-            ).fetchone()
-            if recipient is None:
-                return 0
-            if _recently_notified(connection, sender["id"], recipient["id"]):
-                return 0
-            subscriptions = _subscriptions_of(connection, recipient["id"])
+            subscriptions = []
+            for user_id in user_ids:
+                subscriptions.extend(_subscriptions_of(connection, user_id))
         finally:
             connection.close()
 
         expired = []
         for subscription in subscriptions:
-            payload = build_friend_message_payload(
-                sender["display_name"], sender["friend_code"], subscription["lang"]
-            )
             try:
+                payload = make_payload(subscription["lang"])
                 if _send_one(subscription, payload, vapid_private_key, vapid_subject):
                     sent += 1
                 else:
@@ -271,3 +264,82 @@ def notify_friend_message(database_path, sender, friend_code, vapid_private_key,
     except sqlite3.Error:
         logger.exception("推播時無法存取使用者資料庫")
     return sent
+
+
+def user_id_by_friend_code(database_path, friend_code):
+    """用好友代碼找使用者 id（不分大小寫）；找不到回傳 None。"""
+    connection = _connect(database_path)
+    try:
+        row = connection.execute(
+            "SELECT id FROM users WHERE friend_code = ? COLLATE NOCASE",
+            ((friend_code or "").strip().upper(),),
+        ).fetchone()
+        return row["id"] if row else None
+    finally:
+        connection.close()
+
+
+def notify_friend_message(database_path, sender, friend_code, vapid_private_key, vapid_subject):
+    """好友傳訊息後呼叫：通知收訊息的人的每一台裝置。
+
+    sender：傳訊息的人（g.current_user）。friend_code：收訊息的人的好友代碼。
+    """
+    if not vapid_private_key:
+        return 0
+    try:
+        connection = _connect(database_path)
+        try:
+            recipient = connection.execute(
+                "SELECT id FROM users WHERE friend_code = ? COLLATE NOCASE",
+                ((friend_code or "").strip().upper(),),
+            ).fetchone()
+            if recipient is None or _recently_notified(connection, sender["id"], recipient["id"]):
+                return 0
+        finally:
+            connection.close()
+    except sqlite3.Error:
+        logger.exception("推播時無法存取使用者資料庫")
+        return 0
+    return _send_to_users(
+        database_path, [recipient["id"]],
+        lambda lang: build_friend_message_payload(sender["display_name"], sender["friend_code"], lang),
+        vapid_private_key, vapid_subject,
+    )
+
+
+# ------------------------------------------------------------------
+# 群組通知：被邀請進群組、發起投票、投票結束
+# 句子跟 🔔 通知列表用同一句（room_service.notification_text），翻譯檔已經有了
+# ------------------------------------------------------------------
+ROOM_EVENTS = {
+    # 種類: (通知句子, 點了要打開的網址)；{room_id} 會換成群組代號
+    "room_invite": ("{room} 收到一則房間邀請", "/rooms"),   # 在群組列表接受或婉拒邀請
+    "poll_started": ("{room} 開啟了一個投票 {title}", "/rooms/{room_id}"),
+    "poll_closed": ("{room} 的投票已結束", "/rooms/{room_id}"),
+}
+
+
+def build_room_payload(kind, room_id, room_name, poll_title, lang):
+    """組出群組通知的推播內容（JSON 文字）。群組名稱、投票標題是使用者取的，不翻譯。"""
+    sentence, url = ROOM_EVENTS[kind]
+    return json.dumps({
+        "title": "NTHU EAT",
+        "body": i18n.translate(sentence, lang, room=room_name, title=poll_title or ""),
+        "url": url.format(room_id=room_id),
+        # 同一個群組的同一種通知疊成一則
+        "tag": f"{kind}-{room_id}",
+    }, ensure_ascii=False)
+
+
+def notify_room_event(database_path, kind, room_id, user_ids, room_name, poll_title,
+                      vapid_private_key, vapid_subject, actor_id=None):
+    """群組事件發生後呼叫：推播給 user_ids 裡的人，但不推給做這件事的人（actor_id）。
+
+    例：主辦人發起投票，其他成員收到「（群組） 開啟了一個投票 （標題）」，主辦人自己不會收到。
+    """
+    targets = [user_id for user_id in user_ids if user_id != actor_id]
+    return _send_to_users(
+        database_path, targets,
+        lambda lang: build_room_payload(kind, room_id, room_name, poll_title, lang),
+        vapid_private_key, vapid_subject,
+    )
