@@ -135,3 +135,21 @@ def crowd_skip_open_check():
     """本機測試用：.env 設 CROWD_SKIP_OPEN_CHECK=1 時，人潮回報不檢查店家有沒有營業。
     方便在半夜或公休日測試回報功能。正式站不要設！"""
     return os.environ.get("CROWD_SKIP_OPEN_CHECK", "").strip().lower() in ("1", "true", "yes", "on")
+
+
+# ---------- 推播通知（Web Push） ----------
+# 三個值都放在 .env，用 python tools/make_vapid_keys.py 產生金鑰。
+# 沒設定 VAPID_PUBLIC_KEY、VAPID_PRIVATE_KEY 時，推播功能整個關閉（個人資料頁不顯示開關），網站照常運作。
+def vapid_public_key():
+    """公鑰：會放進網頁給瀏覽器用，公開沒關係。"""
+    return os.environ.get("VAPID_PUBLIC_KEY", "").strip()
+
+
+def vapid_private_key():
+    """私鑰：只有伺服器能知道，絕對不要 commit 或印出來。"""
+    return os.environ.get("VAPID_PRIVATE_KEY", "").strip()
+
+
+def vapid_subject():
+    """聯絡方式（mailto:信箱 或 https 網址）：推播服務有問題時用來聯絡我們。"""
+    return os.environ.get("VAPID_SUBJECT", "").strip() or "mailto:admin@example.com"

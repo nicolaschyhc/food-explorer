@@ -5,3 +5,4 @@ requests
 gspread
 tomli; python_version < "3.11"
 gunicorn
+pywebpush   # 推播通知（push_service.py）
